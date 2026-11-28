@@ -28,6 +28,9 @@ tasks:
   deny:
     command: 'cargo deny check'
     inputs: ['@group(rust)', 'deny.toml']
+    options:
+      # New security advisories appear without any input changing, so never replay a result.
+      cache: false
 
   reuse:
     command: 'uv tool run --from reuse==6.3.0 reuse lint'
@@ -98,14 +101,21 @@ tasks:
     command: 'cargo run -q --locked -p noumena_release -- lint-docs docs/versions'
     inputs: ['docs/versions/**/*', '@group(rust)']
 
-  # Both CI systems must run the same task, so their checks can't drift apart.
+  # Both CI systems must run the same task, and every place that installs cargo tools must
+  # read the one pinned list, so local runs and CI can't drift apart.
   ci-parity:
     script: |
       for f in .github/workflows/ci.yml .woodpecker/ci.yaml; do
         if ! grep -qF 'moon run :ci' "$f"; then echo "ci-parity: $f does not run 'moon run :ci'"; exit 1; fi
       done
+      for f in .github/workflows/ci.yml .github/workflows/nightly.yml deploy/ci-image/Containerfile; do
+        if ! grep -qF 'tools/cargo-tools.txt' "$f"; then echo "ci-parity: $f does not install from tools/cargo-tools.txt"; exit 1; fi
+      done
+      if ! grep -qE '^ +xargs cargo install --locked < tools/cargo-tools[.]txt$' moon.yml; then
+        echo "ci-parity: root:setup does not install from tools/cargo-tools.txt"; exit 1
+      fi
       echo "ci-parity: ok"
-    inputs: ['.github/workflows/ci.yml', '.woodpecker/ci.yaml']
+    inputs: ['moon.yml', '.github/workflows/*', '.woodpecker/ci.yaml', 'deploy/ci-image/Containerfile']
 
   # Builds the server image, checks it reports the same state hash as the host build, and
   # checks a running container stops within 5 s. CONTAINER_ENGINE defaults to podman.
@@ -119,23 +129,19 @@ tasks:
       host=$(cargo run -q --locked -p noumena_server -- $args) || exit 1
       image=$($engine run --rm noumena-server:dev $args) || exit 1
       if [ "$host" != "$image" ]; then echo "image: container '$image' differs from host '$host'"; exit 1; fi
-      cid=$($engine run -d noumena-server:dev) || exit 1
-      sleep 1
-      start=$(date +%s%N)
-      $engine stop -t 10 "$cid" >/dev/null
-      end=$(date +%s%N)
-      $engine rm "$cid" >/dev/null 2>&1 || true
-      ms=$(( (end - start) / 1000000 ))
-      if [ "$ms" -ge 5000 ]; then echo "image: stop took ${ms} ms (limit 5000)"; exit 1; fi
-      echo "image: ok ($image; stopped in ${ms} ms)"
+      tools/container-stop-check.sh "$engine" noumena-server:dev || exit 1
+      echo "image: ok ($image)"
     options:
       cache: false
-      runInCI: false
+      # Not part of `ci` (Woodpecker pods can't run containers), but GitHub's `image` job runs
+      # it directly, so it must be allowed when CI=true.
+      runInCI: true
 
-  # Installs the pinned tools CI uses. reuse runs through uv and needs no install.
+  # Installs the pinned tools CI uses, from the same lists CI reads. reuse runs through uv,
+  # and uv and kubectl come from the system.
   setup:
     script: |
-      cargo install --locked cargo-nextest@0.9.132 cargo-deny@0.22.2 git-cliff@2.14.2 committed@1.1.12 cargo-llvm-cov@0.9.2
+      xargs cargo install --locked < tools/cargo-tools.txt
       tools/install-linters.sh
     options:
       cache: false

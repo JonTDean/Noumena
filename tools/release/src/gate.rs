@@ -28,6 +28,8 @@ pub enum GateError {
     MissingDoc(PathBuf),
     MissingChecklist(PathBuf),
     Unchecked { doc: PathBuf, items: Vec<String> },
+    VersionMismatch { tag: Version, workspace: String },
+    Manifest(String),
 }
 
 impl fmt::Display for GateError {
@@ -41,6 +43,13 @@ impl fmt::Display for GateError {
                 writeln!(f, "{} has unticked exit-checklist items:", doc.display())?;
                 items.iter().try_for_each(|item| writeln!(f, "  {item}"))
             }
+            Self::VersionMismatch { tag, workspace } => {
+                write!(
+                    f,
+                    "tag v{tag} does not match the workspace version {workspace:?}"
+                )
+            }
+            Self::Manifest(e) => write!(f, "Cargo.toml: {e}"),
         }
     }
 }
@@ -61,6 +70,28 @@ pub fn lint_version_doc(text: &str) -> Vec<&'static str> {
 #[must_use]
 pub fn doc_path(version: &Version, versions_dir: &Path) -> PathBuf {
     versions_dir.join(format!("v{}.{}.md", version.major, version.minor))
+}
+
+/// A tag must name the version the workspace was released as, so the published binaries
+/// report the version they were tagged with.
+pub fn check_workspace_version(version: &Version, cargo_toml: &str) -> Result<(), GateError> {
+    let doc: toml_edit::DocumentMut = cargo_toml
+        .parse()
+        .map_err(|e| GateError::Manifest(format!("{e}")))?;
+    let workspace = doc
+        .get("workspace")
+        .and_then(|w| w.get("package"))
+        .and_then(|p| p.get("version"))
+        .and_then(|v| v.as_str())
+        .ok_or_else(|| GateError::Manifest("no [workspace.package] version".into()))?;
+    if workspace == version.to_string() {
+        Ok(())
+    } else {
+        Err(GateError::VersionMismatch {
+            tag: version.clone(),
+            workspace: workspace.to_owned(),
+        })
+    }
 }
 
 /// Checks whether `version` may be tagged.

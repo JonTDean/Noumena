@@ -33,9 +33,14 @@ fn workspace_root() -> PathBuf {
 fn main() -> ExitCode {
     let root = workspace_root();
     let result = match Cli::parse().command {
-        Command::Gate { version } => gate::check_release(&version, &root.join("docs/versions"))
-            .map(|()| println!("gate: v{version} may be tagged"))
-            .map_err(|e| e.to_string()),
+        Command::Gate { version } => std::fs::read_to_string(root.join("Cargo.toml"))
+            .map_err(|e| e.to_string())
+            .and_then(|manifest| {
+                gate::check_workspace_version(&version, &manifest)
+                    .and_then(|()| gate::check_release(&version, &root.join("docs/versions")))
+                    .map_err(|e| e.to_string())
+            })
+            .map(|()| println!("gate: v{version} may be tagged")),
         Command::LintDocs { dir } => lint_docs(&root.join(dir)),
         Command::Prepare { version } => prepare::run(&root, &version).map_err(|e| e.to_string()),
     };

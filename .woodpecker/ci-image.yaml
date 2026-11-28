@@ -4,7 +4,7 @@ when:
   - event: manual
   - event: push
     branch: main
-    path: ["deploy/ci-image/**", "tools/install-linters.sh"]
+    path: ["deploy/ci-image/**", "tools/install-linters.sh", "tools/cargo-tools.txt", "rust-toolchain.toml"]
 
 steps:
   - name: build-ci-image

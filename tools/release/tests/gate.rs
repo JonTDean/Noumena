@@ -1,7 +1,9 @@
 use std::fs;
 use std::path::Path;
 
-use noumena_release::gate::{GateError, REQUIRED_HEADINGS, check_release, lint_version_doc};
+use noumena_release::gate::{
+    GateError, REQUIRED_HEADINGS, check_release, check_workspace_version, lint_version_doc,
+};
 use semver::Version;
 use tempfile::TempDir;
 
@@ -101,4 +103,14 @@ fn doc_missing_template_heading_is_reported() {
     let text = doc("- [x] done\n").replace("## Risks and open questions\n", "");
     assert_eq!(lint_version_doc(&text), vec!["## Risks and open questions"]);
     assert_eq!(lint_version_doc(&doc("")), Vec::<&str>::new());
+}
+
+#[test]
+fn tag_must_match_workspace_version() {
+    let manifest = "[workspace.package]\n# the game version\nversion = \"0.0.1\"\n";
+    assert!(check_workspace_version(&Version::parse("0.0.1").unwrap(), manifest).is_ok());
+    match check_workspace_version(&Version::parse("0.0.2").unwrap(), manifest) {
+        Err(GateError::VersionMismatch { workspace, .. }) => assert_eq!(workspace, "0.0.1"),
+        other => panic!("expected VersionMismatch, got {other:?}"),
+    }
 }
