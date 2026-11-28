@@ -1,0 +1,21 @@
+{
+  "version": "0.0",
+  "commit": "b7e185c",
+  "date": "2026-11-28",
+  "machine": "reference machine (see reference-hardware.md)",
+  "command": "moon run root:bench",
+  "micro_benchmarks": {
+    "run_tick_16_probes_ns": 665.14
+  },
+  "results": [
+    {
+      "scenario": "probe-16",
+      "ticks": 10000,
+      "elapsed_ms": 67.07285,
+      "ticks_per_second": 149091.62201993802
+    }
+  ],
+  "budgets": {
+    "probe-16": { "min_ticks_per_second": 5000.0, "met": true }
+  }
+}
