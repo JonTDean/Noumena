@@ -1,0 +1,5 @@
+# Base-game data package. The package format is defined in v0.3 (mod API foundations);
+# until then this manifest only names the package and its licence.
+id = "noumena.base"
+name = "Noumena base game"
+license = "CC-BY-SA-4.0"

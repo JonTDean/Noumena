@@ -1,0 +1,15 @@
+version = 1
+SPDX-PackageName = "Noumena"
+SPDX-PackageDownloadLocation = "https://github.com/JonTDean/Noumena"
+
+[[annotations]]
+path = "**"
+precedence = "closest"
+SPDX-FileCopyrightText = "2026 Noumena contributors"
+SPDX-License-Identifier = "AGPL-3.0-or-later WITH LicenseRef-Noumena-Mod-Exception"
+
+[[annotations]]
+path = ["content/**", "docs/**"]
+precedence = "override"
+SPDX-FileCopyrightText = "2026 Noumena contributors"
+SPDX-License-Identifier = "CC-BY-SA-4.0"

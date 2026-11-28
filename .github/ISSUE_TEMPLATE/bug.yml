@@ -1,0 +1,24 @@
+name: Bug report
+description: Something doesn't work as it should.
+labels: [bug]
+body:
+  - type: input
+    id: version
+    attributes: { label: Version or commit, placeholder: v0.0.1 }
+    validations: { required: true }
+  - type: input
+    id: os
+    attributes: { label: Operating system, placeholder: Debian 13 / Windows 11 / macOS 15 }
+    validations: { required: true }
+  - type: textarea
+    id: steps
+    attributes: { label: Steps to reproduce }
+    validations: { required: true }
+  - type: textarea
+    id: expected
+    attributes: { label: What you expected }
+    validations: { required: true }
+  - type: textarea
+    id: actual
+    attributes: { label: What happened instead, description: Include logs or the server status line if relevant. }
+    validations: { required: true }

@@ -1,0 +1,12 @@
+name: Mod API request
+description: Ask for something mods need to reach.
+labels: [mod-api]
+body:
+  - type: textarea
+    id: use-case
+    attributes: { label: Use case, description: What is your mod trying to do? }
+    validations: { required: true }
+  - type: textarea
+    id: surface
+    attributes: { label: Proposed API surface, description: Data definitions, queries, commands, events or UI hooks you would need. }
+    validations: { required: true }

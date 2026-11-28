@@ -1,0 +1,20 @@
+name: Performance regression
+description: Something got slower, or misses a performance budget.
+labels: [performance]
+body:
+  - type: input
+    id: scenario
+    attributes: { label: Scenario, placeholder: probe-16 }
+    validations: { required: true }
+  - type: input
+    id: measured
+    attributes: { label: Measured, placeholder: 4200 ticks per second }
+    validations: { required: true }
+  - type: input
+    id: expected
+    attributes: { label: Expected, placeholder: "≥ 5000 ticks per second (docs/perf/budgets.toml)" }
+    validations: { required: true }
+  - type: textarea
+    id: hardware
+    attributes: { label: Hardware and build, description: CPU, RAM, GPU, OS, and whether it was a release build. }
+    validations: { required: true }

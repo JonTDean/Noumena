@@ -1,0 +1,4 @@
+interface:
+  display_name: "Structural Governance"
+  short_description: "Enforce cohesive source-tree size limits"
+  default_prompt: "Use $structural-governance to audit and refactor this source tree against its structural limits."
