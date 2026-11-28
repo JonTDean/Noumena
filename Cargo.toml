@@ -1,11 +1,11 @@
 [workspace]
-members = ["tools/*"]
+members = ["crates/*", "tools/*"]
 resolver = "3"
 
 [workspace.package]
 version = "0.0.0"
 edition = "2024"
-rust-version = "1.94"
+rust-version = "1.100"
 license = "AGPL-3.0-or-later"
 repository = "https://github.com/JonTDean/Noumena"
 publish = false
