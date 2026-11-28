@@ -142,6 +142,6 @@ tasks:
       runInCI: false
 
   ci:
-    deps: ['~:fmt', '~:lint', '~:test', '~:governance', '~:deny', '~:reuse', '~:boundary', '~:smoke', '~:lint-infra', '~:ci-parity']
+    deps: ['~:fmt', '~:lint', '~:test', '~:governance', '~:deny', '~:reuse', '~:boundary', '~:smoke', '~:lint-infra', '~:ci-parity', '~:docs-check']
     options:
       runInCI: true
