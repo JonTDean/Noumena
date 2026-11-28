@@ -1,0 +1,6 @@
+target/
+.git/
+docs/private/
+.moon/cache/
+.superpowers/
+.ci/

@@ -1,0 +1,6 @@
+# Commit-message rules (checked by the commit-msg hook and CI). See CONTRIBUTING.md.
+style = "conventional"
+allowed_types = ["feat", "fix", "perf", "refactor", "docs", "test", "build", "ci", "chore"]
+subject_length = 72
+subject_capitalized = false
+imperative_subject = false

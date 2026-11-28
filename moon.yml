@@ -1,0 +1,153 @@
+$schema: 'https://moonrepo.dev/schemas/project.json'
+
+
+fileGroups:
+  rust:
+    - '**/*.rs'
+    - '**/Cargo.toml'
+    - 'Cargo.lock'
+    - 'rust-toolchain.toml'
+
+tasks:
+  fmt:
+    command: 'cargo fmt --all --check'
+    inputs: ['@group(rust)', 'rustfmt.toml']
+
+  lint:
+    command: 'cargo clippy --workspace --all-targets --locked -- -D warnings'
+    inputs: ['@group(rust)']
+
+  test:
+    script: 'cargo nextest run --workspace --locked && cargo test --doc --workspace --locked'
+    inputs: ['@group(rust)']
+
+  governance:
+    command: 'cargo run -q --locked -p noumena_governance'
+    inputs: ['@group(rust)']
+
+  deny:
+    command: 'cargo deny check'
+    inputs: ['@group(rust)', 'deny.toml']
+    options:
+      # New security advisories appear without any input changing, so never replay a result.
+      cache: false
+
+  reuse:
+    command: 'uv tool run --from reuse==6.3.0 reuse lint'
+    options:
+      cache: false
+
+  # The simulation and server must never depend on rendering or windowing crates.
+  boundary:
+    script: |
+      tree=$(cargo tree --locked -p noumena_core -p noumena_sim -p noumena_server -e normal --prefix none) || exit 2
+      bad=$(printf '%s\n' "$tree" | grep -E '^(bevy|bevy_render|bevy_window|bevy_winit|bevy_ui|winit|wgpu) ' | sort -u)
+      if [ -n "$bad" ]; then
+        echo "boundary: simulation crates depend on rendering crates:"
+        echo "$bad"
+        exit 1
+      fi
+      echo "boundary: ok"
+    inputs: ['@group(rust)']
+
+  # Two identical server runs must print the same well-formed status line.
+  smoke:
+    script: |
+      run() { cargo run -q --locked -p noumena_server -- --seed 42 --ticks 600 --unlimited; }
+      a=$(run) || exit 1
+      b=$(run) || exit 1
+      if [ "$a" != "$b" ]; then echo "smoke: runs differ: '$a' vs '$b'"; exit 1; fi
+      if ! printf '%s\n' "$a" | grep -Eq '^tick=600 hash=[0-9a-f]{16}$'; then
+        echo "smoke: not a status line: '$a'"
+        exit 1
+      fi
+      echo "smoke: ok ($a)"
+    inputs: ['@group(rust)']
+
+  # Benchmarks: the criterion micro-benchmark, then the scenario harness checked against
+  # the budgets for NOUMENA_PERF_VERSION (default 0.0).
+  bench:
+    script: |
+      cargo bench --locked -p noumena_sim --bench tick
+      cargo run --release --locked -p noumena_perf -- run --out target/perf/results.json --check docs/perf/budgets.toml --version "${NOUMENA_PERF_VERSION:-0.0}"
+    options:
+      cache: false
+      runInCI: false
+
+  # Lints the container, Kubernetes and CI definitions.
+  lint-infra:
+    script: |
+      actionlint
+      woodpecker-cli lint .woodpecker/
+      # Woodpecker substitutes $VAR and ${VAR} itself; shell variables must be written $$VAR.
+      if grep -nE '(^|[^$])[$][{]?[A-Za-z_(]' .woodpecker/*.yaml | grep -vE '[$][{]?CI_'; then
+        echo "lint-infra: unescaped shell variables in .woodpecker/ (write a double dollar sign)"
+        exit 1
+      fi
+      hadolint deploy/docker/Dockerfile.server deploy/ci-image/Containerfile
+      kubectl kustomize deploy/k8s | kubeconform -strict -summary -
+    inputs: ['deploy/**/*', '.github/workflows/*', '.woodpecker/*']
+
+  # Prepares a release: `moon run root:release -- 0.0.1`. Bumps the version, regenerates the
+  # changelog, commits and tags; never pushes.
+  release:
+    command: 'cargo run -q --locked -p noumena_release -- prepare'
+    options:
+      cache: false
+      runInCI: false
+
+  # Every version doc must have the template's sections (the release gate reads them).
+  docs-check:
+    command: 'cargo run -q --locked -p noumena_release -- lint-docs docs/versions'
+    inputs: ['docs/versions/**/*', '@group(rust)']
+
+  # Both CI systems must run the same task, and every place that installs cargo tools must
+  # read the one pinned list, so local runs and CI can't drift apart.
+  ci-parity:
+    script: |
+      for f in .github/workflows/ci.yml .woodpecker/ci.yaml; do
+        if ! grep -qF 'moon run :ci' "$f"; then echo "ci-parity: $f does not run 'moon run :ci'"; exit 1; fi
+      done
+      for f in .github/workflows/ci.yml .github/workflows/nightly.yml deploy/ci-image/Containerfile; do
+        if ! grep -qF 'tools/cargo-tools.txt' "$f"; then echo "ci-parity: $f does not install from tools/cargo-tools.txt"; exit 1; fi
+      done
+      if ! grep -qE '^ +xargs cargo install --locked < tools/cargo-tools[.]txt$' moon.yml; then
+        echo "ci-parity: root:setup does not install from tools/cargo-tools.txt"; exit 1
+      fi
+      echo "ci-parity: ok"
+    inputs: ['moon.yml', '.github/workflows/*', '.woodpecker/ci.yaml', 'deploy/ci-image/Containerfile']
+
+  # Builds the server image, checks it reports the same state hash as the host build, and
+  # checks a running container stops within 5 s. CONTAINER_ENGINE defaults to podman.
+  image:
+    script: |
+      engine="${CONTAINER_ENGINE:-podman}"
+      format=""
+      if [ "$engine" = podman ]; then format="--format docker"; fi
+      $engine build $format -f deploy/docker/Dockerfile.server -t noumena-server:dev . || exit 1
+      args="--seed 42 --ticks 600 --unlimited"
+      host=$(cargo run -q --locked -p noumena_server -- $args) || exit 1
+      image=$($engine run --rm noumena-server:dev $args) || exit 1
+      if [ "$host" != "$image" ]; then echo "image: container '$image' differs from host '$host'"; exit 1; fi
+      tools/container-stop-check.sh "$engine" noumena-server:dev || exit 1
+      echo "image: ok ($image)"
+    options:
+      cache: false
+      # Not part of `ci` (Woodpecker pods can't run containers), but GitHub's `image` job runs
+      # it directly, so it must be allowed when CI=true.
+      runInCI: true
+
+  # Installs the pinned tools CI uses, from the same lists CI reads. reuse runs through uv,
+  # and uv and kubectl come from the system.
+  setup:
+    script: |
+      xargs cargo install --locked < tools/cargo-tools.txt
+      tools/install-linters.sh
+    options:
+      cache: false
+      runInCI: false
+
+  ci:
+    deps: ['~:fmt', '~:lint', '~:test', '~:governance', '~:deny', '~:reuse', '~:boundary', '~:smoke', '~:lint-infra', '~:ci-parity', '~:docs-check']
+    options:
+      runInCI: true

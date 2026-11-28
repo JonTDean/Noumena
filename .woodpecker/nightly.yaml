@@ -1,0 +1,58 @@
+# Nightly benchmarks on the reference machine. Results are compared with the previous
+# night's (kept in Harbor as an OCI artifact) and then become the new baseline.
+when:
+  - event: cron
+    cron: nightly
+
+clone:
+  - name: clone
+    image: woodpeckerci/plugin-git:2.11.0
+    backend_options:
+      kubernetes:
+        securityContext:
+          allowPrivilegeEscalation: false
+
+steps:
+  - name: bench
+    image: registry.internal.obaven.org/noumena/ci:moon2.6.0-rust1.100.1
+    backend_options:
+      kubernetes:
+        nodeSelector:
+          homelab.jdean.io/perf-reference: "true"
+        resources:
+          requests: { cpu: 4000m, memory: 6Gi }
+          limits: { cpu: 16000m, memory: 20Gi }
+        securityContext:
+          runAsNonRoot: true
+          runAsUser: 1000
+          runAsGroup: 1000
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop: ["ALL"]
+          seccompProfile:
+            type: RuntimeDefault
+    environment:
+      REGISTRY_HOST:
+        from_secret: registry_host
+      REGISTRY_USERNAME:
+        from_secret: harbor_robot_username
+      REGISTRY_PASSWORD:
+        from_secret: harbor_robot_password
+      HARBOR_CA_PEM:
+        from_secret: harbor_ca_pem
+    commands:
+      - |
+        set -eu
+        git config --global --add safe.directory "$CI_WORKSPACE"
+        mkdir -p .ci/previous
+        printf '%s\n' "$$HARBOR_CA_PEM" > .ci/harbor-ca.pem
+        printf '%s' "$$REGISTRY_PASSWORD" | oras login "$$REGISTRY_HOST" -u "$$REGISTRY_USERNAME" --password-stdin --ca-file .ci/harbor-ca.pem
+        results="$$REGISTRY_HOST/noumena/perf-results"
+        baseline=""
+        if oras pull "$$results:latest" -o .ci/previous --ca-file .ci/harbor-ca.pem; then
+          baseline="--baseline .ci/previous/results.json"
+        fi
+        cargo run --release --locked -p noumena_perf -- run --out results.json \
+          --check docs/perf/budgets.toml --version 0.0 $$baseline
+        oras push "$$results:latest" results.json:application/json --ca-file .ci/harbor-ca.pem
+        oras tag "$$results:latest" "nightly-$$(date -u +%Y%m%d)" --ca-file .ci/harbor-ca.pem

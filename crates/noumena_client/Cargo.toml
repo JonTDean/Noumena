@@ -1,0 +1,25 @@
+[package]
+name = "noumena_client"
+description = "Noumena's Bevy client; runs the server library in-process as its local server"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "noumena-client"
+path = "src/main.rs"
+
+[features]
+# Faster incremental builds during development: `cargo run -p noumena_client --features dev`.
+dev = ["bevy/dynamic_linking"]
+
+[dependencies]
+noumena_core = { path = "../noumena_core" }
+noumena_server = { path = "../noumena_server" }
+bevy.workspace = true
+
+[lints]
+workspace = true

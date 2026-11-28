@@ -1,0 +1,48 @@
+[workspace]
+members = ["crates/*", "tools/*"]
+resolver = "3"
+
+[workspace.package]
+version = "0.0.1-alpha.1"
+edition = "2024"
+rust-version = "1.100"
+license = "AGPL-3.0-or-later"
+repository = "https://github.com/JonTDean/Noumena"
+publish = false
+
+[workspace.dependencies]
+# Bevy: pinned; upgraded deliberately once per Bevy release.
+bevy = "0.20.1"
+bevy_app = "0.20.1"
+bevy_ecs = "0.20.1"
+bevy_time = "0.20.1"
+# Randomness and hashing.
+rand_chacha = "0.10.0"
+rand_core = "0.10.1"
+xxhash-rust = { version = "0.8.21", features = ["xxh3"] }
+# Server runtime.
+clap = { version = "4.6.10", features = ["derive", "env"] }
+ctrlc = { version = "3.5.3", features = ["termination"] }
+# Serialization and versions.
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+toml = "1.2.3"
+toml_edit = "0.25.21"
+semver = "1.0.28"
+# Testing and benchmarks.
+tempfile = "3.27.0"
+assert_cmd = "2.2.2"
+predicates = "3.1.4"
+criterion = "0.8.2"
+proptest = "1.12.0"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3
+# No debug info for dependencies: keeps Bevy dev builds several GB smaller.
+debug = false

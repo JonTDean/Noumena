@@ -1,0 +1,94 @@
+use assert_cmd::Command;
+use predicates::prelude::*;
+
+fn server() -> Command {
+    let mut cmd = Command::cargo_bin("noumena-server").unwrap();
+    cmd.env_remove("NOUMENA_SEED")
+        .env_remove("NOUMENA_TICKS")
+        .env_remove("NOUMENA_TPS")
+        .env_remove("NOUMENA_HEALTH_ADDR");
+    cmd
+}
+
+/// Runs the server and returns its stdout, which must be exactly one status line.
+fn stdout_of(args: &[&str]) -> String {
+    let out = server().args(args).output().unwrap();
+    assert!(out.status.success(), "{args:?} failed: {out:?}");
+    let line = String::from_utf8(out.stdout).unwrap();
+    let format = predicate::str::is_match(r"^tick=[0-9]+ hash=[0-9a-f]{16}\n$").unwrap();
+    assert!(format.eval(&line), "not a status line: {line:?}");
+    line
+}
+
+const STATUS_LINE: &str = r"^tick=600 hash=[0-9a-f]{16}\n$";
+
+#[test]
+fn ticks_run_prints_status_line() {
+    let line = stdout_of(&["--seed", "42", "--ticks", "600", "--unlimited"]);
+    assert!(
+        predicate::str::is_match(STATUS_LINE).unwrap().eval(&line),
+        "{line:?}"
+    );
+}
+
+#[test]
+fn same_seed_same_status_line() {
+    let args = ["--seed", "42", "--ticks", "600", "--unlimited"];
+    assert_eq!(stdout_of(&args), stdout_of(&args));
+}
+
+#[test]
+fn different_seed_different_status_line() {
+    let a = stdout_of(&["--seed", "42", "--ticks", "600", "--unlimited"]);
+    let b = stdout_of(&["--seed", "43", "--ticks", "600", "--unlimited"]);
+    assert_ne!(a, b);
+}
+
+#[test]
+fn env_vars_configure_run() {
+    let flags = stdout_of(&["--seed", "42", "--ticks", "600", "--unlimited"]);
+    let out = server()
+        .env("NOUMENA_SEED", "42")
+        .env("NOUMENA_TICKS", "600")
+        .arg("--unlimited")
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    assert_eq!(String::from_utf8(out.stdout).unwrap(), flags);
+    assert!(flags.starts_with("tick=600 "), "{flags:?}");
+}
+
+#[test]
+fn zero_ticks_prints_tick_zero() {
+    let line = stdout_of(&["--ticks", "0", "--unlimited"]);
+    assert!(line.starts_with("tick=0 hash="), "{line:?}");
+}
+
+#[test]
+fn tps_zero_is_rejected() {
+    server()
+        .args(["--tps", "0", "--ticks", "1"])
+        .assert()
+        .code(2)
+        .stderr(predicate::str::contains("tps"));
+}
+
+#[test]
+fn max_u64_seed_accepted() {
+    let line = stdout_of(&[
+        "--seed",
+        "18446744073709551615",
+        "--ticks",
+        "1",
+        "--unlimited",
+    ]);
+    assert!(line.starts_with("tick=1 "), "{line:?}");
+}
+
+#[test]
+fn healthcheck_fails_when_nothing_listens() {
+    server()
+        .args(["healthcheck", "--addr", "127.0.0.1:1"])
+        .assert()
+        .code(1);
+}

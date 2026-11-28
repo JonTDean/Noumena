@@ -1,0 +1,22 @@
+# Self-host a Noumena server with one command, from this directory:
+#   docker compose up -d
+name: noumena
+
+services:
+  noumena-server:
+    image: ghcr.io/jontdean/noumena-server:${NOUMENA_VERSION:-latest}
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile.server
+    environment:
+      NOUMENA_SEED: ${NOUMENA_SEED:-0}
+      NOUMENA_TPS: ${NOUMENA_TPS:-60}
+    ports:
+      - "8080:8080"
+    volumes:
+      - noumena-data:/data
+    restart: unless-stopped
+    stop_grace_period: 10s
+
+volumes:
+  noumena-data:

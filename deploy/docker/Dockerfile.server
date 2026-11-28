@@ -1,0 +1,53 @@
+# syntax=docker/dockerfile:1
+# Noumena dedicated server image.
+#
+# The build stages run natively on the build host and cross-compile for the target
+# architecture, so multi-arch builds never run the compiler under emulation.
+# Build from the repository root:
+#   docker build -f deploy/docker/Dockerfile.server -t noumena-server .
+
+# The base image tracks the minor release; the exact toolchain is installed from
+# rust-toolchain.toml with rustup, so builds match local and CI builds.
+ARG RUST_IMAGE=rust:1.100-bookworm
+
+FROM --platform=$BUILDPLATFORM ${RUST_IMAGE} AS chef
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+ARG TARGETARCH
+WORKDIR /src
+COPY rust-toolchain.toml ./
+# hadolint ignore=DL3008
+RUN case "$TARGETARCH" in \
+      amd64) echo x86_64-unknown-linux-gnu > /rust-target ;; \
+      arm64) echo aarch64-unknown-linux-gnu > /rust-target \
+        && apt-get update \
+        && apt-get install -y --no-install-recommends gcc-aarch64-linux-gnu libc6-dev-arm64-cross \
+        && rm -rf /var/lib/apt/lists/* ;; \
+      *) echo "unsupported TARGETARCH: $TARGETARCH" >&2; exit 1 ;; \
+    esac \
+    && cargo --version \
+    && rustup target add "$(cat /rust-target)" \
+    && cargo install --locked cargo-chef@0.1.78
+ENV CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc
+
+FROM chef AS planner
+COPY . .
+RUN cargo chef prepare --recipe-path recipe.json
+
+FROM chef AS builder
+COPY --from=planner /src/recipe.json recipe.json
+RUN cargo chef cook --release --locked -p noumena_server --target "$(cat /rust-target)" --recipe-path recipe.json
+COPY . .
+RUN cargo build --release --locked -p noumena_server --target "$(cat /rust-target)" \
+    && cp "target/$(cat /rust-target)/release/noumena-server" /noumena-server
+
+FROM gcr.io/distroless/cc-debian12:nonroot
+COPY --from=builder /noumena-server /usr/local/bin/noumena-server
+# distroless "nonroot"; numeric so Kubernetes runAsNonRoot can verify it.
+USER 65532:65532
+WORKDIR /data
+VOLUME /data
+ENV NOUMENA_HEALTH_ADDR=0.0.0.0:8080
+EXPOSE 8080
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s \
+  CMD ["/usr/local/bin/noumena-server", "healthcheck", "--addr", "127.0.0.1:8080"]
+ENTRYPOINT ["/usr/local/bin/noumena-server"]

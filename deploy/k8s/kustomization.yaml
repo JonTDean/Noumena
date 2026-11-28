@@ -1,0 +1,16 @@
+# Kustomize base for a self-hosted Noumena server:
+#   kubectl apply -k deploy/k8s
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - configmap.yaml
+  - service.yaml
+  - statefulset.yaml
+labels:
+  - pairs:
+      app.kubernetes.io/name: noumena-server
+      app.kubernetes.io/part-of: noumena
+    includeSelectors: true
+images:
+  - name: ghcr.io/jontdean/noumena-server
+    newTag: latest

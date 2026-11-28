@@ -1,0 +1,124 @@
+# Runs on every pull request and every push to main. All logic lives in moon tasks
+# (`moon run :ci`), so this workflow and the homelab Woodpecker pipeline stay equivalent.
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  ci:
+    runs-on: ubuntu-24.04
+    steps:
+      # moon compares against the base revision in CI (main on pull requests, the previous
+      # commit on pushes), so it needs full history and a local main branch.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Make main available to moon
+        if: github.event_name == 'pull_request'
+        run: git fetch --no-tags origin "+refs/heads/main:refs/heads/main"
+      - name: Install Bevy system packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends pkg-config libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev libx11-dev
+      # proto installs moon only: Rust comes from rust-toolchain.toml through rustup, the single
+      # pin. (Letting proto install Rust from a cached toolchain left rustup without rustc.)
+      - uses: moonrepo/setup-toolchain@261c62cb5b0f580c7be7c8cd0f023a2e96756095 # v0.6.4
+        with:
+          auto-install: false
+          cache: false
+      - name: Install moon and the Rust toolchain
+        run: |
+          proto install moon
+          rustup toolchain install --no-self-update
+          rustup show active-toolchain
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Read the pinned cargo tools
+        id: cargo-tools
+        run: echo "list=$(paste -sd, tools/cargo-tools.txt)" >> "$GITHUB_OUTPUT"
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        with:
+          tool: ${{ steps.cargo-tools.outputs.list }}
+      - name: Install infrastructure linters
+        run: |
+          tools/install-linters.sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - name: moon run :ci
+        run: moon run :ci
+
+  dco:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Every commit is signed off
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          missing=""
+          for sha in $(git rev-list "$BASE..$HEAD"); do
+            if ! git log -1 --format=%B "$sha" | grep -q '^Signed-off-by: '; then
+              missing="$missing $sha"
+            fi
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Commits without a Signed-off-by line (use git commit -s):$missing"
+            exit 1
+          fi
+          echo "dco: every commit is signed off"
+
+  image:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    steps:
+      # Full history: moon compares against the previous commit on pushes.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      # proto installs moon only: Rust comes from rust-toolchain.toml through rustup, the single
+      # pin. (Letting proto install Rust from a cached toolchain left rustup without rustc.)
+      - uses: moonrepo/setup-toolchain@261c62cb5b0f580c7be7c8cd0f023a2e96756095 # v0.6.4
+        with:
+          auto-install: false
+          cache: false
+      - name: Install moon and the Rust toolchain
+        run: |
+          proto install moon
+          rustup toolchain install --no-self-update
+          rustup show active-toolchain
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Build and smoke-test the server image
+        env:
+          CONTAINER_ENGINE: docker
+        run: moon run root:image
+
+  # Windows and macOS builds run only on main while the repository is private: Actions
+  # minutes are limited, and macOS minutes count ten times.
+  platforms:
+    if: github.event_name == 'push'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-15]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Build every crate
+        run: cargo build --workspace --locked

@@ -1,0 +1,86 @@
+//! Noumena's dedicated server. The binary runs it headless; the client embeds the same
+//! library as its in-process local server, so single-player and multiplayer share one
+//! code path.
+
+pub mod health;
+mod status;
+
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
+
+use bevy_app::{App, AppExit, PluginsState};
+use noumena_core::DEFAULT_TICKS_PER_SECOND;
+use noumena_sim::{ProbePlugin, SimPlugin, TickPacing};
+
+pub use status::{ServerStatus, add_status_sender, add_tick_mirror, status};
+
+/// What the server simulates and how fast.
+#[derive(Clone, Debug)]
+pub struct ServerConfig {
+    pub seed: u64,
+    pub pacing: TickPacing,
+    pub max_ticks: Option<u64>,
+    pub probes: u32,
+}
+
+impl Default for ServerConfig {
+    fn default() -> Self {
+        Self {
+            seed: 0,
+            pacing: TickPacing::Fixed {
+                ticks_per_second: DEFAULT_TICKS_PER_SECOND,
+            },
+            max_ticks: None,
+            probes: 16,
+        }
+    }
+}
+
+/// Builds the headless server app: time, the simulation and its probes. No rendering.
+pub fn build_server_app(config: &ServerConfig) -> App {
+    let mut app = App::new();
+    app.add_plugins((
+        bevy_time::TimePlugin,
+        SimPlugin {
+            seed: config.seed,
+            pacing: config.pacing,
+            max_ticks: config.max_ticks,
+        },
+        ProbePlugin {
+            count: config.probes,
+        },
+    ));
+    app
+}
+
+/// How long one loop iteration should take for this pacing.
+#[must_use]
+pub fn frame_duration(pacing: TickPacing) -> Duration {
+    match pacing {
+        TickPacing::Unlimited => Duration::ZERO,
+        TickPacing::Fixed { ticks_per_second } => Duration::from_secs(1) / ticks_per_second.max(1),
+    }
+}
+
+/// Updates `app` until it requests exit or `stop` is set, sleeping out the rest of each
+/// frame. Finishes plugin setup first, as `App::run` would.
+pub fn run_until_exit(app: &mut App, frame: Duration, stop: &AtomicBool) -> AppExit {
+    while app.plugins_state() == PluginsState::Adding {
+        std::thread::yield_now();
+    }
+    app.finish();
+    app.cleanup();
+    loop {
+        let started = Instant::now();
+        app.update();
+        if let Some(exit) = app.should_exit() {
+            return exit;
+        }
+        if stop.load(Ordering::Relaxed) {
+            return AppExit::Success;
+        }
+        if let Some(rest) = frame.checked_sub(started.elapsed()) {
+            std::thread::sleep(rest);
+        }
+    }
+}
