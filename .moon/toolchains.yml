@@ -1,0 +1,5 @@
+$schema: 'https://moonrepo.dev/schemas/toolchains.json'
+
+# Must match rust-toolchain.toml.
+rust:
+  version: '1.94.1'

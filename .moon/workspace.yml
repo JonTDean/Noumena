@@ -1,0 +1,9 @@
+$schema: 'https://moonrepo.dev/schemas/workspace.json'
+
+# One root project: every task is workspace-wide and calls cargo directly.
+projects:
+  root: '.'
+
+vcs:
+  client: 'git'
+  defaultBranch: 'main'
