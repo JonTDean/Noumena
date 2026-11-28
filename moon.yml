@@ -72,15 +72,48 @@ tasks:
       cache: false
       runInCI: false
 
-  # Installs the pinned tools CI uses. reuse runs through uvx and needs no install.
+  # Lints the container, Kubernetes and CI definitions.
+  lint-infra:
+    script: |
+      hadolint deploy/docker/Dockerfile.server
+      kubectl kustomize deploy/k8s | kubeconform -strict -summary -
+    inputs: ['deploy/**/*']
+
+  # Builds the server image, checks it reports the same state hash as the host build, and
+  # checks a running container stops within 5 s. CONTAINER_ENGINE defaults to podman.
+  image:
+    script: |
+      engine="${CONTAINER_ENGINE:-podman}"
+      format=""
+      if [ "$engine" = podman ]; then format="--format docker"; fi
+      $engine build $format -f deploy/docker/Dockerfile.server -t noumena-server:dev . || exit 1
+      args="--seed 42 --ticks 600 --unlimited"
+      host=$(cargo run -q --locked -p noumena_server -- $args) || exit 1
+      image=$($engine run --rm noumena-server:dev $args) || exit 1
+      if [ "$host" != "$image" ]; then echo "image: container '$image' differs from host '$host'"; exit 1; fi
+      cid=$($engine run -d noumena-server:dev) || exit 1
+      sleep 1
+      start=$(date +%s%N)
+      $engine stop -t 10 "$cid" >/dev/null
+      end=$(date +%s%N)
+      $engine rm "$cid" >/dev/null 2>&1 || true
+      ms=$(( (end - start) / 1000000 ))
+      if [ "$ms" -ge 5000 ]; then echo "image: stop took ${ms} ms (limit 5000)"; exit 1; fi
+      echo "image: ok ($image; stopped in ${ms} ms)"
+    options:
+      cache: false
+      runInCI: false
+
+  # Installs the pinned tools CI uses. reuse runs through uv and needs no install.
   setup:
     script: |
       cargo install --locked cargo-nextest@0.9.132 cargo-deny@0.22.2 git-cliff@2.14.2 committed@1.1.12 cargo-llvm-cov@0.9.2
+      tools/install-linters.sh
     options:
       cache: false
       runInCI: false
 
   ci:
-    deps: ['~:fmt', '~:lint', '~:test', '~:governance', '~:deny', '~:reuse', '~:boundary', '~:smoke']
+    deps: ['~:fmt', '~:lint', '~:test', '~:governance', '~:deny', '~:reuse', '~:boundary', '~:smoke', '~:lint-infra']
     options:
       runInCI: true
