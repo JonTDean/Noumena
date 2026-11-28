@@ -1,0 +1,27 @@
+[package]
+name = "noumena_perf"
+description = "Noumena's scale-scenario harness: runs scenarios, checks budgets and baselines"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "noumena-perf"
+path = "src/main.rs"
+
+[dependencies]
+noumena_server = { path = "../../crates/noumena_server" }
+noumena_sim = { path = "../../crates/noumena_sim" }
+clap.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

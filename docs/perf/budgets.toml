@@ -1,0 +1,9 @@
+# Performance budgets, measured on the reference machine (see reference-hardware.md).
+# Each roadmap version adds its own [[budget]] tables; `noumena-perf run --check` fails when
+# a budgeted scenario is missing or below its minimum.
+
+[[budget]]
+version = "0.0"
+scenario = "probe-16"
+# Provisional: v0.0 only proves the harness works end to end.
+min_ticks_per_second = 5000.0

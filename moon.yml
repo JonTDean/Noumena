@@ -62,6 +62,16 @@ tasks:
       echo "smoke: ok ($a)"
     inputs: ['@group(rust)']
 
+  # Benchmarks: the criterion micro-benchmark, then the scenario harness checked against
+  # the budgets for NOUMENA_PERF_VERSION (default 0.0).
+  bench:
+    script: |
+      cargo bench --locked -p noumena_sim --bench tick
+      cargo run --release --locked -p noumena_perf -- run --out target/perf/results.json --check docs/perf/budgets.toml --version "${NOUMENA_PERF_VERSION:-0.0}"
+    options:
+      cache: false
+      runInCI: false
+
   # Installs the pinned tools CI uses. reuse runs through uvx and needs no install.
   setup:
     script: |
