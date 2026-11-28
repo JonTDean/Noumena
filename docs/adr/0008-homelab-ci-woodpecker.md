@@ -11,7 +11,8 @@ reachable over HTTPS.
 
 ## Decision
 
-- `.woodpecker/` holds the homelab pipelines: `ci.yaml` (`moon run :ci` on every push), `release.yaml`
+- `.woodpecker/` holds the homelab pipelines: `ci.yaml` (`moon run :ci` on pushes to `main` and manual
+  runs on `main`; pull requests and feature branches are checked on GitHub), `release.yaml`
   (release gate, then the amd64 server image to Harbor on tags), `nightly.yaml` (benchmarks on the
   reference machine, compared with the previous night's results kept in the registry) and
   `ci-image.yaml` (builds the rootless CI image).
@@ -22,8 +23,10 @@ reachable over HTTPS.
   fields, which Woodpecker can't read from a secret.
 - Shell variables in pipeline files are written `$$VAR`, because Woodpecker substitutes `$VAR` itself;
   `moon run root:lint-infra` checks this.
-- Gitea gets commits as a pull mirror of GitHub. If mirror syncs don't trigger Woodpecker, the fallback
-  is a GitHub Actions job pushing to Gitea over HTTPS, then pushing to both remotes locally.
+- Gitea gets commits as a pull mirror of GitHub, syncing every 10 minutes. Mirror syncs do fire the push
+  webhooks Woodpecker listens to (verified 2026-11-28, below), so no fallback is needed.
+- Every pipeline declares its own clone step; Woodpecker's default clone is rejected by the admission
+  policy. `lint-infra` checks this.
 
 ## Alternatives considered
 
@@ -35,5 +38,9 @@ reachable over HTTPS.
 ## Consequences
 
 - Two CI systems, kept equivalent by the `ci-parity` check and by keeping logic in moon tasks.
-- Whether mirror syncs trigger Woodpecker is verified when the forge is wired up (v0.0 Task 14), and the
-  result recorded here.
+- **Verified 2026-11-28:** commits merged on GitHub reached Gitea through mirror syncs and started
+  Woodpecker `push` pipelines by themselves, and `ci` passed on `main` (`8a12510`, Woodpecker pipeline 6).
+- Woodpecker's `ci` only runs on `main`. On other refs (feature branches, and the `refs/pull/*` refs the
+  mirror copies from GitHub) moon compares against `main`, which the clone doesn't contain.
+- The homelab Harbor's database must be healthy for image pushes: a push failed with HTTP 500 while its
+  Postgres was in recovery mode (2026-11-28 21:35 UTC).

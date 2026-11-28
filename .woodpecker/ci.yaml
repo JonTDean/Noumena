@@ -1,6 +1,9 @@
-# Homelab CI: the same `moon run :ci` the GitHub workflow runs, on every push.
+# Homelab CI: the same `moon run :ci` the GitHub workflow runs, for main. Pull requests and
+# feature branches are checked on GitHub, the primary forge (ADR 0005). On other refs moon
+# compares against main, which a single-branch clone doesn't have.
 when:
   - event: [push, manual]
+    branch: main
 
 clone:
   - name: clone
@@ -35,6 +38,8 @@ steps:
       CARGO_BUILD_JOBS: "8"
       MOON_REMOTE_HOST:
         from_secret: moon_remote_host
+      # The in-cluster cache speaks HTTP; moon defaults to gRPC.
+      MOON_REMOTE_API: http
     commands:
       - git config --global --add safe.directory "$CI_WORKSPACE"
       - moon run :ci
