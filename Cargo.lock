@@ -4068,7 +4068,7 @@ checksum = "61807f77802ff30975e01f4f071c8ba10c022052f98b3294119f3e615d13e5be"
 
 [[package]]
 name = "noumena_client"
-version = "0.0.1-alpha.1"
+version = "0.0.1-alpha.2"
 dependencies = [
  "bevy",
  "noumena_core",
@@ -4077,7 +4077,7 @@ dependencies = [
 
 [[package]]
 name = "noumena_core"
-version = "0.0.1-alpha.1"
+version = "0.0.1-alpha.2"
 dependencies = [
  "bevy_ecs",
  "proptest",
@@ -4088,7 +4088,7 @@ dependencies = [
 
 [[package]]
 name = "noumena_governance"
-version = "0.0.1-alpha.1"
+version = "0.0.1-alpha.2"
 dependencies = [
  "assert_cmd",
  "clap",
@@ -4098,7 +4098,7 @@ dependencies = [
 
 [[package]]
 name = "noumena_perf"
-version = "0.0.1-alpha.1"
+version = "0.0.1-alpha.2"
 dependencies = [
  "clap",
  "noumena_server",
@@ -4111,7 +4111,7 @@ dependencies = [
 
 [[package]]
 name = "noumena_release"
-version = "0.0.1-alpha.1"
+version = "0.0.1-alpha.2"
 dependencies = [
  "clap",
  "semver",
@@ -4121,7 +4121,7 @@ dependencies = [
 
 [[package]]
 name = "noumena_server"
-version = "0.0.1-alpha.1"
+version = "0.0.1-alpha.2"
 dependencies = [
  "assert_cmd",
  "bevy_app",
@@ -4136,7 +4136,7 @@ dependencies = [
 
 [[package]]
 name = "noumena_sim"
-version = "0.0.1-alpha.1"
+version = "0.0.1-alpha.2"
 dependencies = [
  "bevy_app",
  "bevy_ecs",
