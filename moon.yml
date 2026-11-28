@@ -75,9 +75,10 @@ tasks:
   # Lints the container, Kubernetes and CI definitions.
   lint-infra:
     script: |
+      actionlint
       hadolint deploy/docker/Dockerfile.server
       kubectl kustomize deploy/k8s | kubeconform -strict -summary -
-    inputs: ['deploy/**/*']
+    inputs: ['deploy/**/*', '.github/workflows/*']
 
   # Builds the server image, checks it reports the same state hash as the host build, and
   # checks a running container stops within 5 s. CONTAINER_ENGINE defaults to podman.
