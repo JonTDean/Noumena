@@ -118,6 +118,10 @@ jobs:
           case "$version" in *-*) ;; *) tags="$tags,$image:latest" ;; esac
           echo "tags=$tags" >> "$GITHUB_OUTPUT"
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        env:
+          # Otherwise the action uploads a build-record artifact, which the publish job would
+          # attach to the release.
+          DOCKER_BUILD_RECORD_UPLOAD: "false"
         with:
           context: .
           file: deploy/docker/Dockerfile.server
