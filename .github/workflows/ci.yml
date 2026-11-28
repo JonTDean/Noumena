@@ -33,9 +33,17 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends pkg-config libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev libx11-dev
+      # proto installs moon only: Rust comes from rust-toolchain.toml through rustup, the single
+      # pin. (Letting proto install Rust from a cached toolchain left rustup without rustc.)
       - uses: moonrepo/setup-toolchain@261c62cb5b0f580c7be7c8cd0f023a2e96756095 # v0.6.4
         with:
-          auto-install: true
+          auto-install: false
+          cache: false
+      - name: Install moon and the Rust toolchain
+        run: |
+          proto install moon
+          rustup toolchain install --no-self-update
+          rustup show active-toolchain
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - name: Read the pinned cargo tools
         id: cargo-tools
@@ -83,9 +91,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+      # proto installs moon only: Rust comes from rust-toolchain.toml through rustup, the single
+      # pin. (Letting proto install Rust from a cached toolchain left rustup without rustc.)
       - uses: moonrepo/setup-toolchain@261c62cb5b0f580c7be7c8cd0f023a2e96756095 # v0.6.4
         with:
-          auto-install: true
+          auto-install: false
+          cache: false
+      - name: Install moon and the Rust toolchain
+        run: |
+          proto install moon
+          rustup toolchain install --no-self-update
+          rustup show active-toolchain
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - name: Build and smoke-test the server image
         env:
