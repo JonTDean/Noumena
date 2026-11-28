@@ -21,7 +21,14 @@ jobs:
   ci:
     runs-on: ubuntu-24.04
     steps:
+      # moon compares against the base revision in CI (main on pull requests, the previous
+      # commit on pushes), so it needs full history and a local main branch.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Make main available to moon
+        if: github.event_name == 'pull_request'
+        run: git fetch --no-tags origin "+refs/heads/main:refs/heads/main"
       - name: Install Bevy system packages
         run: |
           sudo apt-get update
@@ -72,7 +79,10 @@ jobs:
     if: github.event_name == 'push'
     runs-on: ubuntu-24.04
     steps:
+      # Full history: moon compares against the previous commit on pushes.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
       - uses: moonrepo/setup-toolchain@261c62cb5b0f580c7be7c8cd0f023a2e96756095 # v0.6.4
         with:
           auto-install: true
