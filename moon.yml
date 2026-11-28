@@ -26,7 +26,51 @@ tasks:
     command: 'cargo run -q --locked -p noumena_governance'
     inputs: ['@group(rust)']
 
+  deny:
+    command: 'cargo deny check'
+    inputs: ['@group(rust)', 'deny.toml']
+
+  reuse:
+    command: 'uv tool run --from reuse==6.3.0 reuse lint'
+    options:
+      cache: false
+
+  # The simulation and server must never depend on rendering or windowing crates.
+  boundary:
+    script: |
+      tree=$(cargo tree --locked -p noumena_core -p noumena_sim -p noumena_server -e normal --prefix none) || exit 2
+      bad=$(printf '%s\n' "$tree" | grep -E '^(bevy|bevy_render|bevy_window|bevy_winit|bevy_ui|winit|wgpu) ' | sort -u)
+      if [ -n "$bad" ]; then
+        echo "boundary: simulation crates depend on rendering crates:"
+        echo "$bad"
+        exit 1
+      fi
+      echo "boundary: ok"
+    inputs: ['@group(rust)']
+
+  # Two identical server runs must print the same well-formed status line.
+  smoke:
+    script: |
+      run() { cargo run -q --locked -p noumena_server -- --seed 42 --ticks 600 --unlimited; }
+      a=$(run) || exit 1
+      b=$(run) || exit 1
+      if [ "$a" != "$b" ]; then echo "smoke: runs differ: '$a' vs '$b'"; exit 1; fi
+      if ! printf '%s\n' "$a" | grep -Eq '^tick=600 hash=[0-9a-f]{16}$'; then
+        echo "smoke: not a status line: '$a'"
+        exit 1
+      fi
+      echo "smoke: ok ($a)"
+    inputs: ['@group(rust)']
+
+  # Installs the pinned tools CI uses. reuse runs through uvx and needs no install.
+  setup:
+    script: |
+      cargo install --locked cargo-nextest@0.9.132 cargo-deny@0.22.2 git-cliff@2.14.2 committed@1.1.12 cargo-llvm-cov@0.9.2
+    options:
+      cache: false
+      runInCI: false
+
   ci:
-    deps: ['~:fmt', '~:lint', '~:test', '~:governance']
+    deps: ['~:fmt', '~:lint', '~:test', '~:governance', '~:deny', '~:reuse', '~:boundary', '~:smoke']
     options:
       runInCI: true

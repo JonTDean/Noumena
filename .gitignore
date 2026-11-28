@@ -3,3 +3,4 @@
 /.moon/cache/
 /.ci/
 *.profraw
+/.moon/hooks/

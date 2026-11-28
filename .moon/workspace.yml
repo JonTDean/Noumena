@@ -7,3 +7,10 @@ projects:
 vcs:
   client: 'git'
   defaultBranch: 'main'
+  sync: true
+  hooks:
+    pre-commit:
+      - 'moon run root:fmt root:governance'
+    commit-msg:
+      - 'committed --no-merge-commit --commit-file $ARG1'
+      - 'grep -q "^Signed-off-by: " $ARG1 || { echo "commit-msg: missing Signed-off-by (use git commit -s)"; exit 1; }'
