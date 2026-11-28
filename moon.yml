@@ -79,6 +79,18 @@ tasks:
     script: |
       actionlint
       woodpecker-cli lint .woodpecker/
+      # The cluster's admission policy rejects any CI pod without allowPrivilegeEscalation:
+      # false, including Woodpecker's default clone step, so every pipeline declares its own
+      # clone and every step (clone included) sets it.
+      for f in .woodpecker/*.yaml; do
+        if ! grep -q 'woodpeckerci/plugin-git' "$f"; then
+          echo "lint-infra: $f has no explicit clone step"; exit 1
+        fi
+        images=$(grep -cE '^ +image: ' "$f"); guarded=$(grep -c 'allowPrivilegeEscalation: false' "$f")
+        if [ "$images" -ne "$guarded" ]; then
+          echo "lint-infra: $f has $images steps but $guarded set allowPrivilegeEscalation: false"; exit 1
+        fi
+      done
       # Woodpecker substitutes $VAR and ${VAR} itself; shell variables must be written $$VAR.
       if grep -nE '(^|[^$])[$][{]?[A-Za-z_(]' .woodpecker/*.yaml | grep -vE '[$][{]?CI_'; then
         echo "lint-infra: unescaped shell variables in .woodpecker/ (write a double dollar sign)"
