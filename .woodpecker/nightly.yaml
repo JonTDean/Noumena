@@ -45,14 +45,14 @@ steps:
         set -eu
         git config --global --add safe.directory "$CI_WORKSPACE"
         mkdir -p .ci/previous
-        printf '%s\n' "$HARBOR_CA_PEM" > .ci/harbor-ca.pem
-        printf '%s' "$REGISTRY_PASSWORD" | oras login "$REGISTRY_HOST" -u "$REGISTRY_USERNAME" --password-stdin --ca-file .ci/harbor-ca.pem
-        results="$REGISTRY_HOST/noumena/perf-results"
+        printf '%s\n' "$$HARBOR_CA_PEM" > .ci/harbor-ca.pem
+        printf '%s' "$$REGISTRY_PASSWORD" | oras login "$$REGISTRY_HOST" -u "$$REGISTRY_USERNAME" --password-stdin --ca-file .ci/harbor-ca.pem
+        results="$$REGISTRY_HOST/noumena/perf-results"
         baseline=""
-        if oras pull "$results:latest" -o .ci/previous --ca-file .ci/harbor-ca.pem; then
+        if oras pull "$$results:latest" -o .ci/previous --ca-file .ci/harbor-ca.pem; then
           baseline="--baseline .ci/previous/results.json"
         fi
         cargo run --release --locked -p noumena_perf -- run --out results.json \
-          --check docs/perf/budgets.toml --version 0.0 $baseline
-        oras push "$results:latest" results.json:application/json --ca-file .ci/harbor-ca.pem
-        oras tag "$results:latest" "nightly-$(date -u +%Y%m%d)" --ca-file .ci/harbor-ca.pem
+          --check docs/perf/budgets.toml --version 0.0 $$baseline
+        oras push "$$results:latest" results.json:application/json --ca-file .ci/harbor-ca.pem
+        oras tag "$$results:latest" "nightly-$$(date -u +%Y%m%d)" --ca-file .ci/harbor-ca.pem

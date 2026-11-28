@@ -36,11 +36,11 @@ steps:
       - |
         set -eu
         mkdir -p .ci/kaniko
-        printf '%s\n' "$HARBOR_CA_PEM" > .ci/harbor-ca.pem
-        auth="$(printf '%s:%s' "$REGISTRY_USERNAME" "$REGISTRY_PASSWORD" | base64 | tr -d '\n')"
-        printf '{"auths":{"%s":{"auth":"%s"}}}\n' "$REGISTRY_HOST" "$auth" > .ci/kaniko/config.json
-        DOCKER_CONFIG="$PWD/.ci/kaniko" /kaniko/executor \
-          --context "$PWD" \
-          --dockerfile "$PWD/deploy/ci-image/Containerfile" \
-          --destination "$REGISTRY_HOST/noumena/ci:moon2.6.0-rust1.100.1" \
-          --registry-certificate "$REGISTRY_HOST=$PWD/.ci/harbor-ca.pem"
+        printf '%s\n' "$$HARBOR_CA_PEM" > .ci/harbor-ca.pem
+        auth="$$(printf '%s:%s' "$$REGISTRY_USERNAME" "$$REGISTRY_PASSWORD" | base64 | tr -d '\n')"
+        printf '{"auths":{"%s":{"auth":"%s"}}}\n' "$$REGISTRY_HOST" "$$auth" > .ci/kaniko/config.json
+        DOCKER_CONFIG="$$PWD/.ci/kaniko" /kaniko/executor \
+          --context "$$PWD" \
+          --dockerfile "$$PWD/deploy/ci-image/Containerfile" \
+          --destination "$$REGISTRY_HOST/noumena/ci:moon2.6.0-rust1.100.1" \
+          --registry-certificate "$$REGISTRY_HOST=$$PWD/.ci/harbor-ca.pem"

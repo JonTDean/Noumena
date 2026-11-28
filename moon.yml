@@ -76,9 +76,27 @@ tasks:
     script: |
       actionlint
       woodpecker-cli lint .woodpecker/
+      # Woodpecker substitutes $VAR and ${VAR} itself; shell variables must be written $$VAR.
+      if grep -nE '(^|[^$])[$][{]?[A-Za-z_(]' .woodpecker/*.yaml | grep -vE '[$][{]?CI_'; then
+        echo "lint-infra: unescaped shell variables in .woodpecker/ (write a double dollar sign)"
+        exit 1
+      fi
       hadolint deploy/docker/Dockerfile.server deploy/ci-image/Containerfile
       kubectl kustomize deploy/k8s | kubeconform -strict -summary -
     inputs: ['deploy/**/*', '.github/workflows/*', '.woodpecker/*']
+
+  # Prepares a release: `moon run root:release -- 0.0.1`. Bumps the version, regenerates the
+  # changelog, commits and tags; never pushes.
+  release:
+    command: 'cargo run -q --locked -p noumena_release -- prepare'
+    options:
+      cache: false
+      runInCI: false
+
+  # Every version doc must have the template's sections (the release gate reads them).
+  docs-check:
+    command: 'cargo run -q --locked -p noumena_release -- lint-docs docs/versions'
+    inputs: ['docs/versions/**/*', '@group(rust)']
 
   # Both CI systems must run the same task, so their checks can't drift apart.
   ci-parity:

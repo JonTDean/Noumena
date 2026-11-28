@@ -4110,6 +4110,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "noumena_release"
+version = "0.0.0"
+dependencies = [
+ "clap",
+ "semver",
+ "tempfile",
+ "toml_edit",
+]
+
+[[package]]
 name = "noumena_server"
 version = "0.0.0"
 dependencies = [
@@ -5786,6 +5796,7 @@ dependencies = [
  "indexmap",
  "toml_datetime",
  "toml_parser",
+ "toml_writer",
  "winnow",
 ]
 
