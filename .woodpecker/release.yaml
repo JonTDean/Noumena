@@ -66,5 +66,6 @@ steps:
         DOCKER_CONFIG="$$PWD/.ci/kaniko" /kaniko/executor \
           --context "$$PWD" \
           --dockerfile "$$PWD/deploy/docker/Dockerfile.server" \
+          --build-arg TARGETARCH=amd64 \
           --destination "$$REGISTRY_HOST/noumena/noumena-server:$$version" \
           --registry-certificate "$$REGISTRY_HOST=$$PWD/.ci/harbor-ca.pem"
