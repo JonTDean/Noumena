@@ -1,0 +1,36 @@
+# Homelab CI: the same `moon run :ci` the GitHub workflow runs, on every push.
+when:
+  - event: [push, manual]
+
+clone:
+  - name: clone
+    image: woodpeckerci/plugin-git:2.11.0
+    backend_options:
+      kubernetes:
+        securityContext:
+          allowPrivilegeEscalation: false
+
+steps:
+  - name: ci
+    image: registry.internal.obaven.org/noumena/ci:moon2.6.0-rust1.100.1
+    backend_options:
+      kubernetes:
+        resources:
+          requests: { cpu: 2000m, memory: 6Gi }
+          limits: { cpu: 12000m, memory: 20Gi }
+        securityContext:
+          runAsNonRoot: true
+          runAsUser: 1000
+          runAsGroup: 1000
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop: ["ALL"]
+          seccompProfile:
+            type: RuntimeDefault
+    environment:
+      CARGO_BUILD_JOBS: "8"
+      MOON_REMOTE_HOST:
+        from_secret: moon_remote_host
+    commands:
+      - git config --global --add safe.directory "$CI_WORKSPACE"
+      - moon run :ci

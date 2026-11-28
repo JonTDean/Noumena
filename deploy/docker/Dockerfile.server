@@ -6,14 +6,15 @@
 # Build from the repository root:
 #   docker build -f deploy/docker/Dockerfile.server -t noumena-server .
 
-# The base image tracks the minor release; the exact toolchain from rust-toolchain.toml is
-# installed with rustup, so builds match local and CI builds.
+# The base image tracks the minor release; the exact toolchain is installed from
+# rust-toolchain.toml with rustup, so builds match local and CI builds.
 ARG RUST_IMAGE=rust:1.100-bookworm
 
 FROM --platform=$BUILDPLATFORM ${RUST_IMAGE} AS chef
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 ARG TARGETARCH
-ARG RUST_VERSION=1.100.1
+WORKDIR /src
+COPY rust-toolchain.toml ./
 # hadolint ignore=DL3008
 RUN case "$TARGETARCH" in \
       amd64) echo x86_64-unknown-linux-gnu > /rust-target ;; \
@@ -23,12 +24,10 @@ RUN case "$TARGETARCH" in \
         && rm -rf /var/lib/apt/lists/* ;; \
       *) echo "unsupported TARGETARCH: $TARGETARCH" >&2; exit 1 ;; \
     esac \
-    && rustup toolchain install "$RUST_VERSION" --profile minimal --component rustfmt,clippy \
-    && rustup default "$RUST_VERSION" \
+    && cargo --version \
     && rustup target add "$(cat /rust-target)" \
     && cargo install --locked cargo-chef@0.1.78
 ENV CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc
-WORKDIR /src
 
 FROM chef AS planner
 COPY . .

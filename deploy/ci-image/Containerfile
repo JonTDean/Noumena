@@ -1,0 +1,54 @@
+# Rootless CI image for Noumena's Woodpecker pipelines. Everything a pipeline needs is baked
+# in, so pipeline pods never run apt-get. Build from the repository root:
+#   podman build -f deploy/ci-image/Containerfile -t noumena-ci .
+
+ARG RUST_IMAGE=rust:1.100-bookworm
+FROM ghcr.io/astral-sh/uv:0.11.8 AS uv
+
+FROM ${RUST_IMAGE}
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+ARG PROTO_VERSION=0.58.0
+ARG MOON_VERSION=2.6.0
+ARG KUBECTL_VERSION=v1.34.5
+
+# hadolint ignore=DL3008
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+       ca-certificates curl git pkg-config xz-utils \
+       libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev libx11-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+# Install the toolchain exactly as rust-toolchain.toml describes it, so pipeline runs never
+# trigger a rustup sync (concurrent syncs race and fail). The base image's own
+# RUST_VERSION is the image's toolchain, not ours.
+WORKDIR /tmp/toolchain
+COPY rust-toolchain.toml ./
+RUN cargo --version \
+    && rustup default "$(rustup show active-toolchain | cut -d' ' -f1)" \
+    && rustup component add llvm-tools-preview
+WORKDIR /
+RUN rm -rf /tmp/toolchain \
+    && cargo install --locked \
+       cargo-nextest@0.9.132 cargo-deny@0.22.2 git-cliff@2.14.2 committed@1.1.12 cargo-llvm-cov@0.9.2 \
+    && rm -rf /usr/local/cargo/registry /usr/local/cargo/git
+
+COPY --from=uv /uv /uvx /usr/local/bin/
+ENV UV_TOOL_DIR=/opt/uv/tools UV_TOOL_BIN_DIR=/usr/local/bin
+RUN uv tool install reuse==6.3.0
+
+COPY tools/install-linters.sh /tmp/install-linters.sh
+RUN BIN_DIR=/usr/local/bin /tmp/install-linters.sh \
+    && curl -fsSL --retry 3 -o /usr/local/bin/kubectl \
+       "https://dl.k8s.io/release/$KUBECTL_VERSION/bin/linux/amd64/kubectl" \
+    && chmod 0755 /usr/local/bin/kubectl \
+    && rm /tmp/install-linters.sh
+
+RUN useradd --create-home --uid 1000 --shell /bin/bash ci \
+    && mkdir -p /opt/proto && chown ci:ci /opt/proto
+USER 1000
+ENV HOME=/home/ci PROTO_HOME=/opt/proto CARGO_HOME=/home/ci/.cargo
+ENV PATH=/home/ci/.cargo/bin:/opt/proto/bin:/opt/proto/shims:/usr/local/cargo/bin:$PATH
+RUN curl -fsSL --retry 3 https://moonrepo.dev/install/proto.sh | bash -s -- "$PROTO_VERSION" --yes --no-profile \
+    && proto install moon "$MOON_VERSION" \
+    && moon --version
+WORKDIR /home/ci

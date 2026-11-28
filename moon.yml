@@ -1,6 +1,5 @@
 $schema: 'https://moonrepo.dev/schemas/project.json'
 
-language: 'rust'
 
 fileGroups:
   rust:
@@ -76,9 +75,19 @@ tasks:
   lint-infra:
     script: |
       actionlint
-      hadolint deploy/docker/Dockerfile.server
+      woodpecker-cli lint .woodpecker/
+      hadolint deploy/docker/Dockerfile.server deploy/ci-image/Containerfile
       kubectl kustomize deploy/k8s | kubeconform -strict -summary -
-    inputs: ['deploy/**/*', '.github/workflows/*']
+    inputs: ['deploy/**/*', '.github/workflows/*', '.woodpecker/*']
+
+  # Both CI systems must run the same task, so their checks can't drift apart.
+  ci-parity:
+    script: |
+      for f in .github/workflows/ci.yml .woodpecker/ci.yaml; do
+        if ! grep -qF 'moon run :ci' "$f"; then echo "ci-parity: $f does not run 'moon run :ci'"; exit 1; fi
+      done
+      echo "ci-parity: ok"
+    inputs: ['.github/workflows/ci.yml', '.woodpecker/ci.yaml']
 
   # Builds the server image, checks it reports the same state hash as the host build, and
   # checks a running container stops within 5 s. CONTAINER_ENGINE defaults to podman.
@@ -115,6 +124,6 @@ tasks:
       runInCI: false
 
   ci:
-    deps: ['~:fmt', '~:lint', '~:test', '~:governance', '~:deny', '~:reuse', '~:boundary', '~:smoke', '~:lint-infra']
+    deps: ['~:fmt', '~:lint', '~:test', '~:governance', '~:deny', '~:reuse', '~:boundary', '~:smoke', '~:lint-infra', '~:ci-parity']
     options:
       runInCI: true
