@@ -59,7 +59,10 @@ fn execute(
     version: Option<&str>,
     baseline: Option<PathBuf>,
 ) -> Result<bool, Box<dyn std::error::Error>> {
-    let results: Vec<PerfResult> = SCENARIOS.iter().map(|s| run(s, 42)).collect();
+    let results: Vec<PerfResult> = SCENARIOS
+        .iter()
+        .map(|s| run(s, 42))
+        .collect::<Result<_, _>>()?;
     for r in &results {
         println!(
             "{}: {:.0} ticks/s ({} ticks in {:.1} ms)",

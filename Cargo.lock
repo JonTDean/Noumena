@@ -4163,9 +4163,15 @@ dependencies = [
 name = "noumena_perf"
 version = "0.0.1"
 dependencies = [
+ "bevy_app",
+ "bevy_ecs",
+ "bevy_math",
  "clap",
+ "noumena_core",
+ "noumena_save",
  "noumena_server",
  "noumena_sim",
+ "noumena_world",
  "serde",
  "serde_json",
  "tempfile",

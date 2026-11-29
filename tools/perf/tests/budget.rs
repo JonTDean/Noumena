@@ -16,6 +16,7 @@ fn result(scenario: &str, tps: f64) -> PerfResult {
         ticks_per_second: tps,
         fps: None,
         memory_bytes: None,
+        details: Default::default(),
     }
 }
 
