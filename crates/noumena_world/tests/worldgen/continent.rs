@@ -1,4 +1,17 @@
+use std::collections::BTreeSet;
+use std::time::Instant;
+
 use noumena_world::noise::{fbm2, lattice, value2, value3};
+use noumena_world::{Biome, ContinentMap, WorldConfig};
+
+/// A quarter-size world: 256 × 256 cells, enough for the properties that don't need the full map.
+fn small() -> WorldConfig {
+    WorldConfig {
+        width: 2048,
+        depth: 2048,
+        ..WorldConfig::default()
+    }
+}
 
 #[test]
 fn noise_is_pure() {
@@ -49,4 +62,77 @@ fn noise_in_range() {
         low < -0.5 && high > 0.5,
         "noise should span its range, got {low}..{high}"
     );
+}
+
+#[test]
+fn different_seed_different_map() {
+    let a = ContinentMap::generate(11, &small());
+    let b = ContinentMap::generate(12, &small());
+    assert_ne!(a.elevation, b.elevation);
+}
+
+#[test]
+fn border_ring_is_ocean() {
+    let map = ContinentMap::generate(3, &small());
+    for cy in 0..map.cells_y {
+        for cx in 0..map.cells_x {
+            let edge = cx
+                .min(cy)
+                .min(map.cells_x - 1 - cx)
+                .min(map.cells_y - 1 - cy);
+            let index = (cy * map.cells_x + cx) as usize;
+            if edge < 16 {
+                assert_eq!(map.biome[index], Biome::Ocean, "cell ({cx}, {cy})");
+                assert!(map.elevation[index] < 0 && !map.river[index]);
+            }
+        }
+    }
+    let outside = map.sample(-50, 9000);
+    assert_eq!(
+        outside.biome,
+        Biome::Ocean,
+        "positions outside the world read as border ocean"
+    );
+}
+
+#[test]
+fn default_seed_has_at_least_four_land_biomes() {
+    let map = ContinentMap::generate(0, &WorldConfig::default());
+    assert_eq!((map.cells_x, map.cells_y), (512, 512));
+    let land: BTreeSet<_> = map
+        .biome
+        .iter()
+        .filter(|b| **b != Biome::Ocean)
+        .map(|b| format!("{b:?}"))
+        .collect();
+    assert!(land.len() >= 4, "land biomes: {land:?}");
+    let land_cells = map.biome.iter().filter(|b| **b != Biome::Ocean).count();
+    let share = land_cells as f64 / map.biome.len() as f64;
+    assert!((0.25..0.85).contains(&share), "land share {share}");
+}
+
+#[test]
+fn sample_interpolates_elevation_between_cells() {
+    let map = ContinentMap::generate(5, &small());
+    // Cell centres sit at 8c + 4; halfway between two centres is the average of their elevations.
+    let (cx, cy) = (128u32, 128u32);
+    let here = f64::from(map.elevation[(cy * map.cells_x + cx) as usize]);
+    let east = f64::from(map.elevation[(cy * map.cells_x + cx + 1) as usize]);
+    let centre = (cx * 8 + 4) as i32;
+    assert_eq!(map.elevation_at(centre, centre), here);
+    let between = map.elevation_at(centre + 4, centre);
+    assert!(
+        (between - (here + east) / 2.0).abs() <= 0.0625,
+        "{between} vs {here}/{east}"
+    );
+    assert_eq!(map.sample(centre, centre).elevation, here);
+}
+
+#[test]
+#[cfg_attr(debug_assertions, ignore = "timing guard runs in release builds only")]
+fn generate_takes_under_two_seconds() {
+    let start = Instant::now();
+    let _ = ContinentMap::generate(0, &WorldConfig::default());
+    let elapsed = start.elapsed();
+    assert!(elapsed.as_secs_f64() < 2.0, "generation took {elapsed:?}");
 }
