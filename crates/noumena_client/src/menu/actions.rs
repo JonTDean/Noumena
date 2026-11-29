@@ -1,11 +1,18 @@
-//! Seed parsing and save locations shared by the menu and CLI.
+//! World seed parsing and new-world menu commands.
 
 use std::path::PathBuf;
 
 use bevy::prelude::*;
+use bevy::text::EditableText;
 use bevy::ui_widgets::Activate;
 use directories::ProjectDirs;
+use noumena_server::ClientMessage;
+use noumena_world::WorldConfig;
 use xxhash_rust::xxh3::xxh3_64;
+
+use super::{MenuState, Pending};
+use crate::LocalServerHandle;
+use crate::render::AcceptedWorld;
 
 pub fn seed_from_text(text: &str) -> u64 {
     let text = text.trim();
@@ -35,25 +42,57 @@ pub fn save_path(name: &str) -> Result<PathBuf, String> {
     Ok(saves_dir()?.join(format!("{stem}.nsave")))
 }
 
-use super::MenuState;
-
 #[derive(Component, Clone, Copy)]
 pub(super) enum Action {
     Toggle,
+    New,
     Quit,
 }
 
 pub(super) fn activate(
     event: On<Activate>,
     actions: Query<&Action>,
+    fields: Query<&EditableText>,
+    accepted: Res<AcceptedWorld>,
+    server: Res<LocalServerHandle>,
     mut menu: ResMut<MenuState>,
     mut exit: MessageWriter<AppExit>,
 ) {
-    match actions.get(event.entity) {
-        Ok(Action::Toggle) => menu.toggle(),
-        Ok(Action::Quit) => {
+    let Ok(action) = actions.get(event.entity) else {
+        return;
+    };
+    match action {
+        Action::Toggle => menu.toggle(),
+        Action::Quit => {
             exit.write(AppExit::Success);
         }
-        Err(_) => {}
+        Action::New => {
+            if menu.pending.is_some() {
+                return;
+            }
+            if accepted.0.is_none() {
+                menu.notice = "The initial world is starting. Try again when it is ready.".into();
+                return;
+            }
+            let text = fields
+                .single()
+                .map(|field| field.value().to_string())
+                .unwrap_or_default();
+            if text.trim().is_empty() {
+                menu.notice = "Enter a number or text for the world seed.".into();
+                return;
+            }
+            let seed = seed_from_text(&text);
+            let message = ClientMessage::NewWorld {
+                seed,
+                config: WorldConfig::default(),
+            };
+            if server.send(message).is_ok() {
+                menu.pending = Some(Pending::New(seed));
+                menu.notice = "Creating world…".into();
+            } else {
+                menu.notice = "The local server disconnected. Restart Noumena to reconnect.".into();
+            }
+        }
     }
 }
