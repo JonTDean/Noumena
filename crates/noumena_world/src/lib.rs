@@ -5,7 +5,7 @@ mod chunk;
 mod config;
 mod tile;
 
-pub use chunk::{CodecError, codec};
+pub use chunk::{Chunk, CodecError, codec};
 pub use config::{CHUNK_SIZE_XY, CHUNK_SIZE_Z, CHUNK_TILES, ChunkCoord, ConfigError, WorldConfig};
 pub use tile::{
     FLAG_REVEALED, LiquidKind, MaterialDef, MaterialIndex, MaterialRegistry, RegistryError, Shape,

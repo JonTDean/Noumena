@@ -12,6 +12,7 @@ publish.workspace = true
 bevy_ecs.workspace = true
 bevy_math.workspace = true
 serde.workspace = true
+xxhash-rust.workspace = true
 zstd.workspace = true
 
 [dev-dependencies]

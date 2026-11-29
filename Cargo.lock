@@ -4154,6 +4154,7 @@ dependencies = [
  "bevy_math",
  "proptest",
  "serde",
+ "xxhash-rust",
  "zstd",
 ]
 
