@@ -1,0 +1,16 @@
+[package]
+name = "noumena_liquid"
+description = "Noumena's liquids: staged, volume-conserving water flow with sleeping chunks"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+noumena_world = { path = "../noumena_world" }
+bevy_math.workspace = true
+
+[lints]
+workspace = true

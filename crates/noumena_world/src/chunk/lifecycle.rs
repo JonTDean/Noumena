@@ -56,6 +56,12 @@ pub fn active_set(
 }
 
 impl ChunkStore {
+    /// A chunk's tiles for reading, generated if absent and decompressed if compressed. Unlike
+    /// [`ChunkStore::entry`] this keeps the cached hash, so it is for reads only.
+    pub fn chunk(&mut self, world_gen: &WorldGen, coord: ChunkCoord) -> &Chunk {
+        &self.readable(world_gen, coord).chunk
+    }
+
     /// Chunks whose liquids may still move.
     #[must_use]
     pub fn unsettled(&self) -> BTreeSet<ChunkCoord> {
