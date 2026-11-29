@@ -3,6 +3,7 @@
 
 mod hud;
 mod local_server;
+pub mod render;
 
 use std::sync::Mutex;
 use std::sync::mpsc::SendError;
