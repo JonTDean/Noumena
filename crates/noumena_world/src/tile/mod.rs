@@ -1,7 +1,11 @@
 //! The packed 32-bit tile. Bits, from least significant: material 12, shape 4, liquid kind 2,
 //! liquid depth 3, flags 11. The layout is part of the save format.
 
+mod material;
+
 use std::fmt;
+
+pub use material::{MaterialDef, MaterialRegistry, RegistryError, base_materials};
 
 /// An index into the world's material registry; always below 4096.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]

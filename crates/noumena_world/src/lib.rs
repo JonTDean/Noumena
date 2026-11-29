@@ -5,4 +5,7 @@ mod config;
 mod tile;
 
 pub use config::{CHUNK_SIZE_XY, CHUNK_SIZE_Z, CHUNK_TILES, ChunkCoord, ConfigError, WorldConfig};
-pub use tile::{FLAG_REVEALED, LiquidKind, MaterialIndex, Shape, Tile, TileError};
+pub use tile::{
+    FLAG_REVEALED, LiquidKind, MaterialDef, MaterialIndex, MaterialRegistry, RegistryError, Shape,
+    Tile, TileError, base_materials,
+};

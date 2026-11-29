@@ -1,5 +1,19 @@
 use bevy_math::IVec3;
-use noumena_world::{ChunkCoord, LiquidKind, MaterialIndex, Shape, Tile, WorldConfig};
+use noumena_world::{
+    ChunkCoord, LiquidKind, MaterialDef, MaterialIndex, MaterialRegistry, RegistryError, Shape,
+    Tile, WorldConfig, base_materials,
+};
+
+fn def(id: &str) -> MaterialDef {
+    MaterialDef {
+        id: id.to_owned(),
+        name: id.to_owned(),
+        color: [1, 2, 3],
+        solid: true,
+        hardness: 1,
+        permeable: false,
+    }
+}
 
 #[test]
 fn fields_round_trip_independently() {
@@ -51,6 +65,60 @@ fn from_bits_rejects_unknown_shape_and_kind() {
     assert!(Tile::from_bits(3 << 16).is_err());
     let tile = Tile::new(MaterialIndex(7), Shape::Floor).with_liquid(LiquidKind::Water, 3);
     assert_eq!(Tile::from_bits(tile.bits()), Ok(tile));
+}
+
+#[test]
+fn register_is_idempotent() {
+    let mut registry = MaterialRegistry::default();
+    let a = registry.register(def("test:a")).unwrap();
+    let again = registry.register(def("test:a")).unwrap();
+    assert_eq!(a, again);
+    assert_eq!(registry.ids(), vec!["test:a".to_owned()]);
+    assert_eq!(registry.index_of("test:a"), Some(a));
+    assert_eq!(registry.def(a).id, "test:a");
+}
+
+#[test]
+fn registry_full_at_4096() {
+    let mut registry = MaterialRegistry::default();
+    for n in 0..4096 {
+        registry.register(def(&format!("test:{n}"))).unwrap();
+    }
+    assert_eq!(
+        registry.register(def("test:extra")),
+        Err(RegistryError::Full)
+    );
+}
+
+#[test]
+fn rebuild_preserves_save_order() {
+    let mut registry = MaterialRegistry::default();
+    registry.register(def("test:b")).unwrap();
+    registry.register(def("test:a")).unwrap();
+    let defs = [def("test:a"), def("test:b")];
+    let order = ["test:a".to_owned(), "test:b".to_owned()];
+    let rebuilt = MaterialRegistry::rebuild(&order, &defs).unwrap();
+    assert_eq!(rebuilt.index_of("test:a"), Some(MaterialIndex(0)));
+    assert_eq!(rebuilt.index_of("test:b"), Some(MaterialIndex(1)));
+    let unknown = MaterialRegistry::rebuild(&["test:zz".to_owned()], &defs);
+    assert_eq!(
+        unknown.err(),
+        Some(RegistryError::Unknown("test:zz".to_owned()))
+    );
+}
+
+#[test]
+fn base_materials_ids_are_unique_and_namespaced() {
+    let defs = base_materials();
+    let mut ids: Vec<&str> = defs.iter().map(|d| d.id.as_str()).collect();
+    assert!(ids.iter().all(|id| id.starts_with("noumena.base:")));
+    assert!(ids.contains(&"noumena.base:air") && ids.contains(&"noumena.base:granite"));
+    let air = defs.iter().find(|d| d.id == "noumena.base:air").unwrap();
+    assert!(!air.solid && air.permeable);
+    let count = ids.len();
+    ids.sort_unstable();
+    ids.dedup();
+    assert_eq!(ids.len(), count);
 }
 
 #[test]
