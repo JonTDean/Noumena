@@ -8,7 +8,7 @@ discovers. Every world keeps living while the player is elsewhere, and dedicated
 
 All of Noumena's names, art, characters and lore are original.
 
-**Status:** pre-alpha — v0.1 world core implemented; v0.2 life implementation is next. See the [roadmap](docs/roadmap.md), each version's
+**Status:** pre-alpha — v0.1 world core implemented; v0.2 life is in progress. See the [roadmap](docs/roadmap.md), each version's
 [expectation doc](docs/versions), the [architecture decisions](docs/adr), the
 [versioning policy](docs/versioning.md) and the [foundation design](docs/design/2026-11-28-foundation-design.md).
 

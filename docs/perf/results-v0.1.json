@@ -2,8 +2,8 @@
   {
     "scenario": "empty-world",
     "ticks": 10000,
-    "elapsed_ms": 60.628743,
-    "ticks_per_second": 164938.2702854321,
+    "elapsed_ms": 63.422396000000006,
+    "ticks_per_second": 157673.00875860947,
     "memory_bytes": 0,
     "details": {
       "final_tick": 10000
@@ -12,17 +12,25 @@
   {
     "scenario": "idle-world",
     "ticks": 10000,
-    "elapsed_ms": 60.83723,
-    "ticks_per_second": 164373.03276299726,
-    "memory_bytes": 0,
+    "elapsed_ms": 710.39933,
+    "ticks_per_second": 14076.589852639641,
+    "memory_bytes": 2027592,
     "details": {
-      "final_tick": 10000
+      "final_tick": 10037,
+      "initial_unsettled_chunks": 12,
+      "resident_chunks": 30,
+      "resident_view_and_margin_chunks": 30,
+      "settled_water_depth": 7,
+      "start_tick": 37,
+      "unsettled_chunks": 0,
+      "view_slices": 60,
+      "visible_chunks": 12
     }
   },
   {
     "scenario": "new-world-first-view",
     "ticks": 0,
-    "elapsed_ms": 247.303664,
+    "elapsed_ms": 248.624044,
     "ticks_per_second": 0.0,
     "memory_bytes": 787104,
     "details": {
@@ -33,7 +41,7 @@
   {
     "scenario": "load-500-chunks",
     "ticks": 0,
-    "elapsed_ms": 10.249281,
+    "elapsed_ms": 6.691766,
     "ticks_per_second": 0.0,
     "memory_bytes": 853472,
     "details": {
@@ -51,9 +59,9 @@
   {
     "scenario": "dam-break-6-chunks",
     "ticks": 1800,
-    "elapsed_ms": 4007.9456359999995,
-    "ticks_per_second": 449.1078880492081,
-    "memory_bytes": 3085904,
+    "elapsed_ms": 4103.721183000001,
+    "ticks_per_second": 438.6262905620018,
+    "memory_bytes": 3087632,
     "details": {
       "final_tick": 1800,
       "water_reach_x": 223
@@ -62,9 +70,9 @@
   {
     "scenario": "dam-break-memory",
     "ticks": 1800,
-    "elapsed_ms": 4025.776625,
-    "ticks_per_second": 447.1186972526078,
-    "memory_bytes": 3085904,
+    "elapsed_ms": 4113.407265,
+    "ticks_per_second": 437.593431439617,
+    "memory_bytes": 3087632,
     "details": {
       "final_tick": 1800,
       "water_reach_x": 223
@@ -73,13 +81,13 @@
   {
     "scenario": "client-default-view",
     "ticks": 0,
-    "elapsed_ms": 30001.067345,
+    "elapsed_ms": 30002.741589,
     "ticks_per_second": 0.0,
-    "fps": 371.2867902966937,
+    "fps": 351.90117438704044,
     "details": {
       "chunk_columns": 4,
       "chunk_rows": 3,
-      "frames": 11139,
+      "frames": 10558,
       "height_px": 1080,
       "max_x": 2108,
       "max_y": 2098,
@@ -95,7 +103,7 @@
   {
     "scenario": "client-startup",
     "ticks": 0,
-    "elapsed_ms": 1667.800980998436,
+    "elapsed_ms": 1416.3290889991913,
     "ticks_per_second": 0.0,
     "details": {
       "height_px": 720,
