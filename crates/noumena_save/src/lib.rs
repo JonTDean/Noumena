@@ -12,11 +12,12 @@
 
 mod header;
 mod index;
+pub mod migrate;
 
 use std::fmt;
 
 pub use header::SaveHeader;
-pub use index::write_save;
+pub use index::{SaveReader, write_save};
 
 pub const SAVE_FORMAT_VERSION: u32 = 1;
 pub const MAGIC: [u8; 8] = *b"NOUMENA\0";

@@ -1,6 +1,6 @@
 use std::fs;
 
-use noumena_save::{SAVE_FORMAT_VERSION, SaveData, SaveHeader, write_save};
+use noumena_save::{SAVE_FORMAT_VERSION, SaveData, SaveHeader, SaveReader, write_save};
 
 fn sample() -> SaveData {
     let header = SaveHeader {
@@ -35,6 +35,32 @@ fn hex(bytes: &[u8]) -> String {
             .join(" ")
     });
     lines.collect::<Vec<_>>().join("\n")
+}
+
+#[test]
+fn round_trip_preserves_header_and_chunks() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("world.noumena");
+    let data = sample();
+    write_save(&path, &data).unwrap();
+    let mut reader = SaveReader::open(&path).unwrap();
+    assert_eq!(reader.header(), &data.header);
+    let coords: Vec<[i32; 3]> = data.chunks.iter().map(|(c, _)| *c).collect();
+    assert_eq!(reader.coords(), coords);
+    for (coord, bytes) in &data.chunks {
+        assert_eq!(reader.chunk(*coord).unwrap().as_ref(), Some(bytes));
+    }
+    assert_eq!(reader.chunk([9, 9, 9]).unwrap(), None);
+    let mut second = sample();
+    second.header.tick = 1200;
+    second.chunks.pop();
+    write_save(&path, &second).unwrap();
+    let reader = SaveReader::open(&path).unwrap();
+    assert_eq!(
+        (reader.header().tick, reader.coords().len()),
+        (1200, 2),
+        "a rewrite replaces the file"
+    );
 }
 
 #[test]

@@ -1,14 +1,15 @@
-//! Writing a save atomically.
+//! Writing a save atomically, and reading one: header and index up front, chunks on request.
 
+use std::collections::BTreeMap;
 use std::fs::{self, File};
-use std::io::Write;
+use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 use xxhash_rust::xxh3::xxh3_64;
 
-use crate::header::write_block;
-use crate::{MAGIC, SAVE_FORMAT_VERSION, SaveData, SaveError};
+use crate::header::{decode, read_block, write_block};
+use crate::{MAGIC, SAVE_FORMAT_VERSION, SaveData, SaveError, SaveHeader, migrate};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 struct IndexEntry {
@@ -67,4 +68,96 @@ pub fn write_save(path: &Path, data: &SaveData) -> Result<(), SaveError> {
         fs::remove_file(&tmp).ok();
     }
     result.map_err(SaveError::Io)
+}
+
+/// An open save: its header and index are read and checked; chunks are read when asked for.
+pub struct SaveReader {
+    file: File,
+    header: SaveHeader,
+    order: Vec<[i32; 3]>,
+    index: BTreeMap<[i32; 3], IndexEntry>,
+    chunks_start: u64,
+}
+
+impl SaveReader {
+    pub fn open(path: &Path) -> Result<SaveReader, SaveError> {
+        let mut file = File::open(path)?;
+        let file_len = file.metadata()?.len();
+        let mut magic = Vec::with_capacity(MAGIC.len());
+        (&mut file)
+            .take(MAGIC.len() as u64)
+            .read_to_end(&mut magic)?;
+        if magic[..] != MAGIC[..magic.len()] {
+            return Err(SaveError::BadMagic);
+        }
+        if magic.len() < MAGIC.len() {
+            return Err(SaveError::Truncated);
+        }
+        let mut version = [0u8; 4];
+        file.read_exact(&mut version)?;
+        let version = u32::from_le_bytes(version);
+        if version > SAVE_FORMAT_VERSION {
+            return Err(SaveError::UnsupportedVersion {
+                found: version,
+                supported: SAVE_FORMAT_VERSION,
+            });
+        }
+        let header: SaveHeader = decode(&read_block(&mut file, file_len, "header")?, "header")?;
+        if header.format_version != version {
+            return Err(SaveError::Corrupt(
+                "the header's version doesn't match the file's".into(),
+            ));
+        }
+        let header = migrate::upgrade(header)?;
+        let entries: Vec<IndexEntry> = decode(&read_block(&mut file, file_len, "index")?, "index")?;
+        let chunks_start = file.stream_position()?;
+        let mut index = BTreeMap::new();
+        for entry in &entries {
+            if chunks_start + entry.offset + u64::from(entry.len) > file_len {
+                return Err(SaveError::Truncated);
+            }
+            if index.insert(entry.coord, *entry).is_some() {
+                return Err(SaveError::Corrupt(format!(
+                    "chunk {:?} is saved twice",
+                    entry.coord
+                )));
+            }
+        }
+        let order = entries.iter().map(|e| e.coord).collect();
+        Ok(SaveReader {
+            file,
+            header,
+            order,
+            index,
+            chunks_start,
+        })
+    }
+
+    #[must_use]
+    pub fn header(&self) -> &SaveHeader {
+        &self.header
+    }
+
+    /// The saved chunks' coordinates, in the order they were written.
+    #[must_use]
+    pub fn coords(&self) -> Vec<[i32; 3]> {
+        self.order.clone()
+    }
+
+    /// One chunk's bytes, checked against its checksum; `None` if the save doesn't hold it.
+    pub fn chunk(&mut self, coord: [i32; 3]) -> Result<Option<Vec<u8>>, SaveError> {
+        let Some(entry) = self.index.get(&coord).copied() else {
+            return Ok(None);
+        };
+        self.file
+            .seek(SeekFrom::Start(self.chunks_start + entry.offset))?;
+        let mut bytes = vec![0; entry.len as usize];
+        self.file.read_exact(&mut bytes)?;
+        if xxh3_64(&bytes) != entry.checksum {
+            return Err(SaveError::Corrupt(format!(
+                "chunk {coord:?} fails its checksum"
+            )));
+        }
+        Ok(Some(bytes))
+    }
 }
