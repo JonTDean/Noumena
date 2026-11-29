@@ -10,15 +10,16 @@ publish.workspace = true
 
 [dependencies]
 noumena_core = { path = "../noumena_core" }
+noumena_world = { path = "../noumena_world" }
 bevy_app.workspace = true
 bevy_ecs.workspace = true
 bevy_time.workspace = true
-rand_core.workspace = true
 
 [lints]
 workspace = true
 
 [dev-dependencies]
+bevy_math.workspace = true
 criterion.workspace = true
 
 [[bench]]

@@ -4,6 +4,7 @@
 
 [[budget]]
 version = "0.0"
-scenario = "probe-16"
-# Provisional: v0.0 only proves the harness works end to end.
+scenario = "empty-world"
+# Provisional: v0.0 only proves the harness works end to end. Named probe-16 until v0.1 removed
+# the probe; the scenario is now an unvisited world.
 min_ticks_per_second = 5000.0

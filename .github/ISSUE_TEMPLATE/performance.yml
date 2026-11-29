@@ -4,7 +4,7 @@ labels: [performance]
 body:
   - type: input
     id: scenario
-    attributes: { label: Scenario, placeholder: probe-16 }
+    attributes: { label: Scenario, placeholder: empty-world }
     validations: { required: true }
   - type: input
     id: measured

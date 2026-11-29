@@ -179,3 +179,15 @@ fn chunk_extent_is_128_128_4() {
         IVec3::new(128, 128, 4)
     );
 }
+
+#[test]
+fn with_levels_keeps_sea_level_proportional() {
+    assert_eq!(WorldConfig::with_levels(64), WorldConfig::default());
+    let short = WorldConfig::with_levels(32);
+    assert_eq!(
+        (short.levels, short.surface_level, short.sea_level),
+        (32, 20, 20)
+    );
+    assert!(short.validate().is_ok());
+    assert!(WorldConfig::with_levels(20).validate().is_err());
+}

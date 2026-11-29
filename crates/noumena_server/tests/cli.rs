@@ -74,6 +74,21 @@ fn tps_zero_is_rejected() {
 }
 
 #[test]
+fn invalid_levels_rejected() {
+    server()
+        .args(["--levels", "20", "--ticks", "1"])
+        .assert()
+        .code(2)
+        .stderr(predicate::str::contains("levels"));
+}
+
+#[test]
+fn levels_configure_world() {
+    let line = stdout_of(&["--levels", "32", "--ticks", "1", "--unlimited"]);
+    assert_ne!(line, stdout_of(&["--ticks", "1", "--unlimited"]));
+}
+
+#[test]
 fn max_u64_seed_accepted() {
     let line = stdout_of(&[
         "--seed",

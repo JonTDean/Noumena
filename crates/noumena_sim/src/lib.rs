@@ -5,16 +5,16 @@
 //! client run exactly the same simulation.
 
 mod hash;
-mod probe;
 mod tick;
+pub mod world;
 
 use bevy_app::{App, Plugin, Update};
 use bevy_ecs::schedule::{LogLevel, ScheduleBuildSettings};
 use noumena_core::{RngStreams, SimSeed, SimTick};
 
 pub use hash::{StateHashAppExt, StateHashRegistry, world_state_hash};
-pub use probe::{PROBE_STREAM, Probe, ProbePlugin};
 pub use tick::{MAX_CATCHUP_TICKS, SimTickSchedule, TickPacing, run_tick};
+pub use world::{ViewChunks, WorldPlugin, WorldSet};
 
 /// Adds the simulation: seed, tick counter, random streams, the tick schedule (with
 /// ambiguity detection set to error) and the driver that runs ticks from `Update`.

@@ -15,6 +15,7 @@ path = "src/main.rs"
 [dependencies]
 noumena_core = { path = "../noumena_core" }
 noumena_sim = { path = "../noumena_sim" }
+noumena_world = { path = "../noumena_world" }
 bevy_app.workspace = true
 bevy_ecs.workspace = true
 bevy_time.workspace = true
