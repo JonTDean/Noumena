@@ -7,8 +7,9 @@ use noumena_sim::SimSpeed;
 use noumena_world::{MaterialRegistry, WorldGen};
 
 use super::{ClientMessage, ServerMessage, Stream};
+use crate::persistence::{breach, load, new_world, save_world};
 
-pub(super) fn handle(world: &mut World, message: ClientMessage) {
+pub(super) fn handle(world: &mut World, tx: &Sender<ServerMessage>, message: ClientMessage) {
     match message {
         ClientMessage::ViewRegion { min, max } => {
             world.resource_scope(|world, mut stream: Mut<Stream>| {
@@ -18,7 +19,40 @@ pub(super) fn handle(world: &mut World, message: ClientMessage) {
         ClientMessage::SetSpeed(speed) => {
             world.insert_resource::<SimSpeed>(speed);
         }
+        ClientMessage::Save(path) => {
+            let view = world.resource::<Stream>().view;
+            let _ = tx.send(ServerMessage::SaveResult(save_world(world, &path, view)));
+        }
+        ClientMessage::Load(path) => {
+            let result = load(world, &path, |loaded, total| {
+                let _ = tx.send(ServerMessage::LoadProgress { loaded, total });
+            });
+            if let Ok((view, total)) = result {
+                reset(world, tx, view);
+                let _ = tx.send(ServerMessage::LoadProgress {
+                    loaded: total,
+                    total,
+                });
+            }
+            let _ = tx.send(ServerMessage::LoadResult(result.map(|_| ())));
+        }
+        ClientMessage::NewWorld { seed, config } => match new_world(world, seed, config) {
+            Ok(()) => reset(world, tx, Default::default()),
+            Err(error) => {
+                let _ = tx.send(ServerMessage::CommandRejected(error));
+            }
+        },
+        ClientMessage::DebugBreach(pos) => {
+            if let Err(error) = breach(world, pos) {
+                let _ = tx.send(ServerMessage::CommandRejected(error));
+            }
+        }
     }
+}
+
+fn reset(world: &mut World, tx: &Sender<ServerMessage>, view: bevy_math::IVec3) {
+    world.resource_mut::<Stream>().reset(view);
+    announce_world(world, tx);
 }
 
 pub(super) fn announce_world(world: &World, tx: &Sender<ServerMessage>) {

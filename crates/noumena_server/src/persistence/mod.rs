@@ -13,12 +13,24 @@ use noumena_liquid::{LiquidState, SETTLE_AFTER};
 use noumena_save::{SaveReader, write_save_with_sleep};
 use noumena_sim::{SimSpeed, ViewChunks, reset_clock};
 use noumena_world::{
-    ChunkCoord, ChunkStore, MaterialRegistry, WorldGen, base_materials, from_save_with_progress,
-    to_save,
+    ChunkCoord, ChunkStore, MaterialRegistry, WorldConfig, WorldGen, base_materials,
+    from_save_with_progress, to_save,
 };
 
 #[cfg(feature = "dev")]
 pub use breach::debug_breach;
+
+pub(crate) fn breach(world: &mut World, pos: IVec3) -> Result<(), String> {
+    #[cfg(feature = "dev")]
+    {
+        debug_breach(world, pos)
+    }
+    #[cfg(not(feature = "dev"))]
+    {
+        let _ = (world, pos);
+        Err("debug breach requires the dev feature".into())
+    }
+}
 
 /// Saves the active world at its current tick.
 pub fn save_world(world: &World, path: &Path, view: IVec3) -> Result<(), String> {
@@ -94,6 +106,21 @@ fn read_sleep(reader: &SaveReader, store: &ChunkStore) -> Result<LiquidState, St
         }
     }
     Ok(LiquidState { quiet_ticks })
+}
+
+pub(crate) fn new_world(world: &mut World, seed: u64, config: WorldConfig) -> Result<(), String> {
+    let mut registry = MaterialRegistry::default();
+    let generator = WorldGen::new(seed, config, &mut registry).map_err(|e| e.to_string())?;
+    let speed = *world.resource::<SimSpeed>();
+    reset_clock(world, seed, 0, speed);
+    replace_world(
+        world,
+        generator,
+        registry,
+        ChunkStore::default(),
+        LiquidState::default(),
+    );
+    Ok(())
 }
 
 fn replace_world(

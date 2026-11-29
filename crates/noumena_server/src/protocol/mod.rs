@@ -4,6 +4,7 @@ mod handler;
 mod region;
 mod stream;
 
+use std::path::PathBuf;
 use std::sync::Mutex;
 use std::sync::mpsc::{Receiver, Sender};
 
@@ -27,6 +28,13 @@ pub enum ClientMessage {
         max: IVec3,
     },
     SetSpeed(SimSpeed),
+    Save(PathBuf),
+    Load(PathBuf),
+    NewWorld {
+        seed: u64,
+        config: WorldConfig,
+    },
+    DebugBreach(IVec3),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -44,12 +52,19 @@ pub enum ServerMessage {
         changes: Vec<(u16, u32)>,
     },
     Status(ServerStatus),
+    SaveResult(Result<(), String>),
+    LoadProgress {
+        loaded: u32,
+        total: u32,
+    },
+    LoadResult(Result<(), String>),
     /// The client must clear its slice cache and send a fresh ViewRegion.
     WorldReset {
         seed: u64,
         config: WorldConfig,
         materials: Vec<String>,
     },
+    CommandRejected(String),
 }
 
 const STATUS_EVERY_N_TICKS: u64 = 6;
@@ -58,6 +73,7 @@ const STATUS_EVERY_N_TICKS: u64 = 6;
 pub fn add_protocol(app: &mut App, rx: Receiver<ClientMessage>, tx: Sender<ServerMessage>) {
     handler::announce_world(app.world(), &tx);
     let mut rx = Mutex::new(rx);
+    let replies = tx.clone();
     let mut last_status = None;
     app.init_resource::<Stream>()
         .add_systems(
@@ -68,18 +84,19 @@ pub fn add_protocol(app: &mut App, rx: Receiver<ClientMessage>, tx: Sender<Serve
                     .expect("exclusive protocol receiver")
                     .try_iter()
                 {
-                    handler::handle(world, message);
+                    handler::handle(world, &replies, message);
                 }
             })
             .before(SimUpdateSet),
         )
         .add_systems(PostUpdate, move |world: &mut World| {
-            world.resource_scope(|world, mut stream: Mut<Stream>| {
+            let reset = world.resource_scope(|world, mut stream: Mut<Stream>| {
                 stream.update(world, &tx);
+                std::mem::take(&mut stream.reset_status)
             });
             let tick_bucket = world.resource::<SimTick>().get() / STATUS_EVERY_N_TICKS;
             let current = (tick_bucket, *world.resource::<SimSpeed>());
-            if last_status != Some(current) {
+            if reset || last_status != Some(current) {
                 last_status = Some(current);
                 let _ = tx.send(ServerMessage::Status(status_of(world)));
             }

@@ -19,12 +19,17 @@ pub(super) struct Stream {
     frontier: Frontier,
     sent: BTreeMap<Slice, Vec<u32>>,
     dirty: BTreeSet<Slice>,
+    pub view: IVec3,
+    pub reset_status: bool,
 }
 
 impl Stream {
     pub fn set_view(&mut self, world: &mut World, min: IVec3, max: IVec3) {
-        let bounds =
-            Region::clip(min, max, &world.resource::<WorldGen>().config).map(|(bounds, _)| bounds);
+        let region = Region::clip(min, max, &world.resource::<WorldGen>().config);
+        let bounds = region.map(|(bounds, centre)| {
+            self.view = centre;
+            bounds
+        });
         if !self.frontier.set_region(bounds) {
             return;
         }
@@ -33,6 +38,14 @@ impl Stream {
         self.dirty.retain(|slice| self.sent.contains_key(slice));
         world.resource_mut::<ViewChunks>().0 =
             self.sent.keys().map(|slice| slice.coord()).collect();
+    }
+
+    pub fn reset(&mut self, view: IVec3) {
+        *self = Self {
+            view,
+            reset_status: true,
+            ..Default::default()
+        };
     }
 
     pub fn update(&mut self, world: &mut World, tx: &Sender<ServerMessage>) {

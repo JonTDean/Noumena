@@ -129,6 +129,20 @@ fn slice_rate_is_bounded() {
     ));
 }
 
+#[cfg(not(feature = "dev"))]
+#[test]
+fn production_rejects_debug_breach() {
+    let mut server = Server::new(&config());
+    let before = noumena_server::status(&mut server.app);
+    let messages = server.send(ClientMessage::DebugBreach(IVec3::new(160, 160, 20)));
+    assert!(
+        messages
+            .iter()
+            .any(|m| matches!(m, ServerMessage::CommandRejected(_)))
+    );
+    assert_eq!(noumena_server::status(&mut server.app), before);
+}
+
 fn slice_key(message: &ServerMessage) -> Option<(ChunkCoord, i32)> {
     match message {
         ServerMessage::ChunkSlice { coord, level, .. } => Some((*coord, *level)),
