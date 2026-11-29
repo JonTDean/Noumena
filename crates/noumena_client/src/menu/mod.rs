@@ -44,7 +44,7 @@ enum Page {
 enum Pending {
     New(u64),
     Save,
-    Load,
+    Load { reset_accepted: bool },
 }
 
 #[derive(Resource, Default)]
@@ -111,31 +111,47 @@ fn receive_results(
                 };
                 menu.finish(notice);
             }
-            ServerMessage::LoadProgress { loaded, total } => {
+            ServerMessage::WorldReset {
+                seed,
+                config,
+                view: Some(view),
+                ..
+            } if matches!(menu.pending, Some(Pending::Load { .. })) => {
+                let reset_accepted = accepted.is_changed()
+                    && accepted.0.as_ref().is_some_and(|world| {
+                        world.seed == *seed
+                            && world.config == *config
+                            && world.saved_view == Some(*view)
+                    });
+                menu.pending = Some(Pending::Load { reset_accepted });
+            }
+            ServerMessage::LoadProgress { loaded, total }
+                if matches!(menu.pending, Some(Pending::Load { .. })) =>
+            {
                 menu.progress = Some((*loaded, *total));
                 menu.notice = format!("Loading... {loaded} of {total} indexed chunks read.");
             }
-            ServerMessage::LoadResult(Ok(())) => {
-                if accepted.is_changed() {
-                    menu.page = Page::Closed;
-                    let notice = match menu.progress.take() {
-                        Some((loaded, total)) if loaded < total => format!(
-                            "Loaded. Read {loaded} of {total} indexed chunks. More load as needed."
-                        ),
-                        _ => "World loaded.".into(),
-                    };
-                    menu.finish(notice);
-                } else {
-                    menu.finish(
-                        "The save's materials could not be displayed. Select another save.".into(),
-                    );
-                }
-            }
-            ServerMessage::LoadResult(Err(error)) => {
-                menu.progress = None;
-                menu.finish(format!(
-                    "Could not load. Select another save or retry. {error}"
-                ));
+            ServerMessage::LoadResult(result) => {
+                let Some(Pending::Load { reset_accepted }) = menu.pending else {
+                    continue;
+                };
+                let progress = menu.progress.take();
+                let notice = match result {
+                    Ok(()) if reset_accepted => {
+                        menu.page = Page::Closed;
+                        match progress {
+                            Some((loaded, total)) if loaded < total => format!(
+                                "Loaded. Read {loaded} of {total} indexed chunks. More load as needed."
+                            ),
+                            _ => "World loaded.".into(),
+                        }
+                    }
+                    Ok(()) => {
+                        "The save's materials could not be displayed. Select another save.".into()
+                    }
+                    Err(error) => format!("Could not load. Select another save or retry. {error}"),
+                };
+                menu.finish(notice);
             }
             ServerMessage::CommandRejected(error) => {
                 if matches!(menu.pending, Some(Pending::New(_))) {
@@ -151,3 +167,7 @@ fn receive_results(
         }
     }
 }
+
+#[cfg(test)]
+#[path = "../../tests/menu/load_replies.rs"]
+mod load_replies;

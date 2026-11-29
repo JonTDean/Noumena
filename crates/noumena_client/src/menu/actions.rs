@@ -147,7 +147,13 @@ pub(super) fn activate(
                 menu.notice = "That save is unavailable. Reopen Load to refresh the list.".into();
                 return;
             }
-            Ok((Pending::Load, ClientMessage::Load(path), "Opening save..."))
+            Ok((
+                Pending::Load {
+                    reset_accepted: false,
+                },
+                ClientMessage::Load(path),
+                "Opening save...",
+            ))
         }
     };
     match operation {
