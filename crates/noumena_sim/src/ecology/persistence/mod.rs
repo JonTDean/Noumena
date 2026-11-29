@@ -71,7 +71,7 @@ pub fn restore(
         records::plant(&mut state, p, &cfg, generator, tick)?;
     }
     for a in data.animals {
-        records::animal(&mut state, a, &cfg, world, tick)?;
+        records::animal(&mut state, a, &cfg, generator, tick)?;
     }
     for a in state.animals().values() {
         if let super::AnimalActivity::Seeking(id) = a.activity

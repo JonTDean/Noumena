@@ -106,11 +106,7 @@ pub(in crate::ecology) fn update(
         } else {
             0
         };
-        a.next_update = t.saturating_add(if view.active(ChunkCoord::of(a.position)) {
-            4
-        } else {
-            64
-        });
+        a.next_update = Animal::tier_deadline(t, view.active(ChunkCoord::of(a.position)));
         let next = a.next_update;
         state.reproduce(&mut a, eaten, config.animals_per_chunk, next, t);
         state.herd.due.insert((a.next_update, id));

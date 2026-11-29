@@ -101,7 +101,7 @@ impl EcologyState {
     ) -> u16 {
         let from = a.position;
         let mut eaten = 0;
-        if a.hunger >= 128
+        if a.hunger >= super::FORAGE_HUNGER
             && let Some((target, step)) = self.food_step(map, a, config)
         {
             a.activity = AnimalActivity::Seeking(target);

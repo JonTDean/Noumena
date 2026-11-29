@@ -24,11 +24,11 @@ pub(super) fn scenario() -> Server {
         id: 4,
         species: 0,
         position: (FOOD - 2 * IVec3::X).to_array(),
-        hunger: 128,
+        hunger: 125,
         fatigue: 0,
         age_ticks: 600,
         reproduce_after: 8,
-        last_accounted: 10,
+        last_accounted: 7,
         next_update: 11,
         activity: Activity::Wandering,
     };
@@ -49,6 +49,12 @@ pub(super) fn scenario() -> Server {
                 age_ticks: 6139,
                 biomass: 0,
                 position: (FOOD + IVec3::Y).to_array(),
+                ..plant.clone()
+            },
+            Plant {
+                id: 3,
+                age_ticks: 6142,
+                position: (FOOD + 2 * IVec3::Y).to_array(),
                 ..plant
             },
         ],
@@ -60,8 +66,9 @@ pub(super) fn scenario() -> Server {
             },
             Animal {
                 id: 6,
-                age_ticks: 4604,
-                next_update: 15,
+                age_ticks: 4600,
+                hunger: 128,
+                position: (FOOD - 2 * IVec3::X + 2 * IVec3::Y).to_array(),
                 activity: Activity::Seeking(3),
                 ..grazer
             },
@@ -108,6 +115,14 @@ fn per_tick_resume_rebuilds_route_before_contested_feeding_birth_death_and_demot
             (11, 15)
         );
     }
+    assert!(!state.plants().contains_key(&3));
+    assert_eq!(
+        (
+            state.animals()[&6].last_accounted,
+            state.animals()[&6].next_update
+        ),
+        (11, 15)
+    );
     assert_eq!(state.animals()[&6].activity, AnimalActivity::Seeking(3)); // historical, absent plant
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("pre-feeding");

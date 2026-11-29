@@ -73,19 +73,20 @@ pub(super) fn animal(
     state: &mut EcologyState,
     a: disk::Animal,
     c: &EcologyConfig,
-    world: &WorldConfig,
+    generator: &WorldGen,
     tick: u64,
 ) -> Result<(), &'static str> {
-    let pos = position(state, a.id, a.position, world)?;
+    let pos = position(state, a.id, a.position, &generator.config)?;
     let resting = matches!(a.activity, disk::Activity::Resting);
     if (resting && a.fatigue == 0)
         || (!resting && a.fatigue >= 384)
+        || (matches!(a.activity, disk::Activity::Seeking(_))
+            && a.hunger < crate::ecology::animals::FORAGE_HUNGER)
         || a.species != 0
         || a.age_ticks >= 4608
         || a.hunger >= 1536
         || a.fatigue >= 384 + 64
         || !timely(a.last_accounted, a.next_update, tick)
-        || a.next_update > a.last_accounted.saturating_add(64)
         || a.reproduce_after > a.last_accounted.saturating_add(1023)
     {
         return Err("invalid grazer species, needs or deadline");
@@ -100,23 +101,30 @@ pub(super) fn animal(
     {
         return Err("animal chunk capacity exceeded");
     }
-    state.herd.insert(
-        a.id,
-        Animal {
-            species: AnimalSpecies::MeadowGrazer,
-            position: pos,
-            age_ticks: a.age_ticks,
-            hunger: a.hunger,
-            fatigue: a.fatigue,
-            reproduce_after: a.reproduce_after,
-            last_accounted: a.last_accounted,
-            next_update: a.next_update,
-            activity: match a.activity {
-                disk::Activity::Wandering => AnimalActivity::Wandering,
-                disk::Activity::Seeking(id) => AnimalActivity::Seeking(id),
-                disk::Activity::Resting => AnimalActivity::Resting,
-            },
+    let animal = Animal {
+        species: AnimalSpecies::MeadowGrazer,
+        position: pos,
+        age_ticks: a.age_ticks,
+        hunger: a.hunger,
+        fatigue: a.fatigue,
+        reproduce_after: a.reproduce_after,
+        last_accounted: a.last_accounted,
+        next_update: a.next_update,
+        activity: match a.activity {
+            disk::Activity::Wandering => AnimalActivity::Wandering,
+            disk::Activity::Seeking(id) => AnimalActivity::Seeking(id),
+            disk::Activity::Resting => AnimalActivity::Resting,
         },
-    );
+    };
+    // The current tier may have changed since the decision. Only an untouched founder
+    // can have an initial phase different from both tier deadlines.
+    let t = animal.last_accounted;
+    if animal.next_update != Animal::tier_deadline(t, true)
+        && animal.next_update != Animal::tier_deadline(t, false)
+        && animal != Animal::founder(generator.seed, pos, t)
+    {
+        return Err("impossible grazer decision deadline");
+    }
+    state.herd.insert(a.id, animal);
     Ok(())
 }

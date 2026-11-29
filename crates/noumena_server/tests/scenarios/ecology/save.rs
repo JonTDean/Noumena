@@ -22,6 +22,8 @@ fn new_world_seeds_both_populations_and_load_restores_the_saved_tier() {
         .get_resource::<EcologyState>()
         .expect("fresh ecology installed");
     assert_eq!(state.population_counts(), (96, 16));
+    let founders = state.animals().clone();
+    assert!(founders.values().any(|a| ![4, 64].contains(&a.next_update)));
     let anchor = state.plants()[&1].position;
     server.send(ClientMessage::ViewRegion {
         min: anchor,
@@ -43,6 +45,10 @@ fn new_world_seeds_both_populations_and_load_restores_the_saved_tier() {
             .resource::<EcologyState>()
             .population_counts(),
         (96, 16)
+    );
+    assert_eq!(
+        server.app.world().resource::<EcologyState>().animals(),
+        &founders
     );
     assert_eq!(*server.app.world().resource::<RequestedView>(), view);
 }

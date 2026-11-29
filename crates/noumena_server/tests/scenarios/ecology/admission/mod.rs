@@ -1,4 +1,5 @@
 mod cold;
+mod decisions;
 mod transient;
 use super::{replay::scenario, *};
 use noumena_save::{
@@ -71,8 +72,14 @@ fn malformed_candidates_preserve_live_ecology_clock_view_and_subscription() {
         |e| e.animals[0].last_accounted = 11,
         |e| e.animals[0].species = 2,
         |e| e.plants[0].species = 2,
-        |e| e.animals[0].activity = Activity::Seeking(5),
-        |e| e.animals[0].activity = Activity::Seeking(7),
+        |e| {
+            e.animals[0].hunger = 128;
+            e.animals[0].activity = Activity::Seeking(5);
+        },
+        |e| {
+            e.animals[0].hunger = 128;
+            e.animals[0].activity = Activity::Seeking(7);
+        },
         |e| e.plants[1].position = e.plants[0].position,
         |e| e.config.animals_per_chunk = 2,
         |e| e.config.plants_per_chunk = 1,

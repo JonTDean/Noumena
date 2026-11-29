@@ -10,6 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 /// Food candidate radius in tiles; navigation snapshots cover it on every axis.
 pub(super) const FOOD_RADIUS: u8 = 8;
+pub(super) const FORAGE_HUNGER: u32 = 128;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
@@ -37,6 +38,27 @@ pub struct Animal {
     pub activity: AnimalActivity,
     pub last_accounted: u64,
     pub next_update: u64,
+}
+
+impl Animal {
+    pub(super) fn founder(seed: u64, position: IVec3, t: u64) -> Self {
+        let phase = rank(b"grazer-founder", seed, position);
+        Self {
+            species: AnimalSpecies::MeadowGrazer,
+            position,
+            hunger: 128,
+            fatigue: 0,
+            age_ticks: (phase % 2048) as u32,
+            reproduce_after: t.saturating_add(512 + phase % 512),
+            activity: AnimalActivity::Wandering,
+            last_accounted: t,
+            next_update: t.saturating_add(1 + phase % 64),
+        }
+    }
+
+    pub(super) fn tier_deadline(t: u64, active: bool) -> u64 {
+        t.saturating_add(if active { 4 } else { 64 })
+    }
 }
 
 #[derive(Debug, Default)]
@@ -138,22 +160,10 @@ pub fn seed_animals(
         .checked_add(u64::from(placed))
         .ok_or("ecology IDs exhausted")?;
     for position in sites {
-        let phase = rank(b"grazer-founder", generator.seed, position);
         let id = state.allocate()?;
-        state.herd.insert(
-            id,
-            Animal {
-                species: AnimalSpecies::MeadowGrazer,
-                position,
-                hunger: 128,
-                fatigue: 0,
-                age_ticks: (phase % 2048) as u32,
-                reproduce_after: t.saturating_add(512 + phase % 512),
-                activity: AnimalActivity::Wandering,
-                last_accounted: t,
-                next_update: t.saturating_add(1 + phase % 64),
-            },
-        );
+        state
+            .herd
+            .insert(id, Animal::founder(generator.seed, position, t));
     }
     state.herd.seeded = true;
     Ok(SeedReport {

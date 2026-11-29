@@ -29,6 +29,7 @@ fn due_ecology_admission_and_later_barrier_keep_unrelated_chunks_cold() {
     rejected(&mut live, &path);
     data.plants.clear();
     for a in &mut data.animals {
+        a.last_accounted = 8;
         a.next_update = 12;
     }
     write_save_ecology(&path, &terrain, &[], &hashes, &data).unwrap();

@@ -70,3 +70,27 @@ fn grazer_founders_use_their_own_reproducible_site_sample() {
         noumena_sim::world_state_hash(replay.world_mut())
     );
 }
+
+#[test]
+fn arbitrary_founder_seeding_time_round_trips_but_a_forged_phase_is_rejected() {
+    use noumena_sim::ecology::{
+        RequestedView,
+        persistence::{restore, snapshot},
+    };
+    let mut app = garden(EcologyConfig::default());
+    let t = 79;
+    seed(&mut app, t).unwrap();
+    founders(&mut app, t).unwrap();
+    let world = app.world();
+    let mut data = snapshot(world.resource(), world.resource(), RequestedView::default());
+    let generator = world.resource::<WorldGen>();
+    let (state, config, tier) = restore(data.clone(), generator, t).unwrap();
+    assert_eq!(snapshot(&state, &config, tier), data);
+    let founder = &mut data.animals[0];
+    founder.next_update = if founder.next_update == t + 1 {
+        t + 2
+    } else {
+        t + 1
+    };
+    assert!(restore(data, generator, t).is_err());
+}
