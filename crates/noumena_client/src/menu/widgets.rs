@@ -5,7 +5,7 @@ use bevy::prelude::*;
 use bevy::text::{EditableText, TextCursorStyle};
 use bevy::ui_widgets::{Button, TextInput};
 
-use super::actions::{Action, activate};
+use super::actions::{Action, Field, activate};
 
 pub(super) const INK: Color = Color::srgb(0.93, 0.95, 0.91);
 pub(super) const MUTED: Color = Color::srgb(0.72, 0.79, 0.76);
@@ -33,13 +33,19 @@ pub(super) fn label(text: &str, size: f32, color: Color) -> impl Bundle {
     )
 }
 
-pub(super) fn spawn_seed_input(parent: &mut ChildSpawnerCommands) {
+pub(super) fn spawn_input(
+    parent: &mut ChildSpawnerCommands,
+    name: &'static str,
+    field: Field,
+    value: &str,
+) {
     parent.spawn((
-        Name::new("World seed"),
+        Name::new(name),
+        field,
         TextInput,
         EditableText {
             max_characters: Some(128),
-            ..default()
+            ..EditableText::new(value)
         },
         TextFont {
             font_size: FontSize::Px(17.0),

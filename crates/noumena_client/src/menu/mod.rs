@@ -4,6 +4,8 @@ pub mod actions;
 mod screen;
 mod widgets;
 
+use std::path::PathBuf;
+
 use bevy::input_focus::InputFocus;
 use bevy::prelude::*;
 use noumena_server::ServerMessage;
@@ -35,11 +37,14 @@ enum Page {
     Closed,
     #[default]
     Main,
+    Load,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Pending {
     New(u64),
+    Save,
+    Load,
 }
 
 #[derive(Resource, Default)]
@@ -47,6 +52,9 @@ pub(crate) struct MenuState {
     page: Page,
     pending: Option<Pending>,
     notice: String,
+    files: Vec<PathBuf>,
+    selected: usize,
+    progress: Option<(u32, u32)>,
 }
 
 impl MenuState {
@@ -94,10 +102,47 @@ fn receive_results(
                     );
                 }
             }
+            ServerMessage::SaveResult(result) => {
+                let notice = match result {
+                    Ok(()) => "World saved.".into(),
+                    Err(error) => {
+                        format!("Could not save. Check the save directory and try again. {error}")
+                    }
+                };
+                menu.finish(notice);
+            }
+            ServerMessage::LoadProgress { loaded, total } => {
+                menu.progress = Some((*loaded, *total));
+                menu.notice = format!("Loading… {loaded} of {total} indexed chunks read.");
+            }
+            ServerMessage::LoadResult(Ok(())) => {
+                if accepted.is_changed() {
+                    menu.page = Page::Closed;
+                    let notice = match menu.progress.take() {
+                        Some((loaded, total)) if loaded < total => format!(
+                            "Loaded. Read {loaded} of {total} indexed chunks. More load as needed."
+                        ),
+                        _ => "World loaded.".into(),
+                    };
+                    menu.finish(notice);
+                } else {
+                    menu.finish(
+                        "The save's materials could not be displayed. Select another save.".into(),
+                    );
+                }
+            }
+            ServerMessage::LoadResult(Err(error)) => {
+                menu.progress = None;
+                menu.finish(format!(
+                    "Could not load. Select another save or retry. {error}"
+                ));
+            }
             ServerMessage::CommandRejected(error) => {
-                menu.pending = None;
+                if matches!(menu.pending, Some(Pending::New(_))) {
+                    menu.pending = None;
+                }
                 menu.notice =
-                    format!("{error} Try starting another world if the problem persists.");
+                    format!("{error} Open a save or start a new world if the problem persists.");
                 if menu.page == Page::Closed {
                     menu.page = Page::Main;
                 }
