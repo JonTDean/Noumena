@@ -63,9 +63,6 @@ impl Stream {
                 let Some(slice) = self.frontier.next() else {
                     break;
                 };
-                if self.sent.contains_key(&slice) {
-                    continue;
-                }
                 let tiles = read_slice(&mut store, world_gen, slice);
                 let coord = slice.coord();
                 let _ = tx.send(ServerMessage::ChunkSlice {

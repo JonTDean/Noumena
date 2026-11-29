@@ -1,10 +1,14 @@
-//! A clipped view and a lazy, nearest-first traversal of its slices.
+//! A clipped view and a lazy, nearest-first traversal of its unsent slices.
+
+mod bounds;
 
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 
 use bevy_math::IVec3;
 use noumena_world::{CHUNK_SIZE_XY, CHUNK_SIZE_Z, ChunkCoord, WorldConfig};
+
+use self::bounds::Bounds;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) struct Slice {
@@ -27,10 +31,21 @@ impl Slice {
     }
 }
 
+impl From<Slice> for [i32; 3] {
+    fn from(slice: Slice) -> Self {
+        [slice.level, slice.y, slice.x]
+    }
+}
+
+impl From<[i32; 3]> for Slice {
+    fn from([level, y, x]: [i32; 3]) -> Self {
+        Self { level, y, x }
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) struct Region {
-    low: Slice,
-    high: Slice,
+    bounds: Bounds,
     centre: Slice,
     tile_centre_twice: [i64; 3],
 }
@@ -51,8 +66,7 @@ impl Region {
         let centre = low + (high - low) / 2;
         Some((
             Self {
-                low: Slice::from_tile(low),
-                high: Slice::from_tile(high),
+                bounds: Bounds::new(Slice::from_tile(low), Slice::from_tile(high)),
                 centre: Slice::from_tile(centre),
                 tile_centre_twice: std::array::from_fn(|axis| {
                     i64::from(low[axis]) + i64::from(high[axis])
@@ -63,9 +77,9 @@ impl Region {
     }
 
     pub fn contains(self, slice: Slice) -> bool {
-        (self.low.x..=self.high.x).contains(&slice.x)
-            && (self.low.y..=self.high.y).contains(&slice.y)
-            && (self.low.level..=self.high.level).contains(&slice.level)
+        self.bounds
+            .intersection(Bounds::new(slice, slice))
+            .is_some()
     }
 
     fn distance_squared(self, slice: Slice) -> i128 {
@@ -82,26 +96,35 @@ impl Region {
     }
 }
 
+/// A disjoint partition of the unsent slices. Each box is queued by its nearest slice.
 #[derive(Default)]
 pub(super) struct Frontier {
     region: Option<Region>,
-    queue: BinaryHeap<Reverse<(i128, Slice)>>,
+    queue: BinaryHeap<Reverse<(i128, Slice, Bounds)>>,
 }
 
 impl Frontier {
+    /// Reprioritizes outstanding boxes. Returns whether the subscribed slice bounds changed.
     pub fn set_region(&mut self, region: Option<Region>) -> bool {
-        if self.region == region {
+        let previous = std::mem::replace(&mut self.region, region);
+        let changed = previous.map(|region| region.bounds) != region.map(|region| region.bounds);
+        if previous == region {
             return false;
         }
-        self.region = region;
-        self.queue.clear();
         if let Some(region) = region {
-            self.queue.push(Reverse((
-                region.distance_squared(region.centre),
-                region.centre,
-            )));
+            let prior_bounds = previous.map(|prior| prior.bounds);
+            let retained = std::mem::take(&mut self.queue)
+                .into_iter()
+                .filter_map(|Reverse((_, _, pending))| pending.intersection(region.bounds));
+            let priorities = retained
+                .chain(region.bounds.without(prior_bounds))
+                .map(|pending| priority(region, pending))
+                .collect::<Vec<_>>();
+            self.queue = BinaryHeap::from(priorities);
+        } else {
+            self.queue.clear();
         }
-        true
+        changed
     }
 
     pub fn is_empty(&self) -> bool {
@@ -110,38 +133,18 @@ impl Frontier {
 
     pub fn next(&mut self) -> Option<Slice> {
         let region = self.region?;
-        let Reverse((_, slice)) = self.queue.pop()?;
-        let centre = region.centre;
-        // Each slice has a unique parent: step towards the centre in x first, then y, then z.
-        // Following that tree keeps the frontier proportional to the work already done.
-        let mut push = |child| {
-            if region.contains(child) {
-                self.queue
-                    .push(Reverse((region.distance_squared(child), child)));
-            }
-        };
-        for direction in [-1, 1] {
-            if (slice.x - centre.x) * direction >= 0 {
-                push(Slice {
-                    x: slice.x + direction,
-                    ..slice
-                });
-            }
-            if slice.x == centre.x {
-                if (slice.y - centre.y) * direction >= 0 {
-                    push(Slice {
-                        y: slice.y + direction,
-                        ..slice
-                    });
-                }
-                if slice.y == centre.y && (slice.level - centre.level) * direction >= 0 {
-                    push(Slice {
-                        level: slice.level + direction,
-                        ..slice
-                    });
-                }
-            }
-        }
+        let Reverse((_, slice, pending)) = self.queue.pop()?;
+        let sent = Bounds::new(slice, slice);
+        self.queue.extend(
+            pending
+                .without(Some(sent))
+                .map(|part| priority(region, part)),
+        );
         Some(slice)
     }
+}
+
+fn priority(region: Region, pending: Bounds) -> Reverse<(i128, Slice, Bounds)> {
+    let slice = pending.nearest(region.centre);
+    Reverse((region.distance_squared(slice), slice, pending))
 }

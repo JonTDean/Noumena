@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use bevy_math::IVec3;
 use noumena_server::{ClientMessage, ServerMessage, ServerStatus};
 use noumena_sim::SimSpeed;
@@ -83,4 +85,52 @@ fn clipped_view_orders_by_distance_from_its_actual_centre() {
         })
         .collect();
     assert_eq!(xs, [1, 2, 0]);
+}
+
+#[test]
+fn oscillating_camera_keeps_streaming_still_pending_slices() {
+    use super::{
+        slice_key,
+        support::{Server, config},
+    };
+
+    let mut server = Server::new(&config());
+    let mut delivered = BTreeSet::new();
+    for min_x in [1, 2, 1, 2] {
+        let messages = server.send(ClientMessage::ViewRegion {
+            min: IVec3::new(min_x, 0, 0),
+            max: IVec3::new(320, 320, 2),
+        });
+        let slices: Vec<_> = messages.iter().filter_map(slice_key).collect();
+        assert!(slices.len() <= 64);
+        for slice in slices {
+            assert!(delivered.insert(slice), "still subscribed slice was resent");
+        }
+    }
+    assert_eq!(delivered.len(), 200);
+}
+
+#[test]
+fn moving_a_chunk_edge_preserves_pending_overlap() {
+    use super::{
+        slice_key,
+        support::{Server, config},
+    };
+
+    let mut server = Server::new(&config());
+    let mut overlapping = BTreeSet::new();
+    for min_x in [0, 32, 0, 32] {
+        let messages = server.send(ClientMessage::ViewRegion {
+            min: IVec3::new(min_x, 0, 0),
+            max: IVec3::new(min_x + 288, 320, 2),
+        });
+        let slices: Vec<_> = messages.iter().filter_map(slice_key).collect();
+        assert!(slices.len() <= 64);
+        for (coord, level) in slices {
+            if (1..=8).contains(&coord.0.x) {
+                assert!(overlapping.insert((coord, level)));
+            }
+        }
+    }
+    assert_eq!(overlapping.len(), 160);
 }
