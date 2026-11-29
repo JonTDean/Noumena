@@ -137,6 +137,14 @@ fn prepare(repo: &Path, next: &Version, create_tag: bool) -> Result<(), PrepareE
     std::fs::write(&manifest_path, set_workspace_version(&manifest, next)?)
         .map_err(PrepareError::Io)?;
     run_command(repo, "cargo", &["update", "--workspace", "--offline"])?;
+    if repo.join("fuzz/Cargo.lock").is_file() {
+        run_command(
+            &repo.join("fuzz"),
+            "cargo",
+            &["update", "--workspace", "--offline"],
+        )?;
+        run_command(repo, "git", &["add", "fuzz/Cargo.lock"])?;
+    }
     run_command(repo, "git", &["cliff", "--tag", &tag, "-o", "CHANGELOG.md"])?;
     run_command(
         repo,

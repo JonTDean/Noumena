@@ -79,3 +79,51 @@ fn no_tag_prepares_without_tagging() {
     );
     assert_eq!(git(repo.path(), &["status", "--porcelain"]), "");
 }
+
+#[test]
+fn no_tag_commits_excluded_fuzz_lock_with_updated_path_dependency() {
+    let repo = fixture_repo();
+    let root = repo.path();
+    fs::create_dir_all(root.join("fuzz/src")).unwrap();
+    fs::write(root.join("fuzz/src/lib.rs"), "").unwrap();
+    fs::write(
+        root.join("fuzz/Cargo.toml"),
+        r#"[workspace]
+[package]
+name = "fuzz-fixture"
+version = "0.0.0"
+edition = "2024"
+[dependencies]
+pkg = { path = "../pkg" }
+"#,
+    )
+    .unwrap();
+    let metadata = |locked: bool| {
+        let mut cargo = std::process::Command::new("cargo");
+        cargo
+            .current_dir(root.join("fuzz"))
+            .args(["metadata", "--offline", "--format-version=1"]);
+        if locked {
+            cargo.arg("--locked");
+        }
+        cargo.output().unwrap().status.success()
+    };
+    assert!(metadata(false));
+    git(root, &["add", "fuzz"]);
+    git(root, &["commit", "-qm", "test: add fuzz workspace"]);
+    noumena_release::prepare::run_no_tag(root, &v("0.0.1")).unwrap();
+    assert!(
+        metadata(true),
+        "the committed fuzz lock must resolve with --locked"
+    );
+    assert!(
+        git(
+            root,
+            &["diff-tree", "--no-commit-id", "--name-only", "-r", "HEAD"]
+        )
+        .lines()
+        .any(|path| path == "fuzz/Cargo.lock")
+    );
+    assert_eq!(git(root, &["status", "--porcelain"]), "");
+    assert_eq!(git(root, &["tag", "--list"]), "");
+}
