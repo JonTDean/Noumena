@@ -85,16 +85,16 @@ impl SliceStore {
         true
     }
 
-    fn replace(&mut self, key: SliceKey, packed: &[u32]) {
+    fn replace(&mut self, key: SliceKey, packed: &[u32]) -> bool {
         if packed.len() != TILES_PER_SLICE {
-            return;
+            return false;
         }
         let Some(tiles) = packed
             .iter()
             .map(|&bits| self.decode(bits))
             .collect::<Option<Vec<_>>>()
         else {
-            return;
+            return false;
         };
         let impact = if let Some(slice) = self.slices.get_mut(&key) {
             slice.apply(tiles.into_iter().enumerate())
@@ -103,6 +103,7 @@ impl SliceStore {
             TerrainImpact::whole_slice()
         };
         self.invalidate_terrain(key, impact);
+        true
     }
 
     fn patch(&mut self, key: SliceKey, packed: &[(u16, u32)]) {
@@ -163,7 +164,9 @@ pub(super) fn receive_slices(
                 }
             }
             ServerMessage::EcologyPage(page)
-                if store.accept_slices && view.contains(page.coord, page.level) =>
+                if store.accept_slices
+                    && view.contains(page.coord, page.level)
+                    && store.tiles(page.coord, page.level).is_some() =>
             {
                 life.receive(page)
             }
@@ -172,7 +175,10 @@ pub(super) fn receive_slices(
                 level,
                 tiles,
             } if store.accept_slices && view.contains(*coord, *level) => {
-                store.replace((*coord, *level), tiles);
+                let key = (*coord, *level);
+                if store.replace(key, tiles) {
+                    life.begin_subscription(key);
+                }
             }
             ServerMessage::SliceDelta {
                 coord,

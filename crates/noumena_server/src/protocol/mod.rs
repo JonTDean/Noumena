@@ -41,7 +41,8 @@ pub enum ClientMessage {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ServerMessage {
-    /// One 32 × 32 slice, x fastest, at an absolute world level.
+    /// Starts a slice subscription with 32 × 32 tiles, x fastest, at an absolute level.
+    /// Its initial ecology is empty until subsequent pages replace it. Retained slices use deltas.
     ChunkSlice {
         coord: ChunkCoord,
         level: i32,

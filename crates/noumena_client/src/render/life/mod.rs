@@ -29,6 +29,18 @@ impl LifeStore {
         self.serial = 0;
     }
 
+    /// Full terrain precedes all ecology for a newly subscribed slice, including on return.
+    pub(super) fn begin_subscription(&mut self, key: Key) {
+        self.remove(key);
+        if self
+            .partial
+            .as_ref()
+            .is_some_and(|(source, _)| *source == key)
+        {
+            self.partial = None;
+        }
+    }
+
     pub(super) fn receive(&mut self, page: &EcologyPage) {
         let key = (page.coord, page.level);
         // The protocol finishes or cancels each snapshot before beginning the next.
