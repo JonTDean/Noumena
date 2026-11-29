@@ -97,87 +97,8 @@ fn cli_exposes_benchmark_and_keeps_breach_dev_only() {
     assert_eq!(help.contains("--breach"), cfg!(feature = "dev"));
 }
 
-#[test]
-fn startup_subscribes_to_default_view_and_resends_it_on_reset() {
-    use std::thread::sleep;
-    use std::time::{Duration, Instant};
-
-    use bevy::input::InputPlugin;
-    use bevy::window::{PrimaryWindow, WindowResolution};
-    use noumena_client::camera::CameraPlugin;
-    use noumena_client::render::slices::SliceStore;
-    use noumena_client::render::{RenderPlugin, RenderView};
-    use noumena_client::{ClientMode, HudPlugin, LocalServerHandle, build_client_app};
-    use noumena_server::{ClientMessage, ServerConfig};
-    use noumena_world::ChunkCoord;
-
-    let mut app = build_client_app(ClientMode::Headless, ServerConfig::default());
-    app.add_plugins((InputPlugin, RenderPlugin, CameraPlugin, HudPlugin));
-    app.world_mut().spawn((
-        Window {
-            resolution: WindowResolution::new(1920, 1080),
-            ..default()
-        },
-        PrimaryWindow,
-    ));
-    let deadline = Instant::now() + Duration::from_secs(10);
-    loop {
-        app.update();
-        let store = app.world().resource::<SliceStore>();
-        if store.tiles(ChunkCoord(IVec3::new(62, 63, 2)), 36).is_some() {
-            break;
-        }
-        assert!(
-            Instant::now() < deadline,
-            "initial view did not stream from the server"
-        );
-        sleep(Duration::from_millis(5));
-    }
-    let view = *app.world().resource::<RenderView>();
-    assert_eq!(
-        (view.min, view.max, view.level),
-        (IVec2::new(1988, 2030), IVec2::new(2108, 2098), 40)
-    );
-
-    let world = app.world_mut();
-    let hud = world.query::<&Text>().single(world).unwrap();
-    assert!(
-        hud.0.contains(" | 1x | level 40 | seed 0"),
-        "HUD: {}",
-        hud.0
-    );
-
-    // A new world at the same camera bounds must still send a new subscription.
-    app.world()
-        .resource::<LocalServerHandle>()
-        .send(ClientMessage::NewWorld {
-            seed: 23,
-            config: ServerConfig::default().world,
-        })
-        .unwrap();
-    let deadline = Instant::now() + Duration::from_secs(10);
-    let mut reset = false;
-    loop {
-        app.update();
-        let messages = &app.world().resource::<noumena_client::ServerMessages>().0;
-        reset |= messages.iter().any(|message| {
-            matches!(
-                message,
-                noumena_server::ServerMessage::WorldReset { seed: 23, .. }
-            )
-        });
-        let store = app.world().resource::<SliceStore>();
-        if reset && store.tiles(ChunkCoord(IVec3::new(62, 63, 2)), 36).is_some() {
-            break;
-        }
-        assert!(
-            Instant::now() < deadline,
-            "equal-bounds reset did not resubscribe"
-        );
-        sleep(Duration::from_millis(5));
-    }
-    assert_eq!(*app.world().resource::<RenderView>(), view);
-}
+#[path = "camera/habitat.rs"]
+mod habitat;
 
 #[test]
 fn benchmark_cli_rejects_invalid_requests_without_opening_a_window() {

@@ -36,7 +36,7 @@ pub(super) fn handle(world: &mut World, tx: &Sender<ServerMessage>, message: Cli
             let _ = tx.send(ServerMessage::LoadResult(result.map(|_| ())));
         }
         ClientMessage::NewWorld { seed, config } => match new_world(world, seed, config) {
-            Ok(()) => announce_world(world, tx, None),
+            Ok(()) => announce_fresh(world, tx),
             Err(error) => {
                 let _ = tx.send(ServerMessage::CommandRejected(error));
             }
@@ -51,11 +51,32 @@ pub(super) fn handle(world: &mut World, tx: &Sender<ServerMessage>, message: Cli
     }
 }
 
-pub(super) fn announce_world(
-    world: &World,
-    tx: &Sender<ServerMessage>,
-    view: Option<bevy_math::IVec3>,
-) {
+pub(super) fn announce_fresh(world: &mut World, tx: &Sender<ServerMessage>) {
+    let state = world.resource::<noumena_sim::ecology::EcologyState>();
+    let focus = state.habitat().and_then(|habitat| {
+        let center = habitat.min + (habitat.max - habitat.min) / 2;
+        state
+            .plants()
+            .iter()
+            .map(|(&id, p)| (id, p.position))
+            .chain(state.animals().iter().map(|(&id, a)| (id, a.position)))
+            .min_by_key(|(id, p)| {
+                (
+                    p.truncate()
+                        .as_i64vec2()
+                        .distance_squared(center.as_i64vec2()),
+                    *id,
+                )
+            })
+            .map(|(_, position)| position)
+    });
+    world.resource_mut::<Stream>().view = focus.unwrap_or_else(|| {
+        noumena_world::default_view_anchor(&world.resource::<WorldGen>().config)
+    });
+    announce_world(world, tx, focus);
+}
+
+fn announce_world(world: &World, tx: &Sender<ServerMessage>, view: Option<bevy_math::IVec3>) {
     let world_gen = world.resource::<WorldGen>();
     let _ = tx.send(ServerMessage::WorldReset {
         seed: world_gen.seed,

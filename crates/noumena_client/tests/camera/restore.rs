@@ -34,7 +34,12 @@ fn loading_restores_saved_tile_and_level_at_default_zoom() {
             PrimaryWindow,
         ))
         .id();
-    wait_for_level(&mut client, 10);
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while client.world().resource::<RenderView>().max == IVec2::ZERO {
+        client.update();
+        assert!(Instant::now() < deadline);
+        sleep(Duration::from_millis(5));
+    }
     client.world_mut().write_message(MouseWheel {
         unit: MouseScrollUnit::Line,
         x: 0.0,

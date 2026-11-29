@@ -12,7 +12,7 @@ use noumena_sim::ecology::{EcologyState, RequestedView};
 #[test]
 fn new_world_seeds_both_populations_and_load_restores_the_saved_tier() {
     let mut server = Server::new(&config());
-    server.send(ClientMessage::NewWorld {
+    let announced = server.send(ClientMessage::NewWorld {
         seed: 0,
         config: Default::default(),
     });
@@ -22,9 +22,25 @@ fn new_world_seeds_both_populations_and_load_restores_the_saved_tier() {
         .get_resource::<EcologyState>()
         .expect("fresh ecology installed");
     assert_eq!(state.population_counts(), (96, 16));
+    let focus = announced
+        .iter()
+        .find_map(|m| match m {
+            noumena_server::ServerMessage::WorldReset { view, .. } => *view,
+            _ => None,
+        })
+        .expect("fresh focus on a founder");
+    assert!(
+        state.plants().values().any(|p| p.position == focus)
+            || state.animals().values().any(|a| a.position == focus)
+    );
     let founders = state.animals().clone();
     assert!(founders.values().any(|a| ![4, 64].contains(&a.next_update)));
     let anchor = state.plants()[&1].position;
+    let early = tempfile::tempdir().unwrap();
+    let path = early.path().join("before-subscription");
+    server.send(ClientMessage::Save(path.clone()));
+    let mut restored = noumena_server::build_server_app(&config());
+    assert_eq!(load_world(restored.world_mut(), &path).unwrap(), focus);
     server.send(ClientMessage::ViewRegion {
         min: anchor,
         max: anchor + IVec3::ONE,

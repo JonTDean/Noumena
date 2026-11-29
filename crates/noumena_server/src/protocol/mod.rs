@@ -63,7 +63,7 @@ pub enum ServerMessage {
         seed: u64,
         config: WorldConfig,
         materials: Vec<String>,
-        /// Saved camera tile on load; fresh worlds use the client default.
+        /// Saved camera tile on load or a fresh habitat focus when populated.
         view: Option<IVec3>,
     },
     CommandRejected(String),
@@ -79,34 +79,34 @@ const STATUS_EVERY_N_TICKS: u64 = 6;
 
 /// Handles commands before simulation, then streams visible slices and status after simulation.
 pub fn add_protocol(app: &mut App, rx: Receiver<ClientMessage>, tx: Sender<ServerMessage>) {
-    handler::announce_world(app.world(), &tx, None);
+    app.init_resource::<Stream>();
+    handler::announce_fresh(app.world_mut(), &tx);
     let mut rx = Mutex::new(rx);
     let replies = tx.clone();
     let mut last_status = None;
-    app.init_resource::<Stream>()
-        .add_systems(
-            Update,
-            (move |world: &mut World| {
-                for message in rx
-                    .get_mut()
-                    .expect("exclusive protocol receiver")
-                    .try_iter()
-                {
-                    handler::handle(world, &replies, message);
-                }
-            })
-            .before(SimUpdateSet),
-        )
-        .add_systems(PostUpdate, move |world: &mut World| {
-            let reset = world.resource_scope(|world, mut stream: Mut<Stream>| {
-                stream.update(world, &tx);
-                std::mem::take(&mut stream.reset_status)
-            });
-            let tick_bucket = world.resource::<SimTick>().get() / STATUS_EVERY_N_TICKS;
-            let current = (tick_bucket, *world.resource::<SimSpeed>());
-            if reset || last_status != Some(current) {
-                last_status = Some(current);
-                let _ = tx.send(ServerMessage::Status(status_of(world)));
+    app.add_systems(
+        Update,
+        (move |world: &mut World| {
+            for message in rx
+                .get_mut()
+                .expect("exclusive protocol receiver")
+                .try_iter()
+            {
+                handler::handle(world, &replies, message);
             }
+        })
+        .before(SimUpdateSet),
+    )
+    .add_systems(PostUpdate, move |world: &mut World| {
+        let reset = world.resource_scope(|world, mut stream: Mut<Stream>| {
+            stream.update(world, &tx);
+            std::mem::take(&mut stream.reset_status)
         });
+        let tick_bucket = world.resource::<SimTick>().get() / STATUS_EVERY_N_TICKS;
+        let current = (tick_bucket, *world.resource::<SimSpeed>());
+        if reset || last_status != Some(current) {
+            last_status = Some(current);
+            let _ = tx.send(ServerMessage::Status(status_of(world)));
+        }
+    });
 }
