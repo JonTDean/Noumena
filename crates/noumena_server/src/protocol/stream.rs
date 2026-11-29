@@ -26,7 +26,11 @@ pub(super) struct Stream {
 
 impl Stream {
     pub fn set_view(&mut self, world: &mut World, min: IVec3, max: IVec3) {
-        let region = Region::clip(min, max, &world.resource::<WorldGen>().config);
+        let config = &world.resource::<WorldGen>().config;
+        let region = Region::clip(min, max, config);
+        world.insert_resource(noumena_sim::ecology::RequestedView::clipped(
+            min, max, config,
+        ));
         let bounds = region.map(|(bounds, _)| {
             // Persistence stores the camera's top level, independently of sorting's midpoint.
             let config = &world.resource::<WorldGen>().config;

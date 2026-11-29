@@ -1,12 +1,16 @@
 //! Deterministic ecology of bounded surface habitats.
 mod animals;
+mod config;
+mod tiers;
+pub use config::EcologyConfig;
+pub use tiers::RequestedView;
 mod plants;
 pub use animals::{Animal, AnimalActivity, AnimalSpecies, seed_animals};
 mod seed;
 mod state;
 
 pub use seed::{Habitat, SeedPlan};
-pub use state::{EcologyConfig, EcologyState, LifeId, Plant, PlantSpecies};
+pub use state::{EcologyState, LifeId, Plant, PlantSpecies};
 
 use bevy_app::{App, Plugin};
 use bevy_ecs::prelude::*;
@@ -22,6 +26,7 @@ impl Plugin for EcologyPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<EcologyConfig>()
             .init_resource::<EcologyState>()
+            .init_resource::<RequestedView>()
             .add_systems(
                 crate::SimTickSchedule,
                 plants::update_plants.in_set(crate::WorldSet::Plants),
@@ -31,6 +36,7 @@ impl Plugin for EcologyPlugin {
 }
 
 fn hash_ecology(world: &mut World, hash: &mut StateHasher) {
+    world.resource::<RequestedView>().write_hash(hash);
     world.resource::<EcologyConfig>().write_hash(hash);
     world.resource::<EcologyState>().write_hash(hash);
 }
