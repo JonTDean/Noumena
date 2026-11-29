@@ -2,5 +2,7 @@
 //! active set. Depends only on non-rendering Bevy crates, so the server and client share it.
 
 mod config;
+mod tile;
 
 pub use config::{CHUNK_SIZE_XY, CHUNK_SIZE_Z, CHUNK_TILES, ChunkCoord, ConfigError, WorldConfig};
+pub use tile::{FLAG_REVEALED, LiquidKind, MaterialIndex, Shape, Tile, TileError};
