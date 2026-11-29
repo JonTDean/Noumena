@@ -10,7 +10,8 @@ use std::time::{Duration, Instant};
 
 use bevy_app::{App, AppExit, PluginsState};
 use noumena_core::DEFAULT_TICKS_PER_SECOND;
-use noumena_sim::{ProbePlugin, SimPlugin, TickPacing};
+use noumena_sim::{SimPlugin, TickPacing, WorldPlugin};
+use noumena_world::WorldConfig;
 
 pub use status::{ServerStatus, add_status_sender, add_tick_mirror, status};
 
@@ -20,7 +21,7 @@ pub struct ServerConfig {
     pub seed: u64,
     pub pacing: TickPacing,
     pub max_ticks: Option<u64>,
-    pub probes: u32,
+    pub world: WorldConfig,
 }
 
 impl Default for ServerConfig {
@@ -31,12 +32,15 @@ impl Default for ServerConfig {
                 ticks_per_second: DEFAULT_TICKS_PER_SECOND,
             },
             max_ticks: None,
-            probes: 16,
+            world: WorldConfig::default(),
         }
     }
 }
 
-/// Builds the headless server app: time, the simulation and its probes. No rendering.
+/// Builds the headless server app: time, the simulation and its world. No rendering.
+///
+/// # Panics
+/// If `config.world` is invalid; validate it first.
 pub fn build_server_app(config: &ServerConfig) -> App {
     let mut app = App::new();
     app.add_plugins((
@@ -46,8 +50,9 @@ pub fn build_server_app(config: &ServerConfig) -> App {
             pacing: config.pacing,
             max_ticks: config.max_ticks,
         },
-        ProbePlugin {
-            count: config.probes,
+        WorldPlugin {
+            seed: config.seed,
+            config: config.world.clone(),
         },
     ));
     app

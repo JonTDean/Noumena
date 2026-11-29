@@ -4131,6 +4131,7 @@ dependencies = [
  "ctrlc",
  "noumena_core",
  "noumena_sim",
+ "noumena_world",
  "predicates",
 ]
 
@@ -4140,10 +4141,11 @@ version = "0.0.1"
 dependencies = [
  "bevy_app",
  "bevy_ecs",
+ "bevy_math",
  "bevy_time",
  "criterion",
  "noumena_core",
- "rand_core",
+ "noumena_world",
 ]
 
 [[package]]

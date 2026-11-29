@@ -1,8 +1,15 @@
 use bevy_app::App;
+use bevy_math::IVec3;
 use noumena_core::SimTick;
-use noumena_sim::{ProbePlugin, SimPlugin, TickPacing, world_state_hash};
+use noumena_sim::{SimPlugin, TickPacing, WorldPlugin, world_state_hash};
+use noumena_world::{ChunkStore, MaterialRegistry, Shape, Tile, WorldConfig, WorldGen};
 
-fn run(seed: u64, ticks: u64) -> (SimTick, u64) {
+fn app(seed: u64, ticks: u64) -> App {
+    let config = WorldConfig {
+        width: 2048,
+        depth: 2048,
+        ..WorldConfig::default()
+    };
     let mut app = App::new();
     app.add_plugins((
         bevy_time::TimePlugin,
@@ -11,16 +18,24 @@ fn run(seed: u64, ticks: u64) -> (SimTick, u64) {
             pacing: TickPacing::Unlimited,
             max_ticks: Some(ticks),
         },
-        ProbePlugin { count: 16 },
+        WorldPlugin { seed, config },
     ));
+    app
+}
+
+fn finish(mut app: App) -> (SimTick, u64) {
     let mut updates = 0;
     while app.should_exit().is_none() {
         app.update();
         updates += 1;
-        assert!(updates <= ticks + 10, "simulation did not stop");
+        assert!(updates <= 10_000, "simulation did not stop");
     }
     let tick = *app.world().resource::<SimTick>();
     (tick, world_state_hash(app.world_mut()))
+}
+
+fn run(seed: u64, ticks: u64) -> (SimTick, u64) {
+    finish(app(seed, ticks))
 }
 
 #[test]
@@ -44,6 +59,23 @@ fn zero_max_ticks_exits_without_ticking() {
 }
 
 #[test]
-fn hash_changes_every_tick() {
-    assert_ne!(run(42, 10).1, run(42, 11).1);
+fn edit_changes_hash() {
+    let (mut edited, untouched) = (app(42, 20), app(42, 20));
+    for _ in 0..5 {
+        edited.update();
+    }
+    let world = edited.world_mut();
+    let granite = world
+        .resource::<MaterialRegistry>()
+        .index_of("noumena.base:granite")
+        .unwrap();
+    world.resource_scope(|world, mut store: bevy_ecs::prelude::Mut<ChunkStore>| {
+        let world_gen = world.resource::<WorldGen>();
+        let tile = Tile::new(granite, Shape::Solid).with_flags(1);
+        store.set_tile(world_gen, IVec3::new(1000, 1000, 30), tile);
+    });
+    let (edited_tick, edited_hash) = finish(edited);
+    let (tick, hash) = finish(untouched);
+    assert_eq!(edited_tick, tick);
+    assert_ne!(edited_hash, hash);
 }

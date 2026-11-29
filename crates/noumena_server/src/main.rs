@@ -14,6 +14,7 @@ use noumena_server::{
     ServerConfig, add_tick_mirror, build_server_app, frame_duration, run_until_exit, status,
 };
 use noumena_sim::TickPacing;
+use noumena_world::WorldConfig;
 
 #[derive(Parser)]
 #[command(name = "noumena-server", version, about = "Noumena dedicated server")]
@@ -33,9 +34,9 @@ struct Cli {
     /// Run ticks as fast as possible instead of at --tps.
     #[arg(long)]
     unlimited: bool,
-    /// Number of determinism probes (scaffolding until v0.1).
-    #[arg(long, default_value_t = 16)]
-    probes: u32,
+    /// World height in levels: a multiple of 16. Sea level stays at five eighths of it.
+    #[arg(long, default_value_t = 64)]
+    levels: u32,
     /// Serve the health endpoint on this address.
     #[arg(long, env = "NOUMENA_HEALTH_ADDR")]
     health_addr: Option<SocketAddr>,
@@ -66,8 +67,12 @@ fn main() -> ExitCode {
         seed: cli.seed,
         pacing,
         max_ticks: cli.ticks,
-        probes: cli.probes,
+        world: WorldConfig::with_levels(cli.levels),
     };
+    if let Err(e) = config.world.validate() {
+        eprintln!("noumena-server: invalid --levels {}: {e}", cli.levels);
+        return ExitCode::from(2);
+    }
     let stop = Arc::new(AtomicBool::new(false));
     let handler_stop = Arc::clone(&stop);
     if let Err(e) = ctrlc::set_handler(move || handler_stop.store(true, Ordering::Relaxed)) {
