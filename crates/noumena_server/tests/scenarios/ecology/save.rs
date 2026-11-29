@@ -70,3 +70,22 @@ fn new_world_seeds_both_populations_and_load_restores_the_saved_tier() {
     );
     assert_eq!(*server.app.world().resource::<RequestedView>(), view);
 }
+
+#[test]
+fn an_empty_tiny_world_saves_the_clamped_default_before_any_subscription() {
+    let mut config = config();
+    config.world.width = 32;
+    config.world.depth = 32;
+    let mut server = Server::new(&config);
+    assert!(server.update().iter().any(|m| matches!(
+        m,
+        noumena_server::ServerMessage::WorldReset { view: None, .. }
+    )));
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("empty");
+    server.send(ClientMessage::Save(path.clone()));
+    assert_eq!(
+        load_world(server.app.world_mut(), &path).unwrap(),
+        IVec3::new(16, 31, 20)
+    );
+}

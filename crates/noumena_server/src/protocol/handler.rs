@@ -64,7 +64,13 @@ pub(super) fn announce_fresh(world: &mut World, tx: &Sender<ServerMessage>) {
             .map(|(_, position)| position)
     });
     world.resource_mut::<Stream>().view = focus.unwrap_or_else(|| {
-        noumena_world::default_view_anchor(&world.resource::<WorldGen>().config)
+        let config = &world.resource::<WorldGen>().config;
+        let last = bevy_math::IVec3::new(
+            config.width as i32,
+            config.depth as i32,
+            config.levels as i32,
+        ) - bevy_math::IVec3::ONE;
+        noumena_world::default_view_anchor(config).min(last)
     });
     announce_world(world, tx, focus);
 }
