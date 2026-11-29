@@ -3,9 +3,10 @@
 use std::collections::BTreeMap;
 use std::sync::mpsc::Sender;
 
+use super::life::delivery::LifeStream;
 use bevy_ecs::prelude::*;
 use bevy_math::IVec3;
-use noumena_sim::ViewChunks;
+use noumena_sim::{ViewChunks, ecology::EcologyState};
 use noumena_world::{CHUNK_SIZE_XY, CHUNK_SIZE_Z, ChunkCoord, ChunkStore, CodecError, WorldGen};
 
 use super::ServerMessage;
@@ -17,6 +18,7 @@ const TILES_PER_SLICE: usize = (CHUNK_SIZE_XY * CHUNK_SIZE_XY) as usize;
 #[derive(Default, Resource)]
 pub(super) struct Stream {
     frontier: Frontier,
+    life: LifeStream,
     sent: BTreeMap<Slice, Vec<u32>>,
     pub view: IVec3,
     pub reset_status: bool,
@@ -49,6 +51,7 @@ impl Stream {
         if !self.frontier.set_region(bounds) {
             return;
         }
+        self.life.retain(bounds);
         self.sent
             .retain(|slice, _| bounds.is_some_and(|region| region.contains(*slice)));
         world.resource_mut::<ViewChunks>().0 =
@@ -73,16 +76,32 @@ impl Stream {
         if self.report_error(world, tx) {
             return;
         }
+        let changes = world.resource_mut::<EcologyState>().take_visible_changes();
+        for (coord, mask) in changes {
+            for local in 0..CHUNK_SIZE_Z {
+                if mask & (1 << local) != 0 {
+                    let slice = Slice {
+                        level: coord.origin().z + local,
+                        x: coord.0.x,
+                        y: coord.0.y,
+                    };
+                    if self.sent.contains_key(&slice) {
+                        self.life.queue(slice);
+                    }
+                }
+            }
+        }
+        let terrain_budget = SLICES_PER_UPDATE - self.life.send(world.resource(), tx);
         let result = world.resource_scope(|world, mut store: Mut<ChunkStore>| {
             let world_gen = world.resource::<WorldGen>();
             let delta_budget = if self.frontier.is_empty() {
-                SLICES_PER_UPDATE
+                terrain_budget
             } else {
-                SLICES_PER_UPDATE / 2
+                terrain_budget / 2
             };
             let used = self.send_deltas(tx, &mut store, world_gen, delta_budget)?;
             let mut viewed = Vec::new();
-            for _ in used..SLICES_PER_UPDATE {
+            for _ in used..terrain_budget {
                 let Some(slice) = self.frontier.next() else {
                     break;
                 };
@@ -94,6 +113,9 @@ impl Stream {
                     tiles: tiles.clone(),
                 });
                 self.sent.insert(slice, tiles);
+                if world.resource::<EcologyState>().chunk_inhabited(coord) {
+                    self.life.queue(slice);
+                }
                 viewed.push(coord);
             }
             world.resource_mut::<ViewChunks>().0.extend(viewed);

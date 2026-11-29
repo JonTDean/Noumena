@@ -1,6 +1,8 @@
 //! Messages shared by the embedded server and its client.
 
 mod handler;
+mod life;
+pub use life::{EcologyPage, Inhabitant, LIFE_PAGE_SIZE, LifeKind, MAX_SLICE_LIFE};
 mod region;
 mod stream;
 
@@ -67,6 +69,7 @@ pub enum ServerMessage {
         view: Option<IVec3>,
     },
     CommandRejected(String),
+    EcologyPage(EcologyPage),
 }
 
 pub(crate) fn reset_stream(world: &mut World, view: IVec3) {
