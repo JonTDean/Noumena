@@ -10,7 +10,7 @@ use bevy_math::IVec3;
 use noumena_core::StateHasher;
 
 use super::Chunk;
-use crate::config::{CHUNK_SIZE_XY, CHUNK_SIZE_Z, ChunkCoord};
+use crate::config::{CHUNK_SIZE_XY, CHUNK_SIZE_Z, CHUNK_TILES, ChunkCoord};
 use crate::tile::{MaterialRegistry, Tile};
 use crate::worldgen::{WorldGen, generate_chunk};
 
@@ -37,17 +37,20 @@ pub struct ChunkEntry {
     pub dirty_levels: u16,
     /// The chunk's content hash, cached until it may have changed.
     pub(super) hash: OnceLock<u64>,
+    /// Written since the last lifecycle pass, which then checks whether it can become uniform.
+    pub(super) unscanned: bool,
 }
 
 impl ChunkEntry {
-    fn new(chunk: Chunk) -> ChunkEntry {
+    fn new(chunk: Chunk, tick: u64) -> ChunkEntry {
         ChunkEntry {
             chunk,
             modified: false,
             settled: true,
-            last_active: 0,
+            last_active: tick,
             dirty_levels: 0,
             hash: OnceLock::new(),
+            unscanned: false,
         }
     }
 
@@ -63,16 +66,19 @@ impl ChunkEntry {
 #[derive(Resource, Default, Debug)]
 pub struct ChunkStore {
     pub(super) entries: BTreeMap<ChunkCoord, ChunkEntry>,
+    /// The tick of the latest lifecycle pass; new entries count as active then.
+    pub(super) tick: u64,
 }
 
 impl ChunkStore {
     /// The entry for `coord`, generated if absent and decompressed if compressed, without treating
     /// it as written.
     pub(super) fn readable(&mut self, world_gen: &WorldGen, coord: ChunkCoord) -> &mut ChunkEntry {
+        let tick = self.tick;
         let entry = self
             .entries
             .entry(coord)
-            .or_insert_with(|| ChunkEntry::new(generate_chunk(world_gen, coord)));
+            .or_insert_with(|| ChunkEntry::new(generate_chunk(world_gen, coord), tick));
         if matches!(entry.chunk, Chunk::Compressed(_)) {
             entry.chunk = entry
                 .chunk
@@ -87,6 +93,7 @@ impl ChunkStore {
     pub fn entry(&mut self, world_gen: &WorldGen, coord: ChunkCoord) -> &mut ChunkEntry {
         let entry = self.readable(world_gen, coord);
         entry.hash = OnceLock::new();
+        entry.unscanned = true;
         entry
     }
 
@@ -162,11 +169,26 @@ impl ChunkStore {
     /// Adds a chunk read from a save: modified, unsettled until its liquids are checked, and dirty
     /// on every level.
     pub fn insert_loaded(&mut self, coord: ChunkCoord, chunk: Chunk) {
-        let mut entry = ChunkEntry::new(chunk);
+        let mut entry = ChunkEntry::new(chunk, self.tick);
         entry.modified = true;
         entry.settled = false;
         entry.dirty_levels = u16::MAX;
+        entry.unscanned = true;
         self.entries.insert(coord, entry);
+    }
+
+    /// Approximate heap and entry bytes held: dense chunks count their full 64 KiB.
+    #[must_use]
+    pub fn memory_bytes(&self) -> usize {
+        let tiles = |chunk: &Chunk| match chunk {
+            Chunk::Uniform(_) => 0,
+            Chunk::Dense(_) => CHUNK_TILES * size_of::<Tile>(),
+            Chunk::Compressed(bytes) => bytes.capacity(),
+        };
+        self.entries
+            .values()
+            .map(|e| size_of::<ChunkEntry>() + tiles(&e.chunk))
+            .sum()
     }
 
     /// Hash of the modified chunks' logical tiles, in coordinate order.

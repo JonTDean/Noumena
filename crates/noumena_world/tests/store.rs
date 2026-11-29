@@ -1,7 +1,9 @@
+use std::collections::BTreeSet;
+
 use bevy_math::IVec3;
 use noumena_world::{
-    Chunk, ChunkCoord, ChunkStore, LiquidKind, MaterialRegistry, Shape, Tile, WorldConfig,
-    WorldGen, generate_chunk, world_hash,
+    Chunk, ChunkCoord, ChunkStore, LifecyclePolicy, LiquidKind, MaterialRegistry, Shape, Tile,
+    WorldConfig, WorldGen, generate_chunk, world_hash,
 };
 
 /// Underground in the middle of a quarter-size world: chunk (31, 31, 1), local (8, 8, 14).
@@ -131,6 +133,39 @@ fn out_of_world_reads_are_ocean_or_edge_not_panics() {
         "writes outside the world are ignored"
     );
     assert!(!store.contains(ChunkCoord(IVec3::new(-1, 1, 0))));
+}
+
+#[test]
+fn world_hash_independent_of_form() {
+    let (world_gen, registry) = world();
+    let (mut dense, mut compressed) = (ChunkStore::default(), ChunkStore::default());
+    for store in [&mut dense, &mut compressed] {
+        store.set_tile(&world_gen, DEEP, marker(&registry, 5));
+        store.set_tile(
+            &world_gen,
+            DEEP + IVec3::new(40, 0, 0),
+            marker(&registry, 6),
+        );
+    }
+    let policy = LifecyclePolicy::default();
+    compressed.update_lifecycle(
+        &world_gen,
+        &BTreeSet::new(),
+        policy.compress_after_ticks,
+        &policy,
+    );
+    assert!(
+        compressed
+            .modified()
+            .all(|(_, chunk)| matches!(chunk, Chunk::Compressed(_)))
+    );
+    assert!(
+        dense
+            .modified()
+            .all(|(_, chunk)| matches!(chunk, Chunk::Dense(_)))
+    );
+    let hash = world_hash(&world_gen, &registry, &dense);
+    assert_eq!(world_hash(&world_gen, &registry, &compressed), hash);
 }
 
 #[test]
