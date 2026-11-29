@@ -16,7 +16,9 @@ pub use continent::{BORDER_CELLS, Biome, CELL_TILES, CellSample, ContinentMap};
 pub use strata::generate_chunk;
 
 use crate::config::{ConfigError, WorldConfig};
-use crate::tile::{MaterialIndex, MaterialRegistry, RegistryError, base_materials};
+use crate::tile::{
+    LiquidKind, MaterialIndex, MaterialRegistry, RegistryError, Shape, Tile, base_materials,
+};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum GenError {
@@ -174,6 +176,18 @@ impl WorldGen {
             && pos.x < c.width as i32
             && pos.y < c.depth as i32
             && pos.z < c.levels as i32
+    }
+
+    /// The tile at a position outside the world: rock below it, the endless ocean around it up to sea
+    /// level, and air above.
+    #[must_use]
+    pub fn outside_tile(&self, pos: IVec3) -> Tile {
+        let air = Tile::new(self.mats.air, Shape::Open);
+        match pos.z {
+            z if z < 0 => Tile::new(self.mats.basalt, Shape::Solid),
+            z if z < self.config.sea_level as i32 => air.with_liquid(LiquidKind::Water, 7),
+            _ => air,
+        }
     }
 
     /// Whether a position belongs to the ocean ring's endless reservoir: the ring's water (below sea

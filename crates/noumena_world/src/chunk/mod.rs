@@ -2,10 +2,12 @@
 //! dense while active, compressed when cold or on disk. Every form hashes the same for the same tiles.
 
 pub mod codec;
+mod store;
 
 use xxhash_rust::xxh3::xxh3_64;
 
 pub use codec::CodecError;
+pub use store::{ChunkEntry, ChunkStore};
 
 use crate::config::CHUNK_TILES;
 use crate::tile::Tile;

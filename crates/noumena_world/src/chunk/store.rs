@@ -1,0 +1,136 @@
+//! The chunk store: every chunk the server holds, in the form its state calls for. Chunks that were
+//! never written are pristine and can always be regenerated.
+
+use std::collections::BTreeMap;
+
+use bevy_ecs::prelude::Resource;
+use bevy_math::IVec3;
+
+use super::Chunk;
+use crate::config::{CHUNK_SIZE_XY, CHUNK_SIZE_Z, ChunkCoord};
+use crate::tile::Tile;
+use crate::worldgen::{WorldGen, generate_chunk};
+
+/// The six face neighbours of a chunk.
+pub(super) const FACES: [IVec3; 6] = [
+    IVec3::X,
+    IVec3::NEG_X,
+    IVec3::Y,
+    IVec3::NEG_Y,
+    IVec3::Z,
+    IVec3::NEG_Z,
+];
+
+#[derive(Debug)]
+pub struct ChunkEntry {
+    pub chunk: Chunk,
+    /// Written since generation (or loaded from a save). Only modified chunks are hashed and saved.
+    pub modified: bool,
+    /// No liquid in the chunk can move. Derived state: never hashed or saved.
+    pub settled: bool,
+    /// The last tick the chunk was in the active set.
+    pub last_active: u64,
+    /// One bit per local level whose tiles changed since the last [`ChunkStore::take_dirty`].
+    pub dirty_levels: u16,
+}
+
+impl ChunkEntry {
+    fn new(chunk: Chunk) -> ChunkEntry {
+        ChunkEntry {
+            chunk,
+            modified: false,
+            settled: true,
+            last_active: 0,
+            dirty_levels: 0,
+        }
+    }
+}
+
+#[derive(Resource, Default, Debug)]
+pub struct ChunkStore {
+    pub(super) entries: BTreeMap<ChunkCoord, ChunkEntry>,
+}
+
+impl ChunkStore {
+    /// The entry for `coord`, generated if absent and decompressed if compressed, without treating
+    /// it as written.
+    pub(super) fn readable(&mut self, world_gen: &WorldGen, coord: ChunkCoord) -> &mut ChunkEntry {
+        let entry = self
+            .entries
+            .entry(coord)
+            .or_insert_with(|| ChunkEntry::new(generate_chunk(world_gen, coord)));
+        if matches!(entry.chunk, Chunk::Compressed(_)) {
+            entry.chunk = entry
+                .chunk
+                .decompressed()
+                .expect("the store only holds chunks it encoded");
+        }
+        entry
+    }
+
+    /// The entry for `coord`, always readable, for callers that may write through it.
+    pub fn entry(&mut self, world_gen: &WorldGen, coord: ChunkCoord) -> &mut ChunkEntry {
+        self.readable(world_gen, coord)
+    }
+
+    /// The tile at `pos`; outside the world, the rock, ocean or air beyond the edge.
+    pub fn tile(&mut self, world_gen: &WorldGen, pos: IVec3) -> Tile {
+        if !world_gen.in_world(pos) {
+            return world_gen.outside_tile(pos);
+        }
+        self.readable(world_gen, ChunkCoord::of(pos))
+            .chunk
+            .get(ChunkCoord::local_index(pos))
+    }
+
+    /// Writes a tile: marks its chunk modified and unsettled, marks its level dirty (and the
+    /// neighbouring chunk's, on an x or y edge), and wakes the six neighbouring chunks. Writes outside
+    /// the world are ignored.
+    pub fn set_tile(&mut self, world_gen: &WorldGen, pos: IVec3, tile: Tile) {
+        if !world_gen.in_world(pos) {
+            return;
+        }
+        let coord = ChunkCoord::of(pos);
+        let level = 1u16 << pos.z.rem_euclid(CHUNK_SIZE_Z);
+        let entry = self.entry(world_gen, coord);
+        entry.chunk.set(ChunkCoord::local_index(pos), tile);
+        entry.modified = true;
+        entry.settled = false;
+        entry.dirty_levels |= level;
+        let (x, y) = (
+            pos.x.rem_euclid(CHUNK_SIZE_XY),
+            pos.y.rem_euclid(CHUNK_SIZE_XY),
+        );
+        let last = CHUNK_SIZE_XY - 1;
+        let edges = [
+            (x == 0, IVec3::NEG_X),
+            (x == last, IVec3::X),
+            (y == 0, IVec3::NEG_Y),
+            (y == last, IVec3::Y),
+        ];
+        for (on_edge, step) in edges {
+            let neighbour = ChunkCoord(coord.0 + step);
+            if on_edge && world_gen.in_world(neighbour.origin()) {
+                self.readable(world_gen, neighbour).dirty_levels |= level;
+            }
+        }
+        for step in FACES {
+            if let Some(neighbour) = self.entries.get_mut(&ChunkCoord(coord.0 + step)) {
+                neighbour.settled = false;
+            }
+        }
+    }
+
+    #[must_use]
+    pub fn contains(&self, coord: ChunkCoord) -> bool {
+        self.entries.contains_key(&coord)
+    }
+
+    /// Chunks with dirty levels, in coordinate order, clearing their dirty bits.
+    pub fn take_dirty(&mut self) -> Vec<(ChunkCoord, u16)> {
+        let dirty = self.entries.iter_mut().filter(|(_, e)| e.dirty_levels != 0);
+        dirty
+            .map(|(c, e)| (*c, std::mem::take(&mut e.dirty_levels)))
+            .collect()
+    }
+}
