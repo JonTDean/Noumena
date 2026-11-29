@@ -2,6 +2,8 @@
 
 use std::path::PathBuf;
 
+use bevy::prelude::*;
+use bevy::ui_widgets::Activate;
 use directories::ProjectDirs;
 use xxhash_rust::xxh3::xxh3_64;
 
@@ -31,4 +33,27 @@ pub fn save_path(name: &str) -> Result<PathBuf, String> {
         );
     }
     Ok(saves_dir()?.join(format!("{stem}.nsave")))
+}
+
+use super::MenuState;
+
+#[derive(Component, Clone, Copy)]
+pub(super) enum Action {
+    Toggle,
+    Quit,
+}
+
+pub(super) fn activate(
+    event: On<Activate>,
+    actions: Query<&Action>,
+    mut menu: ResMut<MenuState>,
+    mut exit: MessageWriter<AppExit>,
+) {
+    match actions.get(event.entity) {
+        Ok(Action::Toggle) => menu.toggle(),
+        Ok(Action::Quit) => {
+            exit.write(AppExit::Success);
+        }
+        Err(_) => {}
+    }
 }

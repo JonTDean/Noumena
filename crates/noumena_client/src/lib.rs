@@ -67,6 +67,7 @@ pub fn build_client_app(mode: ClientMode, server: ServerConfig) -> App {
                 HudPlugin,
                 render::RenderPlugin,
                 camera::CameraPlugin,
+                menu::MenuPlugin,
             ));
         }
         ClientMode::Headless => {
