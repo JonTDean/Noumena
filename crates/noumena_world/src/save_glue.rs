@@ -118,6 +118,34 @@ pub fn from_save_with_progress(
     mut progress: impl FnMut(u32, u32),
 ) -> Result<LoadedWorld, LoadError> {
     let header = reader.header().clone();
+    let mut loaded = header_world(&header, defs)?;
+    let order = save_order(&reader.coords(), loaded.view);
+    let total = order.len() as u32;
+    progress(0, total);
+    for (number, coord) in order.into_iter().enumerate() {
+        let at = checked_coord(&loaded.world_gen, coord)?;
+        let bytes = reader.chunk(coord)?.ok_or(SaveError::Truncated)?;
+        let tiles = codec::decode(&bytes).map_err(|error| LoadError::Chunk { coord, error })?;
+        if tiles
+            .iter()
+            .any(|tile| usize::from(tile.material().0) >= header.materials.len())
+        {
+            return Err(LoadError::Save(SaveError::Corrupt(format!(
+                "chunk {coord:?} uses an unknown material index"
+            ))));
+        }
+        loaded.store.insert_loaded(at, Chunk::Compressed(bytes));
+        loaded.store.settle(at);
+        progress(number as u32 + 1, total);
+    }
+    for coord in &header.awake {
+        let at = checked_coord(&loaded.world_gen, *coord)?;
+        loaded.store.wake(&loaded.world_gen, at);
+    }
+    Ok(loaded)
+}
+
+fn header_world(header: &SaveHeader, defs: &[MaterialDef]) -> Result<LoadedWorld, LoadError> {
     let [width, depth, levels, surface_level, sea_level] = header.config;
     let config = WorldConfig {
         width,
@@ -136,47 +164,23 @@ pub fn from_save_with_progress(
     let continent = ContinentMap::from_bytes(&header.continent).map_err(LoadError::World)?;
     let world_gen = WorldGen::from_parts(header.seed, config, continent, &registry)
         .map_err(LoadError::World)?;
-    let view = IVec3::from_array(header.view);
-    let mut store = ChunkStore::default();
-    let in_bounds = |coord: [i32; 3]| {
-        let at = IVec3::from_array(coord);
-        if at.cmpge(IVec3::ZERO).all() && at.cmplt(world_gen.config.chunk_extent()).all() {
-            Ok(ChunkCoord(at))
-        } else {
-            Err(LoadError::Save(SaveError::Corrupt(format!(
-                "chunk {coord:?} is outside the world"
-            ))))
-        }
-    };
-    let order = save_order(&reader.coords(), view);
-    let total = order.len() as u32;
-    progress(0, total);
-    let material_count = header.materials.len();
-    for (loaded, coord) in order.into_iter().enumerate() {
-        let at = in_bounds(coord)?;
-        let bytes = reader.chunk(coord)?.ok_or(SaveError::Truncated)?;
-        let tiles = codec::decode(&bytes).map_err(|error| LoadError::Chunk { coord, error })?;
-        if tiles
-            .iter()
-            .any(|tile| usize::from(tile.material().0) >= material_count)
-        {
-            return Err(LoadError::Save(SaveError::Corrupt(format!(
-                "chunk {coord:?} uses an unknown material index"
-            ))));
-        }
-        store.insert_loaded(at, Chunk::Compressed(bytes));
-        store.settle(at);
-        progress(loaded as u32 + 1, total);
-    }
-    for coord in &header.awake {
-        store.wake(&world_gen, in_bounds(*coord)?);
-    }
     Ok(LoadedWorld {
         world_gen,
         registry,
-        store,
+        store: ChunkStore::default(),
         tick: header.tick,
         speed: header.speed,
-        view,
+        view: IVec3::from_array(header.view),
     })
+}
+
+fn checked_coord(generator: &WorldGen, coord: [i32; 3]) -> Result<ChunkCoord, LoadError> {
+    let at = IVec3::from_array(coord);
+    if at.cmpge(IVec3::ZERO).all() && at.cmplt(generator.config.chunk_extent()).all() {
+        Ok(ChunkCoord(at))
+    } else {
+        Err(LoadError::Save(SaveError::Corrupt(format!(
+            "chunk {coord:?} is outside the world"
+        ))))
+    }
 }
