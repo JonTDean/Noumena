@@ -143,8 +143,20 @@ impl ChunkStore {
         generator: &WorldGen,
         coord: ChunkCoord,
     ) -> Result<&Chunk, CodecError> {
+        Ok(&self.try_readable(generator, coord)?.chunk)
+    }
+
+    pub(super) fn try_readable(
+        &mut self,
+        generator: &WorldGen,
+        coord: ChunkCoord,
+    ) -> Result<&mut ChunkEntry, CodecError> {
         self.prepare_chunks([coord])?;
-        Ok(&self.readable(generator, coord).chunk)
+        let entry = self.metadata(generator, coord);
+        if matches!(entry.chunk, Chunk::Compressed(_)) {
+            entry.chunk = entry.chunk.decompressed()?;
+        }
+        Ok(entry)
     }
 
     pub(in crate::chunk) fn is_deferred(&self, coord: ChunkCoord) -> bool {

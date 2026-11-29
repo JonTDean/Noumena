@@ -82,3 +82,17 @@ fn walkability_distinguishes_open_shaft_from_blocking_terrain() {
         Shape::Solid
     );
 }
+
+#[test]
+fn fallible_chunk_read_reports_invalid_compressed_input() {
+    let config = WorldConfig {
+        width: 64,
+        depth: 64,
+        ..WorldConfig::default()
+    };
+    let generator = WorldGen::new(1, config, &mut MaterialRegistry::default()).unwrap();
+    let mut store = ChunkStore::default();
+    let coord = ChunkCoord(IVec3::ZERO);
+    store.insert_loaded(coord, Chunk::Compressed(vec![0xff]));
+    assert!(store.try_chunk(&generator, coord).is_err());
+}

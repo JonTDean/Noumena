@@ -83,16 +83,8 @@ impl ChunkStore {
     /// The entry for `coord`, generated if absent and decompressed if compressed, without treating
     /// it as written.
     pub(super) fn readable(&mut self, world_gen: &WorldGen, coord: ChunkCoord) -> &mut ChunkEntry {
-        self.prepare_chunks([coord])
-            .expect("prepare deferred chunks before infallible access");
-        let entry = self.metadata(world_gen, coord);
-        if matches!(entry.chunk, Chunk::Compressed(_)) {
-            entry.chunk = entry
-                .chunk
-                .decompressed()
-                .expect("the store only holds chunks it encoded");
-        }
-        entry
+        self.try_readable(world_gen, coord)
+            .expect("prepare deferred chunks before infallible access")
     }
 
     /// Creates residency metadata without reading a deferred payload.
