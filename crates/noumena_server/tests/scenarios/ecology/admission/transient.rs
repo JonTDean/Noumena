@@ -47,3 +47,25 @@ fn stranded_animal_and_terminal_records_round_trip_without_settling_or_reseeding
     );
     assert!(!run_tick(resumed.app.world_mut()));
 }
+
+#[test]
+fn established_empty_populations_keep_founding_marker_and_allocator() {
+    let mut live = scenario();
+    let (terrain, mut data) = capture(&live);
+    let hashes = live.app.world().resource::<ChunkStore>().chunk_hashes();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("extinct");
+    data.plants.clear();
+    data.animals.clear();
+    for last_id in [0, u64::MAX] {
+        data.last_id = last_id;
+        write_save_ecology(&path, &terrain, &[], &hashes, &data).unwrap();
+        load_world(live.app.world_mut(), &path).unwrap();
+        assert!(run_tick(live.app.world_mut()));
+        save_world(live.app.world_mut(), &path, IVec3::ZERO).unwrap();
+        let saved = noumena_save::SaveReader::open(&path)
+            .unwrap()
+            .take_ecology();
+        assert_eq!(saved, data);
+    }
+}

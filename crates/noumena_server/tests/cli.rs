@@ -135,6 +135,11 @@ fn cli_saves_and_resumes_at_the_saved_tick() {
         "--save-on-exit",
         save,
     ]);
+    let ecology = noumena_save::SaveReader::open(std::path::Path::new(save))
+        .unwrap()
+        .take_ecology();
+    assert!(ecology.animals_seeded);
+    assert!(!ecology.plants.is_empty() && !ecology.animals.is_empty());
     let resumed = stdout_of(&["--ticks", "9", "--unlimited", "--load", save]);
     assert_eq!(
         resumed,

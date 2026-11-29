@@ -77,3 +77,42 @@ fn local_server_bridges_requests_and_keeps_slices_when_polling_status() {
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
 }
+
+#[test]
+fn embedded_fresh_start_saves_the_founding_populations() {
+    use noumena_server::{ClientMessage, ServerMessage, build_server_app, load_world};
+    use noumena_sim::{SimSpeed, ecology::EcologyState};
+
+    let config = ServerConfig {
+        speed: SimSpeed::Paused,
+        ..Default::default()
+    };
+    let mut server = LocalServer::spawn(config.clone());
+    let dir = tempfile::tempdir().unwrap();
+    let save = dir.path().join("founders");
+    server.send(ClientMessage::Save(save.clone())).unwrap();
+    let limit = Instant::now() + Duration::from_secs(8);
+    loop {
+        if let Some(result) = server.drain().into_iter().find_map(|m| match m {
+            ServerMessage::SaveResult(result) => Some(result),
+            _ => None,
+        }) {
+            result.unwrap();
+            break;
+        }
+        assert!(
+            Instant::now() < limit,
+            "embedded server did not confirm its save"
+        );
+        sleep(Duration::from_millis(5));
+    }
+    let mut loaded = build_server_app(&config);
+    load_world(loaded.world_mut(), &save).unwrap();
+    assert_eq!(
+        loaded
+            .world()
+            .resource::<EcologyState>()
+            .population_counts(),
+        (96, 16)
+    );
+}
