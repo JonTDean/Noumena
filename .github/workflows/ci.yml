@@ -70,18 +70,9 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
-        run: |
-          missing=""
-          for sha in $(git rev-list "$BASE..$HEAD"); do
-            if ! git log -1 --format=%B "$sha" | grep -q '^Signed-off-by: '; then
-              missing="$missing $sha"
-            fi
-          done
-          if [ -n "$missing" ]; then
-            echo "::error::Commits without a Signed-off-by line (use git commit -s):$missing"
-            exit 1
-          fi
-          echo "dco: every commit is signed off"
+          # Renovate's own PRs are exempt for its bot commits only; see tools/dco-check.sh.
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+        run: tools/dco-check.sh "$BASE" "$HEAD"
 
   image:
     if: github.event_name == 'push'

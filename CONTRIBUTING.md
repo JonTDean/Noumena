@@ -25,6 +25,11 @@ git commit -s
 
 The `commit-msg` hook and CI reject commits without a `Signed-off-by:` line. There is no CLA.
 
+One exemption: dependency updates opened by the Renovate app. A sign-off certifies a person's
+authorship, which a bot can't give, so CI skips commits authored by `renovate[bot]` in pull requests
+opened by Renovate. Every other commit, including any commit a person adds to a Renovate PR, must be
+signed off. See `tools/dco-check.sh`.
+
 ## Commit messages
 
 Use [Conventional Commits](https://www.conventionalcommits.org). Allowed types:
