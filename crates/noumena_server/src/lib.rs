@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 
 use bevy_app::{App, AppExit, PluginsState};
 use noumena_core::DEFAULT_TICKS_PER_SECOND;
+use noumena_liquid::LiquidPlugin;
 use noumena_sim::{SimPlugin, TickPacing, WorldPlugin};
 use noumena_world::WorldConfig;
 
@@ -37,7 +38,7 @@ impl Default for ServerConfig {
     }
 }
 
-/// Builds the headless server app: time, the simulation and its world. No rendering.
+/// Builds the headless server app: time, the simulation, its world and liquids. No rendering.
 ///
 /// # Panics
 /// If `config.world` is invalid; validate it first.
@@ -54,6 +55,7 @@ pub fn build_server_app(config: &ServerConfig) -> App {
             seed: config.seed,
             config: config.world.clone(),
         },
+        LiquidPlugin,
     ));
     app
 }

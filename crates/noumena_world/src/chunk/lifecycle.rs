@@ -62,6 +62,14 @@ impl ChunkStore {
         &self.readable(world_gen, coord).chunk
     }
 
+    /// Marks a chunk's liquids as possibly moving, generating the chunk if absent. Ignores chunks
+    /// outside the world.
+    pub fn wake(&mut self, world_gen: &WorldGen, coord: ChunkCoord) {
+        if world_gen.in_world(coord.origin()) {
+            self.readable(world_gen, coord).settled = false;
+        }
+    }
+
     /// Chunks whose liquids may still move.
     #[must_use]
     pub fn unsettled(&self) -> BTreeSet<ChunkCoord> {
