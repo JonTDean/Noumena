@@ -136,11 +136,17 @@ pub fn reset_clock(world: &mut World, seed: u64, tick: u64, speed: SimSpeed) {
     driver.finished = false;
 }
 
-/// Runs `SimTickSchedule` once, then advances `SimTick`.
-pub fn run_tick(world: &mut World) {
+/// Resolves required saved inputs, then runs and advances one tick. False means no tick ran.
+/// Direct callers receive the same pre-mutation storage gate as the pacing driver.
+pub fn run_tick(world: &mut World) -> bool {
+    if let Err(error) = crate::world::loading::prepare_tick(world) {
+        crate::record_read_error(world, error);
+        return false;
+    }
     world.run_schedule(SimTickSchedule);
     let mut tick = world.resource_mut::<SimTick>();
     *tick = tick.next();
+    true
 }
 
 /// Runs the ticks due this update and requests exit once `max_ticks` is reached.
@@ -161,7 +167,9 @@ pub(crate) fn drive_sim(world: &mut World) {
         if reached_max(world) {
             break;
         }
-        run_tick(world);
+        if !run_tick(world) {
+            break;
+        }
     }
     if reached_max(world) {
         world.resource_mut::<SimDriver>().finished = true;

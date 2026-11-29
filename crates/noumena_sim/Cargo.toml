@@ -13,6 +13,7 @@ noumena_core = { path = "../noumena_core" }
 noumena_world = { path = "../noumena_world" }
 bevy_app.workspace = true
 bevy_ecs.workspace = true
+bevy_math.workspace = true
 bevy_time.workspace = true
 serde.workspace = true
 

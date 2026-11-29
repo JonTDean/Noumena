@@ -16,7 +16,7 @@ pub use hash::{StateHashAppExt, StateHashRegistry, world_state_hash};
 pub use tick::{
     MAX_CATCHUP_TICKS, SimSpeed, SimTickSchedule, SimUpdateSet, TickPacing, reset_clock, run_tick,
 };
-pub use world::{ViewChunks, WorldPlugin, WorldSet};
+pub use world::{ViewChunks, WorldPlugin, WorldReadError, WorldSet, record_read_error};
 
 /// Adds the simulation: seed, tick counter, random streams, speed (1×), the tick schedule (with
 /// ambiguity detection set to error) and the driver that runs ticks from `Update`.

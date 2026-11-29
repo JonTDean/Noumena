@@ -2,6 +2,9 @@
 //! share of the state hash. Liquids and later systems run in [`WorldSet::Liquids`], before the
 //! lifecycle pass in [`WorldSet::Lifecycle`].
 
+pub(crate) mod loading;
+pub use loading::{WorldReadError, record_read_error};
+
 use std::collections::BTreeSet;
 
 use bevy_app::{App, Plugin};
