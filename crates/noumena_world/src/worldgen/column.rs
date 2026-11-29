@@ -2,7 +2,7 @@
 //! lies in the ocean ring.
 
 use super::WorldGen;
-use super::continent::{BORDER_CELLS, CELL_TILES};
+use super::continent::{BORDER_CELLS, Biome, CELL_TILES};
 use super::noise::fbm2;
 use crate::config::WorldConfig;
 
@@ -16,16 +16,39 @@ pub(crate) fn in_ring(config: &WorldConfig, x: i32, y: i32) -> bool {
     x < RING_TILES || y < RING_TILES || x >= w - RING_TILES || y >= d - RING_TILES
 }
 
-/// The level of the ground's `Floor` tile.
-pub(super) fn ground(world_gen: &WorldGen, x: i32, y: i32) -> i32 {
+pub(super) struct Column {
+    /// The level of the ground's `Floor` tile.
+    pub(super) ground: i32,
+    /// The highest level holding water, or `ground - 1` for a dry column.
+    pub(super) water_top: i32,
+    pub(super) ring: bool,
+    pub(super) biome: Biome,
+    pub(super) high: bool,
+}
+
+pub(super) fn column(world_gen: &WorldGen, x: i32, y: i32) -> Column {
     let config = &world_gen.config;
-    let elevation = world_gen.continent.elevation_at(x, y);
+    let sea = config.sea_level as i32;
+    let ring = in_ring(config, x, y);
+    let sample = world_gen.continent.sample(x, y);
     let detail = fbm2(
         world_gen.seeds.surface,
         f64::from(x) / 24.0,
         f64::from(y) / 24.0,
         3,
     ) * 1.5;
-    let raw = (f64::from(config.sea_level) + elevation + detail).floor() as i32;
-    raw.clamp(1, config.levels as i32 - 2)
+    let raw = (f64::from(sea) + sample.elevation + detail).floor() as i32;
+    let ground = raw.clamp(1, config.levels as i32 - 2);
+    let water_top = match () {
+        () if ground < sea => sea - 1,
+        () => ground - 1,
+    };
+    let high = sample.elevation >= 17.0;
+    Column {
+        ground,
+        water_top,
+        ring,
+        biome: sample.biome,
+        high,
+    }
 }

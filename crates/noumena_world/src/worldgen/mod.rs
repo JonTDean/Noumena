@@ -1,9 +1,10 @@
-//! World generation: deterministic noise, the continent map, and the generator that the chunk
-//! generator reads: each column's ground level and the ocean reservoir.
+//! World generation: deterministic noise, the continent map, and the tiles of any chunk as a pure
+//! function of the seed, config, continent and coordinate.
 
 mod column;
 mod continent;
 pub mod noise;
+mod strata;
 
 use std::fmt;
 
@@ -12,9 +13,10 @@ use bevy_math::IVec3;
 use xxhash_rust::xxh3::xxh3_64_with_seed;
 
 pub use continent::{BORDER_CELLS, Biome, CELL_TILES, CellSample, ContinentMap};
+pub use strata::generate_chunk;
 
 use crate::config::{ConfigError, WorldConfig};
-use crate::tile::{MaterialRegistry, RegistryError, base_materials};
+use crate::tile::{MaterialIndex, MaterialRegistry, RegistryError, base_materials};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum GenError {
@@ -41,9 +43,49 @@ pub(crate) fn sub_seed(seed: u64, label: &str) -> u64 {
     xxh3_64_with_seed(label.as_bytes(), seed)
 }
 
+#[derive(Clone, Debug)]
+struct BaseMats {
+    air: MaterialIndex,
+    granite: MaterialIndex,
+    basalt: MaterialIndex,
+    limestone: MaterialIndex,
+    sandstone: MaterialIndex,
+    soil: MaterialIndex,
+    clay: MaterialIndex,
+    sand: MaterialIndex,
+    grass: MaterialIndex,
+    snow: MaterialIndex,
+    gravel: MaterialIndex,
+}
+
+impl BaseMats {
+    fn lookup(registry: &MaterialRegistry) -> Result<BaseMats, GenError> {
+        let get = |name: &str| {
+            let id = format!("noumena.base:{name}");
+            registry
+                .index_of(&id)
+                .ok_or(GenError::Registry(RegistryError::Unknown(id)))
+        };
+        Ok(BaseMats {
+            air: get("air")?,
+            granite: get("granite")?,
+            basalt: get("basalt")?,
+            limestone: get("limestone")?,
+            sandstone: get("sandstone")?,
+            soil: get("soil")?,
+            clay: get("clay")?,
+            sand: get("sand")?,
+            grass: get("grass")?,
+            snow: get("snow")?,
+            gravel: get("gravel")?,
+        })
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 struct Seeds {
     surface: u64,
+    strata: [u64; 3],
 }
 
 impl Seeds {
@@ -51,6 +93,7 @@ impl Seeds {
         let s = |label: &str| sub_seed(seed, label);
         Seeds {
             surface: s("surface"),
+            strata: [s("strata-deep"), s("strata-middle"), s("strata-kind")],
         }
     }
 }
@@ -61,6 +104,7 @@ pub struct WorldGen {
     pub seed: u64,
     pub config: WorldConfig,
     pub continent: ContinentMap,
+    mats: BaseMats,
     seeds: Seeds,
 }
 
@@ -76,19 +120,38 @@ impl WorldGen {
             registry.register(def).map_err(GenError::Registry)?;
         }
         let continent = ContinentMap::generate(seed, &config);
-        let seeds = Seeds::new(seed);
+        WorldGen::from_parts(seed, config, continent, registry)
+    }
+
+    /// Rebuilds a saved world's generator from its parts.
+    pub fn from_parts(
+        seed: u64,
+        config: WorldConfig,
+        continent: ContinentMap,
+        registry: &MaterialRegistry,
+    ) -> Result<WorldGen, GenError> {
+        config.validate().map_err(GenError::Config)?;
+        let fits = continent.cells_x * continent.cell == config.width
+            && continent.cells_y * continent.cell == config.depth;
+        if !fits {
+            return Err(GenError::ContinentData(
+                "continent map doesn't match the world size",
+            ));
+        }
+        let mats = BaseMats::lookup(registry)?;
         Ok(WorldGen {
             seed,
             config,
             continent,
-            seeds,
+            mats,
+            seeds: Seeds::new(seed),
         })
     }
 
     /// The level of the ground's `Floor` tile in a column.
     #[must_use]
     pub fn surface_level(&self, x: i32, y: i32) -> i32 {
-        column::ground(self, x, y)
+        column::column(self, x, y).ground
     }
 
     #[must_use]

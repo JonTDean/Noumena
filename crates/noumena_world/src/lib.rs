@@ -13,5 +13,6 @@ pub use tile::{
     Tile, TileError, base_materials,
 };
 pub use worldgen::{
-    BORDER_CELLS, Biome, CELL_TILES, CellSample, ContinentMap, GenError, WorldGen, noise,
+    BORDER_CELLS, Biome, CELL_TILES, CellSample, ContinentMap, GenError, WorldGen, generate_chunk,
+    noise,
 };
