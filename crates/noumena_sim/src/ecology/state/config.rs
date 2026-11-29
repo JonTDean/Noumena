@@ -8,6 +8,8 @@ use noumena_core::StateHasher;
 pub struct EcologyConfig {
     /// Width/depth of the initial habitat, in columns; validated during seeding (1..=512).
     pub habitat_side: u16,
+    pub initial_animals: u32,
+    pub animals_per_chunk: u16,
     pub initial_plants: u32,
     /// Carrying capacity per 32×32×16 chunk.
     pub plants_per_chunk: u16,
@@ -25,6 +27,8 @@ impl Default for EcologyConfig {
     fn default() -> Self {
         Self {
             habitat_side: 32,
+            initial_animals: 16,
+            animals_per_chunk: 32,
             initial_plants: 96,
             plants_per_chunk: 256,
             plant_interval: NonZeroU16::new(64).unwrap(),
@@ -40,6 +44,8 @@ impl EcologyConfig {
         for n in [
             u64::from(self.habitat_side),
             self.initial_plants.into(),
+            self.initial_animals.into(),
+            self.animals_per_chunk.into(),
             self.plants_per_chunk.into(),
             self.plant_interval.get().into(),
             self.growth_ticks.get().into(),

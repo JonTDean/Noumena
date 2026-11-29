@@ -1,5 +1,7 @@
 //! Deterministic ecology of bounded surface habitats.
+mod animals;
 mod plants;
+pub use animals::{Animal, AnimalActivity, AnimalSpecies, seed_animals};
 mod seed;
 mod state;
 

@@ -3,6 +3,7 @@ use noumena_core::StateHasher;
 
 impl EcologyState {
     pub(in crate::ecology) fn write_hash(&self, h: &mut StateHasher) {
+        self.herd.write_hash(h);
         h.write_u64(self.last_id);
         h.write_u64(u64::from(self.habitat.is_some()));
         if let Some(b) = self.habitat {

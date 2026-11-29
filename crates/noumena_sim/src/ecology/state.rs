@@ -34,6 +34,7 @@ pub struct Plant {
 
 #[derive(Resource, Debug, Default)]
 pub struct EcologyState {
+    pub(super) herd: super::animals::Herd,
     last_id: LifeId,
     habitat: Option<Habitat>,
     pub(super) plants: BTreeMap<LifeId, Plant>,

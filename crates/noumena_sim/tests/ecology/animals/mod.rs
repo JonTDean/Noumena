@@ -1,0 +1,47 @@
+use super::plants::{garden, seed};
+use bevy_app::App;
+use bevy_ecs::prelude::*;
+use noumena_sim::ecology::{EcologyConfig, EcologyState, SeedReport, seed_animals};
+use noumena_world::{ChunkStore, MaterialRegistry, WorldGen};
+
+fn founders(app: &mut App, t: u64) -> Result<SeedReport, String> {
+    app.world_mut()
+        .resource_scope(|w, mut state: Mut<EcologyState>| {
+            w.resource_scope(|w, mut store: Mut<ChunkStore>| {
+                seed_animals(
+                    w.resource::<WorldGen>(),
+                    &mut store,
+                    w.resource::<MaterialRegistry>(),
+                    w.resource::<EcologyConfig>(),
+                    &mut state,
+                    t,
+                )
+            })
+        })
+}
+
+#[test]
+fn animal_founders_share_ids_use_local_capacity_and_preserve_absolute_timing() {
+    let mut app = garden(EcologyConfig {
+        initial_animals: 200,
+        animals_per_chunk: 3,
+        ..Default::default()
+    });
+    assert!(founders(&mut app, 7).is_err());
+    let plants = seed(&mut app, 7).unwrap();
+    let report = founders(&mut app, 7).unwrap();
+    assert!((1..=6).contains(&report.placed));
+    assert_eq!(report.shortfall(), 200 - report.placed);
+    let state = app.world().resource::<EcologyState>();
+    assert_eq!(
+        state.population_counts(),
+        (plants as usize, report.placed as usize)
+    );
+    for (&id, a) in state.animals() {
+        assert!(id > u64::from(plants));
+        assert_eq!(a.last_accounted, 7);
+        assert!(a.next_update > 7);
+        assert!(state.nearby_animals(a.position, 0).contains(&id));
+    }
+    assert!(founders(&mut app, 7).is_err());
+}

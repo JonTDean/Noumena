@@ -1,3 +1,4 @@
+mod animals;
 mod cold;
 mod lifecycle;
 mod plants;
