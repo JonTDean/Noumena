@@ -65,6 +65,19 @@ impl fmt::Display for ConfigError {
 impl std::error::Error for ConfigError {}
 
 impl WorldConfig {
+    /// The default footprint with `levels` levels, keeping the surface and sea at the same share of
+    /// the height (40 of 64).
+    #[must_use]
+    pub fn with_levels(levels: u32) -> WorldConfig {
+        let surface = levels * 5 / 8;
+        WorldConfig {
+            levels,
+            surface_level: surface,
+            sea_level: surface,
+            ..WorldConfig::default()
+        }
+    }
+
     pub fn validate(&self) -> Result<(), ConfigError> {
         let xy = CHUNK_SIZE_XY as u32;
         if self.width == 0

@@ -178,3 +178,22 @@ fn memory_counts_dense_chunks() {
         store.memory_bytes()
     );
 }
+
+#[test]
+fn unsettled_lists_written_chunks_and_loaded_ones() {
+    let (world_gen, registry) = world();
+    let mut store = ChunkStore::default();
+    let _ = store.tile(&world_gen, IVec3::new(100, 900, 30));
+    assert!(
+        store.unsettled().is_empty(),
+        "generated chunks start settled"
+    );
+    let pos = IVec3::new(1000, 1000, 30);
+    store.set_tile(&world_gen, pos, marker(&registry));
+    assert_eq!(store.unsettled(), BTreeSet::from([ChunkCoord::of(pos)]));
+    let loaded = chunk(50, 50, 2);
+    store.insert_loaded(loaded, Chunk::Uniform(marker(&registry)));
+    assert!(store.unsettled().contains(&loaded));
+    store.entry(&world_gen, ChunkCoord::of(pos)).settled = true;
+    assert_eq!(store.unsettled(), BTreeSet::from([loaded]));
+}

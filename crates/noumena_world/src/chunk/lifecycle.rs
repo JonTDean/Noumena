@@ -4,6 +4,7 @@
 
 use std::collections::BTreeSet;
 
+use bevy_ecs::prelude::Resource;
 use bevy_math::IVec3;
 
 use super::Chunk;
@@ -12,7 +13,7 @@ use crate::config::ChunkCoord;
 use crate::tile::Tile;
 use crate::worldgen::WorldGen;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LifecyclePolicy {
     /// Chunks around the view, on x and y, that are active too.
     pub margin: i32,
@@ -55,6 +56,16 @@ pub fn active_set(
 }
 
 impl ChunkStore {
+    /// Chunks whose liquids may still move.
+    #[must_use]
+    pub fn unsettled(&self) -> BTreeSet<ChunkCoord> {
+        self.entries
+            .iter()
+            .filter(|(_, e)| !e.settled)
+            .map(|(c, _)| *c)
+            .collect()
+    }
+
     /// Runs one lifecycle pass at `tick`.
     pub fn update_lifecycle(
         &mut self,
