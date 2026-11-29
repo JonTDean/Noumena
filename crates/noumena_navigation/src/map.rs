@@ -1,4 +1,5 @@
 mod bounds;
+mod edges;
 
 use bevy_math::IVec3;
 use noumena_world::{ChunkCoord, ChunkStore, Shape, WorldGen};
