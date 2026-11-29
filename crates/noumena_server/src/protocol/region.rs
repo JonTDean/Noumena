@@ -104,6 +104,10 @@ impl Frontier {
         true
     }
 
+    pub fn is_empty(&self) -> bool {
+        self.queue.is_empty()
+    }
+
     pub fn next(&mut self) -> Option<Slice> {
         let region = self.region?;
         let Reverse((_, slice)) = self.queue.pop()?;

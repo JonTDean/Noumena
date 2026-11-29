@@ -37,6 +37,12 @@ pub enum ServerMessage {
         level: i32,
         tiles: Vec<u32>,
     },
+    /// Packed tile values indexed within the slice.
+    SliceDelta {
+        coord: ChunkCoord,
+        level: i32,
+        changes: Vec<(u16, u32)>,
+    },
     Status(ServerStatus),
     /// The client must clear its slice cache and send a fresh ViewRegion.
     WorldReset {
