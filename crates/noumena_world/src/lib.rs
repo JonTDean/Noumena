@@ -3,14 +3,17 @@
 
 mod chunk;
 mod config;
+mod loading;
 mod save_glue;
 mod tile;
 mod worldgen;
 
 pub use chunk::{
-    Chunk, ChunkEntry, ChunkStore, CodecError, LifecyclePolicy, active_set, codec, world_hash,
+    Chunk, ChunkEntry, ChunkStore, CodecError, LifecyclePolicy, SavedChunk, active_set, codec,
+    world_hash,
 };
 pub use config::{CHUNK_SIZE_XY, CHUNK_SIZE_Z, CHUNK_TILES, ChunkCoord, ConfigError, WorldConfig};
+pub use loading::{from_save_indexed, from_save_indexed_with_progress, saved_view_chunks};
 pub use save_glue::{
     LoadError, LoadedWorld, from_save, from_save_with_progress, save_order, to_save,
 };

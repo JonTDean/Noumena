@@ -1,4 +1,7 @@
-//! Saving and loading a world through `save_glue` and the save format.
+mod commitments;
+mod deferred;
+
+// Saving and loading a world through save_glue and the save format.
 
 use bevy_math::IVec3;
 use noumena_save::{SaveData, SaveReader, write_save};

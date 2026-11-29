@@ -11,11 +11,21 @@ impl ChunkStore {
             Chunk::Uniform(_) => 0,
             Chunk::Dense(_) => CHUNK_TILES * size_of::<Tile>(),
             Chunk::Compressed(bytes) => bytes.capacity(),
+            Chunk::Deferred(saved) => saved.memory_bytes(),
         };
         self.entries
             .values()
             .map(|e| size_of::<ChunkEntry>() + tiles(&e.chunk))
             .sum()
+    }
+
+    /// Saved logical hash commitments in coordinate order, without forcing deferred IO.
+    pub fn chunk_hashes(&self) -> Vec<([i32; 3], u64)> {
+        self.entries
+            .iter()
+            .filter(|(_, entry)| entry.modified)
+            .map(|(coord, entry)| (coord.0.to_array(), entry.content_hash()))
+            .collect()
     }
 
     /// Hash of the modified chunks' logical tiles, in coordinate order.

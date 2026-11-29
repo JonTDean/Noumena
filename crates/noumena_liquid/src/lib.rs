@@ -54,7 +54,9 @@ pub fn total_water(store: &mut ChunkStore, world_gen: &WorldGen, region: &[Chunk
         .map(|coord| match store.chunk(world_gen, *coord) {
             Chunk::Uniform(tile) => depth(tile) * CHUNK_TILES as u64,
             Chunk::Dense(tiles) => tiles.iter().map(depth).sum(),
-            Chunk::Compressed(_) => unreachable!("store.chunk decompresses"),
+            Chunk::Compressed(_) | Chunk::Deferred(_) => {
+                unreachable!("store.chunk resolves and decompresses")
+            }
         })
         .sum()
 }

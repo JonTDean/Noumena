@@ -31,16 +31,15 @@ fn chunk(x: i32, y: i32, z: i32) -> ChunkCoord {
 
 /// The storage form of one modified chunk.
 fn form(store: &ChunkStore, coord: ChunkCoord) -> &'static str {
-    match store
+    store
         .modified()
         .find(|(c, _)| *c == coord)
-        .map(|(_, chunk)| chunk)
-    {
-        Some(Chunk::Uniform(_)) => "uniform",
-        Some(Chunk::Dense(_)) => "dense",
-        Some(Chunk::Compressed(_)) => "compressed",
-        None => "absent",
-    }
+        .map_or("absent", |(_, chunk)| match chunk {
+            Chunk::Uniform(_) => "uniform",
+            Chunk::Dense(_) => "dense",
+            Chunk::Compressed(_) => "compressed",
+            Chunk::Deferred(_) => "deferred",
+        })
 }
 
 #[test]

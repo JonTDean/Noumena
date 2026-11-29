@@ -79,6 +79,7 @@ pub fn to_save(
         .map(|(coord, chunk)| {
             let bytes = match chunk {
                 Chunk::Compressed(bytes) => bytes.clone(),
+                Chunk::Deferred(saved) => saved.bytes()?.to_vec(),
                 other => codec::encode(&*other.to_tiles()?),
             };
             Ok((coord.0.to_array(), bytes))
@@ -119,6 +120,12 @@ pub fn from_save_with_progress(
 ) -> Result<LoadedWorld, LoadError> {
     let header = reader.header().clone();
     let mut loaded = header_world(&header, defs)?;
+    let hashes: std::collections::BTreeMap<_, _> = reader
+        .chunk_hashes()
+        .unwrap_or_default()
+        .iter()
+        .copied()
+        .collect();
     let order = save_order(&reader.coords(), loaded.view);
     let total = order.len() as u32;
     progress(0, total);
@@ -134,6 +141,15 @@ pub fn from_save_with_progress(
                 "chunk {coord:?} uses an unknown material index"
             ))));
         }
+        if hashes
+            .get(&coord)
+            .is_some_and(|&expected| crate::chunk::tiles_hash(&tiles) != expected)
+        {
+            return Err(LoadError::Chunk {
+                coord,
+                error: CodecError::Saved("logical hash mismatch".into()),
+            });
+        }
         loaded.store.insert_loaded(at, Chunk::Compressed(bytes));
         loaded.store.settle(at);
         progress(number as u32 + 1, total);
@@ -145,7 +161,10 @@ pub fn from_save_with_progress(
     Ok(loaded)
 }
 
-fn header_world(header: &SaveHeader, defs: &[MaterialDef]) -> Result<LoadedWorld, LoadError> {
+pub(crate) fn header_world(
+    header: &SaveHeader,
+    defs: &[MaterialDef],
+) -> Result<LoadedWorld, LoadError> {
     let [width, depth, levels, surface_level, sea_level] = header.config;
     let config = WorldConfig {
         width,
@@ -174,7 +193,10 @@ fn header_world(header: &SaveHeader, defs: &[MaterialDef]) -> Result<LoadedWorld
     })
 }
 
-fn checked_coord(generator: &WorldGen, coord: [i32; 3]) -> Result<ChunkCoord, LoadError> {
+pub(crate) fn checked_coord(
+    generator: &WorldGen,
+    coord: [i32; 3],
+) -> Result<ChunkCoord, LoadError> {
     let at = IVec3::from_array(coord);
     if at.cmpge(IVec3::ZERO).all() && at.cmplt(generator.config.chunk_extent()).all() {
         Ok(ChunkCoord(at))

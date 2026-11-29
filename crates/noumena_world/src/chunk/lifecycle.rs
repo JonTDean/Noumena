@@ -66,7 +66,7 @@ impl ChunkStore {
     /// outside the world.
     pub fn wake(&mut self, world_gen: &WorldGen, coord: ChunkCoord) {
         if world_gen.in_world(coord.origin()) {
-            self.readable(world_gen, coord).settled = false;
+            self.metadata(world_gen, coord).settled = false;
         }
     }
 
@@ -98,7 +98,11 @@ impl ChunkStore {
         self.tick = tick;
         for coord in active {
             if world_gen.in_world(coord.origin()) {
-                self.readable(world_gen, *coord).last_active = tick;
+                if self.is_deferred(*coord) {
+                    self.metadata(world_gen, *coord).last_active = tick;
+                } else {
+                    self.readable(world_gen, *coord).last_active = tick;
+                }
             }
         }
         let delay = policy.compress_after_ticks;

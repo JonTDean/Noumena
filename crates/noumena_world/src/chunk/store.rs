@@ -3,11 +3,14 @@
 //! saves.
 
 mod accounting;
+mod deferred;
 mod dirty;
 pub use accounting::world_hash;
+pub use deferred::SavedChunk;
 
+use noumena_save::SaveReader;
 use std::collections::BTreeMap;
-use std::sync::OnceLock;
+use std::sync::{Arc, Mutex, OnceLock};
 
 use bevy_ecs::prelude::Resource;
 use bevy_math::IVec3;
@@ -68,6 +71,8 @@ impl ChunkEntry {
 pub struct ChunkStore {
     pub(super) entries: BTreeMap<ChunkCoord, ChunkEntry>,
     dirty: DirtyLevels,
+    pub(super) source: Option<Arc<Mutex<SaveReader>>>,
+    pending: usize,
     /// The tick of the latest lifecycle pass; new entries count as active then.
     pub(super) tick: u64,
 }
@@ -76,11 +81,9 @@ impl ChunkStore {
     /// The entry for `coord`, generated if absent and decompressed if compressed, without treating
     /// it as written.
     pub(super) fn readable(&mut self, world_gen: &WorldGen, coord: ChunkCoord) -> &mut ChunkEntry {
-        let tick = self.tick;
-        let entry = self
-            .entries
-            .entry(coord)
-            .or_insert_with(|| ChunkEntry::new(generate_chunk(world_gen, coord), tick));
+        self.prepare_chunks([coord])
+            .expect("prepare deferred chunks before infallible access");
+        let entry = self.metadata(world_gen, coord);
         if matches!(entry.chunk, Chunk::Compressed(_)) {
             entry.chunk = entry
                 .chunk
@@ -88,6 +91,14 @@ impl ChunkStore {
                 .expect("the store only holds chunks it encoded");
         }
         entry
+    }
+
+    /// Creates residency metadata without reading a deferred payload.
+    pub(super) fn metadata(&mut self, world_gen: &WorldGen, coord: ChunkCoord) -> &mut ChunkEntry {
+        let tick = self.tick;
+        self.entries
+            .entry(coord)
+            .or_insert_with(|| ChunkEntry::new(generate_chunk(world_gen, coord), tick))
     }
 
     /// The entry for `coord`, always readable. Its cached hash is dropped, since the caller may
@@ -177,12 +188,25 @@ impl ChunkStore {
     /// Adds a chunk read from a save: modified, unsettled until its liquids are checked, and dirty
     /// on every level.
     pub fn insert_loaded(&mut self, coord: ChunkCoord, chunk: Chunk) {
+        if self
+            .entries
+            .get(&coord)
+            .is_some_and(|entry| matches!(entry.chunk, Chunk::Deferred(_)))
+        {
+            self.pending -= 1;
+        }
         let mut entry = ChunkEntry::new(chunk, self.tick);
         entry.modified = true;
         entry.settled = false;
         entry.unscanned = true;
+        if let Chunk::Deferred(saved) = &entry.chunk {
+            self.pending += 1;
+            entry
+                .hash
+                .set(saved.expected_hash)
+                .expect("new entry has no cached hash");
+        }
         self.entries.insert(coord, entry);
         self.dirty.mark(coord, u16::MAX);
     }
-
 }

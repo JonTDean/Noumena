@@ -9,7 +9,7 @@ use xxhash_rust::xxh3::xxh3_64;
 
 pub use codec::CodecError;
 pub use lifecycle::{LifecyclePolicy, active_set};
-pub use store::{ChunkEntry, ChunkStore, world_hash};
+pub use store::{ChunkEntry, ChunkStore, SavedChunk, world_hash};
 
 use crate::config::CHUNK_TILES;
 use crate::tile::Tile;
@@ -20,6 +20,8 @@ pub enum Chunk {
     Dense(Box<[Tile; CHUNK_TILES]>),
     /// Bytes from [`codec::encode`].
     Compressed(Vec<u8>),
+    /// An indexed saved payload, verified only when explicitly requested.
+    Deferred(std::sync::Arc<SavedChunk>),
 }
 
 const COMPRESSED_ACCESS: &str = "decompress before reading";
@@ -32,7 +34,7 @@ impl Chunk {
         match self {
             Chunk::Uniform(tile) => *tile,
             Chunk::Dense(tiles) => tiles[index],
-            Chunk::Compressed(_) => panic!("{COMPRESSED_ACCESS}"),
+            Chunk::Compressed(_) | Chunk::Deferred(_) => panic!("{COMPRESSED_ACCESS}"),
         }
     }
 
@@ -49,7 +51,7 @@ impl Chunk {
                 *self = Chunk::Dense(tiles);
             }
             Chunk::Dense(tiles) => tiles[index] = tile,
-            Chunk::Compressed(_) => panic!("{COMPRESSED_ACCESS}"),
+            Chunk::Compressed(_) | Chunk::Deferred(_) => panic!("{COMPRESSED_ACCESS}"),
         }
     }
 
@@ -59,6 +61,7 @@ impl Chunk {
             Chunk::Uniform(tile) => Ok(Box::new([*tile; CHUNK_TILES])),
             Chunk::Dense(tiles) => Ok(tiles.clone()),
             Chunk::Compressed(bytes) => codec::decode(bytes),
+            Chunk::Deferred(saved) => codec::decode(saved.bytes()?),
         }
     }
 
@@ -75,6 +78,7 @@ impl Chunk {
     pub fn compressed(&self) -> Result<Chunk, CodecError> {
         match self {
             Chunk::Compressed(bytes) => Ok(Chunk::Compressed(bytes.clone())),
+            Chunk::Deferred(saved) => Ok(Chunk::Compressed(saved.bytes()?.to_vec())),
             other => Ok(Chunk::Compressed(codec::encode(&*other.to_tiles()?))),
         }
     }
@@ -83,6 +87,7 @@ impl Chunk {
     pub fn decompressed(&self) -> Result<Chunk, CodecError> {
         match self {
             Chunk::Compressed(bytes) => Ok(Chunk::Dense(codec::decode(bytes)?)),
+            Chunk::Deferred(saved) => Ok(Chunk::Dense(codec::decode(saved.bytes()?)?)),
             other => Ok(other.clone()),
         }
     }
@@ -91,10 +96,14 @@ impl Chunk {
     /// bytes, so the result doesn't depend on the form.
     pub fn content_hash(&self) -> Result<u64, CodecError> {
         let tiles = self.to_tiles()?;
-        let mut bytes = Vec::with_capacity(CHUNK_TILES * 4);
-        for tile in tiles.iter() {
-            bytes.extend_from_slice(&tile.bits().to_le_bytes());
-        }
-        Ok(xxh3_64(&bytes))
+        Ok(tiles_hash(&tiles))
     }
+}
+
+pub(crate) fn tiles_hash(tiles: &[Tile; CHUNK_TILES]) -> u64 {
+    let mut bytes = Vec::with_capacity(CHUNK_TILES * 4);
+    for tile in tiles {
+        bytes.extend_from_slice(&tile.bits().to_le_bytes());
+    }
+    xxh3_64(&bytes)
 }
