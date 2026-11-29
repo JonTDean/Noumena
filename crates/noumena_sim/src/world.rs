@@ -36,6 +36,7 @@ pub struct ViewChunks(pub BTreeSet<ChunkCoord>);
 #[derive(SystemSet, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum WorldSet {
     Plants,
+    Animals,
     Liquids,
     Lifecycle,
 }
@@ -52,7 +53,13 @@ impl Plugin for WorldPlugin {
             .insert_resource(LifecyclePolicy::default())
             .configure_sets(
                 SimTickSchedule,
-                (WorldSet::Plants, WorldSet::Liquids, WorldSet::Lifecycle).chain(),
+                (
+                    WorldSet::Plants,
+                    WorldSet::Animals,
+                    WorldSet::Liquids,
+                    WorldSet::Lifecycle,
+                )
+                    .chain(),
             )
             .add_systems(
                 SimTickSchedule,

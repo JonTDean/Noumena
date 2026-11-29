@@ -1,4 +1,5 @@
 use super::{EcologyConfig, EcologyState, LifeId, SeedPlan, SeedReport, seed::rank};
+pub(super) mod schedule;
 use bevy_math::IVec3;
 use noumena_core::StateHasher;
 use noumena_navigation::SpatialIndex;

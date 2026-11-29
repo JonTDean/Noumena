@@ -31,6 +31,10 @@ impl Plugin for EcologyPlugin {
                 crate::SimTickSchedule,
                 plants::update_plants.in_set(crate::WorldSet::Plants),
             )
+            .add_systems(
+                crate::SimTickSchedule,
+                animals::schedule::update.in_set(crate::WorldSet::Animals),
+            )
             .add_state_hash_contributor("ecology", hash_ecology);
     }
 }
