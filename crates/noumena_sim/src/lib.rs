@@ -41,6 +41,9 @@ impl Plugin for SimPlugin {
             .insert_resource(tick::SimDriver::new(self.pacing, self.max_ticks))
             .init_schedule(SimTickSchedule)
             .edit_schedule(SimTickSchedule, |schedule| {
+                // The ordered world stages share large working sets. Keep them on the driver
+                // thread even when the graphical client enables Bevy's multithreaded executor.
+                schedule.set_executor(bevy_ecs::schedule::SingleThreadedExecutor::new());
                 schedule.set_build_settings(ScheduleBuildSettings {
                     ambiguity_detection: LogLevel::Error,
                     ..Default::default()

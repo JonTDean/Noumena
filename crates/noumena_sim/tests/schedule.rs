@@ -71,3 +71,18 @@ fn fixed_pacing_caps_catch_up() {
     app.update();
     assert_eq!(tick_of(&app) - before, 2 * u64::from(MAX_CATCHUP_TICKS));
 }
+
+#[test]
+fn ordered_tick_work_runs_on_the_driver_thread() {
+    let mut app = paced_app(Duration::ZERO);
+    let driver = std::thread::current().id();
+    app.init_resource::<Counter>()
+        .add_systems(SimTickSchedule, move |mut c: ResMut<Counter>| {
+            assert_eq!(std::thread::current().id(), driver);
+            c.0 += 1;
+        });
+    for _ in 0..4 {
+        assert!(run_tick(app.world_mut()));
+    }
+    assert_eq!(app.world().resource::<Counter>().0, 4);
+}
