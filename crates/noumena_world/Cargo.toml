@@ -1,0 +1,17 @@
+[package]
+name = "noumena_world"
+description = "Noumena's world: tiles, materials, chunks, generation and the active set"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+bevy_ecs.workspace = true
+bevy_math.workspace = true
+serde.workspace = true
+
+[lints]
+workspace = true
