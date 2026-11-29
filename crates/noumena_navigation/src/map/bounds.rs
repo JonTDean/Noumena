@@ -67,6 +67,13 @@ impl NavigationBounds {
         })
     }
 
+    pub(crate) fn positions(self) -> impl Iterator<Item = IVec3> {
+        (self.min.z..=self.max.z).flat_map(move |z| {
+            (self.min.y..=self.max.y)
+                .flat_map(move |y| (self.min.x..=self.max.x).map(move |x| IVec3::new(x, y, z)))
+        })
+    }
+
     pub(crate) fn volume(self) -> usize {
         (self.max - self.min + IVec3::ONE).element_product() as usize
     }

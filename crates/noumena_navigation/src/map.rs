@@ -1,5 +1,7 @@
 mod bounds;
 mod edges;
+use crate::regions::Regions;
+pub(crate) use edges::CARDINAL;
 
 use bevy_math::IVec3;
 use noumena_world::{ChunkCoord, ChunkStore, Shape, WorldGen};
@@ -12,6 +14,7 @@ pub struct NavigationMap {
     pub(crate) bounds: NavigationBounds,
     pub(crate) tiles: Vec<Shape>,
     revisions: Vec<(IVec3, u64)>,
+    pub(crate) regions: Regions,
 }
 
 impl NavigationMap {
@@ -44,11 +47,14 @@ impl NavigationMap {
                 }
             }
         }
-        Ok(Self {
+        let mut map = Self {
+            regions: Regions::default(),
             bounds,
             tiles,
             revisions,
-        })
+        };
+        map.regions = Regions::build(&map);
+        Ok(map)
     }
 
     /// Compares only the covered chunk-slices, with no IO or allocation.
