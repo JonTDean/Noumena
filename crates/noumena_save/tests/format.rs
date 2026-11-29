@@ -111,3 +111,6 @@ fn failed_write_keeps_original() {
         "the original save is untouched"
     );
 }
+
+#[path = "ecology/migration.rs"]
+mod migration;
