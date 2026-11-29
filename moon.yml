@@ -144,7 +144,7 @@ tasks:
 
   ci-backend-test:
     command: 'python3 -B -m unittest discover -s tools/ci'
-    inputs: ['tools/ci/*.py']
+    inputs: ['tools/ci/*.py', '.github/workflows/release.yml']
 
   # Builds the server image, checks it reports the same state hash as the host build, and
   # checks a running container stops within 5 s. CONTAINER_ENGINE defaults to podman.
