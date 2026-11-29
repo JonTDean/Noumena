@@ -1,4 +1,6 @@
 mod support;
+#[path = "scenarios/life/transport.rs"]
+mod transport;
 
 use bevy_ecs::prelude::Mut;
 use bevy_math::IVec3;
