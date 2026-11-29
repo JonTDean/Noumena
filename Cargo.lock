@@ -4123,7 +4123,9 @@ dependencies = [
  "bevy",
  "noumena_core",
  "noumena_server",
+ "noumena_sim",
  "noumena_world",
+ "tempfile",
 ]
 
 [[package]]

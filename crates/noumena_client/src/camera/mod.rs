@@ -1,5 +1,6 @@
 //! Tile-space camera and view subscription.
 
+mod input;
 pub mod view;
 
 use bevy::prelude::*;
@@ -64,12 +65,17 @@ impl Plugin for CameraPlugin {
             })
             .add_systems(
                 Update,
-                (apply_reset, sync_view)
+                (apply_reset, input::navigate, input::change_speed, sync_view)
                     .chain()
                     .after(RenderReceipt)
                     .before(RenderUpdate)
                     .in_set(CameraUpdate),
             );
+        #[cfg(feature = "dev")]
+        app.add_systems(
+            Update,
+            input::breach.after(RenderReceipt).before(CameraUpdate),
+        );
     }
 }
 

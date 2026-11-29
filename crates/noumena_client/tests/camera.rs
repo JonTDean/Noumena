@@ -1,3 +1,6 @@
+#[path = "camera/restore.rs"]
+mod restore;
+
 use bevy::prelude::*;
 use noumena_client::camera::view::{clamp_level, clamp_zoom, view_region};
 
