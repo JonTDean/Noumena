@@ -66,3 +66,16 @@ fn prepare_commits_and_tags() {
     assert_eq!(git(repo.path(), &["status", "--porcelain"]), "");
 }
 
+#[test]
+fn no_tag_prepares_without_tagging() {
+    let repo = fixture_repo();
+    noumena_release::prepare::run_no_tag(repo.path(), &v("0.0.1")).unwrap();
+    assert_eq!(git(repo.path(), &["tag", "--list"]), "");
+    assert!(git(repo.path(), &["log", "-1", "--format=%B"]).contains("Signed-off-by:"));
+    assert!(
+        fs::read_to_string(repo.path().join("CHANGELOG.md"))
+            .unwrap()
+            .contains("0.0.1")
+    );
+    assert_eq!(git(repo.path(), &["status", "--porcelain"]), "");
+}

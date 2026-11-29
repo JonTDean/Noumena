@@ -1,6 +1,8 @@
 //! `noumena-release prepare <version>`: bump the workspace version, regenerate the
 //! changelog, commit with a DCO sign-off and create the annotated tag. It never pushes.
 
+pub mod tag;
+
 use std::fmt;
 use std::path::Path;
 use std::process::Command;
@@ -14,6 +16,7 @@ use crate::gate::{GateError, check_release};
 pub enum PrepareError {
     DirtyTree,
     TagExists(String),
+    NotMain,
     NotNewer { current: Version, next: Version },
     Gate(GateError),
     Manifest(String),
@@ -26,6 +29,7 @@ impl fmt::Display for PrepareError {
         match self {
             Self::DirtyTree => f.write_str("the working tree has uncommitted changes"),
             Self::TagExists(tag) => write!(f, "tag {tag} already exists"),
+            Self::NotMain => f.write_str("HEAD must equal the fetched remote main commit"),
             Self::NotNewer { current, next } => {
                 write!(f, "{next} is not newer than the current version {current}")
             }
@@ -84,7 +88,10 @@ fn run_command(repo: &Path, program: &str, args: &[&str]) -> Result<String, Prep
         .output()
         .map_err(PrepareError::Io)?;
     if output.status.success() {
-        Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+        String::from_utf8(output.stdout).map_err(|error| PrepareError::Command {
+            command: format!("{program} {}", args.join(" ")),
+            stderr: format!("command output is not UTF-8: {error}"),
+        })
     } else {
         let command = format!("{program} {}", args.join(" "));
         let stderr = String::from_utf8_lossy(&output.stderr).trim().to_owned();
@@ -94,12 +101,30 @@ fn run_command(repo: &Path, program: &str, args: &[&str]) -> Result<String, Prep
 
 /// Prepares release `next` in the git repository at `repo`.
 pub fn run(repo: &Path, next: &Version) -> Result<(), PrepareError> {
-    if !run_command(repo, "git", &["status", "--porcelain"])?
-        .trim()
-        .is_empty()
+    prepare(repo, next, true)
+}
+
+/// Prepares a reviewable release commit without creating a tag.
+pub fn run_no_tag(repo: &Path, next: &Version) -> Result<(), PrepareError> {
+    prepare(repo, next, false)
+}
+
+pub(super) fn ensure_clean(repo: &Path) -> Result<(), PrepareError> {
+    if !run_command(
+        repo,
+        "git",
+        &["status", "--porcelain", "--untracked-files=all"],
+    )?
+    .trim()
+    .is_empty()
     {
         return Err(PrepareError::DirtyTree);
     }
+    Ok(())
+}
+
+fn prepare(repo: &Path, next: &Version, create_tag: bool) -> Result<(), PrepareError> {
+    ensure_clean(repo)?;
     let tag = format!("v{next}");
     let tag_ref = format!("refs/tags/{tag}");
     if run_command(repo, "git", &["rev-parse", "--quiet", "--verify", &tag_ref]).is_ok() {
@@ -120,11 +145,15 @@ pub fn run(repo: &Path, next: &Version) -> Result<(), PrepareError> {
     )?;
     let message = format!("chore(release): {tag}");
     run_command(repo, "git", &["commit", "--signoff", "-m", &message])?;
-    run_command(
-        repo,
-        "git",
-        &["tag", "--annotate", &tag, "-m", &format!("Noumena {tag}")],
-    )?;
-    println!("tagged {tag}; publish with: git push gh main --follow-tags");
+    if create_tag {
+        run_command(
+            repo,
+            "git",
+            &["tag", "--annotate", &tag, "-m", &format!("Noumena {tag}")],
+        )?;
+        println!("created local tag {tag}");
+    } else {
+        println!("prepared {tag}; merge the release commit before running tag");
+    }
     Ok(())
 }
