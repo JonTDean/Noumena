@@ -1,4 +1,5 @@
 use super::{EcologyConfig, EcologyState, LifeId, SeedPlan, SeedReport, seed::rank};
+mod forage;
 pub(super) mod schedule;
 use bevy_math::IVec3;
 use noumena_core::StateHasher;

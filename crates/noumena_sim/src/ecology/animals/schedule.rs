@@ -1,8 +1,8 @@
 use super::{Animal, AnimalActivity, EcologyState, Herd};
-use crate::ecology::RequestedView;
+use crate::ecology::{AnimalNavigation, EcologyConfig, RequestedView};
 use bevy_ecs::prelude::*;
 use noumena_core::SimTick;
-use noumena_world::ChunkCoord;
+use noumena_world::{ChunkCoord, WorldGen};
 
 impl Animal {
     fn account(&mut self, t: u64) {
@@ -44,6 +44,9 @@ pub(in crate::ecology) fn update(
     tick: Res<SimTick>,
     view: Res<RequestedView>,
     mut state: ResMut<EcologyState>,
+    mut maps: ResMut<AnimalNavigation>,
+    config: Res<EcologyConfig>,
+    generator: Res<WorldGen>,
 ) {
     let t = tick.get() + 1;
     let mut due = Vec::new();
@@ -61,8 +64,15 @@ pub(in crate::ecology) fn update(
             state.herd.records.remove(&id);
             continue;
         }
-        a.resting();
-        a.next_update = t.saturating_add(if view.active(c) { 4 } else { 64 });
+        if !a.resting() {
+            let map = maps.0.get_mut(&c).expect("due animal navigation prepared");
+            state.forage(map, &mut a, id, &config, generator.seed, t);
+        }
+        a.next_update = t.saturating_add(if view.active(ChunkCoord::of(a.position)) {
+            4
+        } else {
+            64
+        });
         state.herd.due.insert((a.next_update, id));
         state.herd.records.insert(id, a);
     }
