@@ -91,3 +91,28 @@ fn first_view_contains_twelve_columns_and_five_levels() {
     assert_eq!(result.details["slice_tiles"], 60 * 1024);
     assert!(result.memory_bytes.unwrap() > 0);
 }
+
+#[test]
+fn authored_routes_cover_real_height_transitions_and_cache_states() {
+    let r = run(
+        &Scenario {
+            name: "path-cross-level",
+            ticks: 0,
+        },
+        42,
+    )
+    .unwrap();
+    for key in [
+        "stairs",
+        "ramp",
+        "drop",
+        "cold",
+        "warm",
+        "rebuilt",
+        "query_p99_ns",
+    ] {
+        assert!(r.details[key] > 0, "{key}");
+    }
+    assert!(r.details["min_edges"] > 4);
+    assert_eq!(r.details["cross_chunk"], r.details["samples"]);
+}

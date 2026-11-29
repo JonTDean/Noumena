@@ -1,6 +1,7 @@
 //! The scenarios the harness runs and the results it records.
 
 mod idle;
+mod life;
 mod liquid;
 mod load;
 mod world;
@@ -21,6 +22,10 @@ pub struct Scenario {
 
 /// Every scenario the harness runs. Each version adds the scale scenarios its budgets name.
 pub const SCENARIOS: &[Scenario] = &[
+    Scenario {
+        name: "path-cross-level",
+        ticks: 0,
+    },
     Scenario {
         name: "empty-world",
         ticks: 10_000,
@@ -82,6 +87,7 @@ impl PerfResult {
 /// Runs the named scenario. Startup is included only in first-view/load measurements.
 pub fn run(scenario: &Scenario, seed: u64) -> Result<PerfResult, ScenarioError> {
     match scenario.name {
+        "path-cross-level" => life::routes(seed),
         "empty-world" => Ok(tick_world(scenario, seed)),
         "idle-world" => idle::run(scenario, seed),
         "new-world-first-view" => world::first_view(seed),

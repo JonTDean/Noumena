@@ -13,6 +13,7 @@ name = "noumena-perf"
 path = "src/main.rs"
 
 [dependencies]
+noumena_navigation = { path = "../../crates/noumena_navigation" }
 noumena_server = { path = "../../crates/noumena_server" }
 noumena_sim = { path = "../../crates/noumena_sim" }
 noumena_core = { path = "../../crates/noumena_core" }
