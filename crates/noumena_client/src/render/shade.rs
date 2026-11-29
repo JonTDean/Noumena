@@ -1,5 +1,10 @@
 //! Shading from a north-to-south, west-to-east neighbourhood of ground heights.
 
+use bevy::prelude::IVec3;
+use noumena_world::Shape;
+
+use super::fade::FADE_LEVELS;
+use super::slices::SliceStack;
 /// A normalized, northwest-facing light at 45° with flat terrain calibrated to 1.
 #[must_use]
 pub fn hillshade(n: [[Option<i32>; 3]; 3]) -> f32 {
@@ -37,4 +42,17 @@ pub fn liquid_color(depth: u8) -> [u8; 4] {
     let step = depth.clamp(1, 7) - 1;
     let alpha = 160 + (u16::from(step) * 70 / 6) as u8;
     [58 - step * 4, 145 - step * 10, 218 - step * 12, alpha]
+}
+
+/// Highest received non-open tile in the given world column.
+#[must_use]
+pub fn ground_heights(levels: &SliceStack<'_>, x: i32, y: i32) -> Option<i32> {
+    let top = levels.level;
+    (top.saturating_sub(FADE_LEVELS)..=top)
+        .rev()
+        .find(|&level| {
+            levels
+                .tile_at(IVec3::new(x, y, level))
+                .is_some_and(|tile| tile.shape() != Shape::Open)
+        })
 }

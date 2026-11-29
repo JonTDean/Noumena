@@ -19,6 +19,7 @@ dev = ["bevy/dynamic_linking", "noumena_server/dev"]
 [dependencies]
 noumena_core = { path = "../noumena_core" }
 noumena_server = { path = "../noumena_server" }
+noumena_world = { path = "../noumena_world" }
 bevy.workspace = true
 
 [lints]

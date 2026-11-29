@@ -71,3 +71,8 @@ fn fade_factor_decreases_and_stops_after_four_levels() {
     assert_eq!(fade_factor(4), 0.316_406_25);
     assert_eq!(fade_factor(5), 0.0);
 }
+
+#[path = "render/cache.rs"]
+mod cache;
+#[path = "render/fixtures.rs"]
+mod fixtures;
