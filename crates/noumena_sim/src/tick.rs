@@ -4,12 +4,16 @@ use bevy_app::AppExit;
 use bevy_ecs::prelude::*;
 use bevy_ecs::schedule::ScheduleLabel;
 use bevy_time::Time;
-use noumena_core::SimTick;
+use noumena_core::{RngStreams, SimSeed, SimTick};
 use serde::{Deserialize, Serialize};
 
 /// The schedule that holds every simulation system. It runs once per tick.
 #[derive(ScheduleLabel, Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SimTickSchedule;
+
+/// The Update system that advances the simulation.
+#[derive(SystemSet, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct SimUpdateSet;
 
 /// How fast ticks run.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -118,6 +122,18 @@ impl SimDriver {
             }
         }
     }
+}
+
+/// Replaces the simulation clock and random streams while keeping the server's pacing and exit limit.
+pub fn reset_clock(world: &mut World, seed: u64, tick: u64, speed: SimSpeed) {
+    let seed = SimSeed(seed);
+    world.insert_resource(seed);
+    world.insert_resource(RngStreams::new(seed));
+    world.insert_resource(SimTick(tick));
+    world.insert_resource(speed);
+    let mut driver = world.resource_mut::<SimDriver>();
+    driver.accumulated = 0;
+    driver.finished = false;
 }
 
 /// Runs `SimTickSchedule` once, then advances `SimTick`.

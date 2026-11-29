@@ -9,11 +9,13 @@ mod tick;
 pub mod world;
 
 use bevy_app::{App, Plugin, Update};
-use bevy_ecs::schedule::{LogLevel, ScheduleBuildSettings};
+use bevy_ecs::schedule::{IntoScheduleConfigs, LogLevel, ScheduleBuildSettings};
 use noumena_core::{RngStreams, SimSeed, SimTick};
 
 pub use hash::{StateHashAppExt, StateHashRegistry, world_state_hash};
-pub use tick::{MAX_CATCHUP_TICKS, SimSpeed, SimTickSchedule, TickPacing, run_tick};
+pub use tick::{
+    MAX_CATCHUP_TICKS, SimSpeed, SimTickSchedule, SimUpdateSet, TickPacing, reset_clock, run_tick,
+};
 pub use world::{ViewChunks, WorldPlugin, WorldSet};
 
 /// Adds the simulation: seed, tick counter, random streams, speed (1×), the tick schedule (with
@@ -42,6 +44,6 @@ impl Plugin for SimPlugin {
                     ..Default::default()
                 });
             })
-            .add_systems(Update, tick::drive_sim);
+            .add_systems(Update, tick::drive_sim.in_set(SimUpdateSet));
     }
 }

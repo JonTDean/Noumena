@@ -12,20 +12,28 @@ publish.workspace = true
 name = "noumena-server"
 path = "src/main.rs"
 
+[features]
+dev = []
+
 [dependencies]
 noumena_core = { path = "../noumena_core" }
 noumena_liquid = { path = "../noumena_liquid" }
+noumena_save = { path = "../noumena_save" }
 noumena_sim = { path = "../noumena_sim" }
 noumena_world = { path = "../noumena_world" }
 bevy_app.workspace = true
 bevy_ecs.workspace = true
+bevy_math = { workspace = true, features = ["serialize"] }
 bevy_time.workspace = true
 clap.workspace = true
 ctrlc.workspace = true
+serde.workspace = true
 
 [dev-dependencies]
 assert_cmd.workspace = true
 predicates.workspace = true
+postcard.workspace = true
+tempfile.workspace = true
 
 [lints]
 workspace = true

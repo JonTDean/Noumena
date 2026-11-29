@@ -1,0 +1,111 @@
+//! Save and replace a complete server world at a tick boundary.
+
+#[cfg(feature = "dev")]
+mod breach;
+
+use std::collections::BTreeMap;
+use std::path::Path;
+
+use bevy_ecs::prelude::*;
+use bevy_math::IVec3;
+use noumena_core::SimTick;
+use noumena_liquid::{LiquidState, SETTLE_AFTER};
+use noumena_save::{SaveReader, write_save_with_sleep};
+use noumena_sim::{SimSpeed, ViewChunks, reset_clock};
+use noumena_world::{
+    ChunkCoord, ChunkStore, MaterialRegistry, WorldGen, base_materials, from_save_with_progress,
+    to_save,
+};
+
+#[cfg(feature = "dev")]
+pub use breach::debug_breach;
+
+/// Saves the active world at its current tick.
+pub fn save_world(world: &World, path: &Path, view: IVec3) -> Result<(), String> {
+    let store = world.resource::<ChunkStore>();
+    let data = to_save(
+        world.resource::<WorldGen>(),
+        world.resource::<MaterialRegistry>(),
+        store,
+        world.resource::<SimTick>().get(),
+        world.resource::<SimSpeed>().as_u8(),
+        view,
+    )
+    .map_err(|e| e.to_string())?;
+    let awake = store.unsettled();
+    let sleep: Vec<_> = world
+        .resource::<LiquidState>()
+        .quiet_ticks
+        .iter()
+        .filter(|(coord, _)| awake.contains(coord))
+        .map(|(coord, &count)| (coord.0.to_array(), count))
+        .collect();
+    write_save_with_sleep(path, &data, &sleep).map_err(|e| e.to_string())
+}
+
+/// Loads a save and returns its saved viewpoint. Failure leaves the current world in place.
+pub fn load_world(world: &mut World, path: &Path) -> Result<IVec3, String> {
+    load(world, path, |_, _| {}).map(|(view, _)| view)
+}
+
+pub(crate) fn load(
+    world: &mut World,
+    path: &Path,
+    mut progress: impl FnMut(u32, u32),
+) -> Result<(IVec3, u32), String> {
+    let mut reader = SaveReader::open(path).map_err(|e| e.to_string())?;
+    let saved_speed = reader.header().speed;
+    let speed = SimSpeed::from_u8(saved_speed)
+        .ok_or_else(|| format!("invalid saved speed {saved_speed}"))?;
+    if reader.header().tick == u64::MAX {
+        return Err("the saved tick exceeds the simulation clock's range".into());
+    }
+    let mut total = 0;
+    let loaded = from_save_with_progress(&mut reader, &base_materials(), |done, count| {
+        total = count;
+        if done < count {
+            progress(done, count);
+        }
+    })
+    .map_err(|e| e.to_string())?;
+    let liquid = read_sleep(&reader, &loaded.store)?;
+    let view = loaded.view;
+    reset_clock(world, loaded.world_gen.seed, loaded.tick, speed);
+    replace_world(
+        world,
+        loaded.world_gen,
+        loaded.registry,
+        loaded.store,
+        liquid,
+    );
+    Ok((view, total))
+}
+
+fn read_sleep(reader: &SaveReader, store: &ChunkStore) -> Result<LiquidState, String> {
+    let awake = store.unsettled();
+    let mut quiet_ticks = BTreeMap::new();
+    for &(pos, count) in reader.liquid_sleep() {
+        let coord = ChunkCoord(IVec3::from_array(pos));
+        if !awake.contains(&coord)
+            || !(1..SETTLE_AFTER).contains(&count)
+            || quiet_ticks.insert(coord, count).is_some()
+        {
+            return Err(format!("invalid liquid sleep counter for chunk {pos:?}"));
+        }
+    }
+    Ok(LiquidState { quiet_ticks })
+}
+
+fn replace_world(
+    world: &mut World,
+    generator: WorldGen,
+    registry: MaterialRegistry,
+    store: ChunkStore,
+    liquid: LiquidState,
+) {
+    world.insert_resource(generator);
+    world.insert_resource(registry);
+    world.insert_resource(store);
+    world.insert_resource(liquid);
+    world.resource_mut::<ViewChunks>().0.clear();
+}

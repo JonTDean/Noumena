@@ -3,6 +3,7 @@
 //! code path.
 
 pub mod health;
+mod persistence;
 mod status;
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -14,6 +15,9 @@ use noumena_liquid::LiquidPlugin;
 use noumena_sim::{SimPlugin, SimSpeed, TickPacing, WorldPlugin};
 use noumena_world::WorldConfig;
 
+#[cfg(feature = "dev")]
+pub use persistence::debug_breach;
+pub use persistence::{load_world, save_world};
 pub use status::{ServerStatus, add_status_sender, add_tick_mirror, status};
 
 /// What the server simulates and how fast.

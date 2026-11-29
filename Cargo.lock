@@ -4201,14 +4201,19 @@ dependencies = [
  "assert_cmd",
  "bevy_app",
  "bevy_ecs",
+ "bevy_math",
  "bevy_time",
  "clap",
  "ctrlc",
  "noumena_core",
  "noumena_liquid",
+ "noumena_save",
  "noumena_sim",
  "noumena_world",
+ "postcard",
  "predicates",
+ "serde",
+ "tempfile",
 ]
 
 [[package]]
