@@ -97,9 +97,8 @@ impl SliceStore {
         let impact = if let Some(slice) = self.slices.get_mut(&key) {
             slice.apply(tiles.into_iter().enumerate())
         } else {
-            let impact = TerrainImpact::from_tiles(&tiles);
             self.slices.insert(key, ReceivedSlice::new(tiles));
-            impact
+            TerrainImpact::whole_slice()
         };
         self.invalidate_terrain(key, impact);
     }

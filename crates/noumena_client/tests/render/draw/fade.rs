@@ -54,3 +54,22 @@ fn assert_tint(app: &App, id: AssetId<ColorMaterial>, alpha: f32) {
     let materials = app.world().resource::<Assets<ColorMaterial>>();
     assert_eq!(materials.get(id).unwrap().color.alpha(), alpha);
 }
+
+#[test]
+fn receiving_and_evicting_an_open_shaft_changes_the_rim() {
+    use noumena_client::render::shade::ground_heights;
+    let mut app = view_app(16, [0, 0], [64, 32]);
+    deliver(&mut app, vec![full(coord(0, 16), 16, floor())]);
+    let flat = terrain_vertices(&mut app);
+    assert_eq!(flat, 4 * 1024);
+    for depth in 0..=4 {
+        let level = 16 - depth;
+        deliver(&mut app, vec![full(coord(1, level), level, open())]);
+        assert_eq!(terrain_vertices(&mut app), flat + 32 * 4);
+        let stack = app.world().resource::<SliceStore>().stack(16);
+        assert_eq!(ground_heights(&stack, 32, 0), Some(level - 1));
+    }
+    app.world_mut().resource_mut::<RenderView>().max.x = 32;
+    app.update();
+    assert_eq!(terrain_vertices(&mut app), flat);
+}

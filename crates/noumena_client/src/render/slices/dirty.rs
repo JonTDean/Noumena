@@ -55,14 +55,9 @@ impl ReceivedSlice {
 pub(super) struct TerrainImpact([bool; 9]);
 
 impl TerrainImpact {
-    pub(super) fn from_tiles(tiles: &[Tile]) -> Self {
-        let mut impact = Self::default();
-        for (index, tile) in tiles.iter().enumerate() {
-            if tile.shape() != Shape::Open {
-                impact.mark(index);
-            }
-        }
-        impact
+    /// A newly received or evicted slice changes knowledge of every column, including air.
+    pub(super) fn whole_slice() -> Self {
+        Self([true; 9])
     }
 
     fn mark(&mut self, index: usize) {
@@ -96,15 +91,15 @@ impl SliceStore {
 
     pub(super) fn evict(&mut self, view: RenderView) {
         let mut removed = Vec::new();
-        self.slices.retain(|&key, slice| {
+        self.slices.retain(|&key, _| {
             let visible = view.contains(key.0, key.1);
             if !visible {
-                removed.push((key, TerrainImpact::from_tiles(&slice.tiles)));
+                removed.push(key);
             }
             visible
         });
-        for (key, impact) in removed {
-            self.invalidate_terrain(key, impact);
+        for key in removed {
+            self.invalidate_terrain(key, TerrainImpact::whole_slice());
         }
     }
 }

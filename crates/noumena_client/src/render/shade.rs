@@ -47,15 +47,21 @@ pub fn liquid_color(depth: u8) -> [u8; 4] {
     [58 - step * 4, 145 - step * 10, 218 - step * 12, alpha]
 }
 
-/// Highest received non-open tile in the given world column.
+/// Highest received ground, or the highest ground possible under a known-open shaft.
+/// Missing samples below an open rim stop the guaranteed drop at the first gap.
 #[must_use]
 pub fn ground_heights(levels: &SliceStack<'_>, x: i32, y: i32) -> Option<i32> {
     let top = levels.level;
-    (top.saturating_sub(FADE_LEVELS)..=top)
-        .rev()
-        .find(|&level| {
-            levels
-                .tile_at(IVec3::new(x, y, level))
-                .is_some_and(|tile| tile.shape() != Shape::Open)
-        })
+    let mut open_bound = None;
+    for level in (top.saturating_sub(FADE_LEVELS).max(0)..=top).rev() {
+        if let Some(tile) = levels.tile_at(IVec3::new(x, y, level)) {
+            if tile.shape() != Shape::Open {
+                return Some(open_bound.unwrap_or(level).max(level));
+            }
+            if level == top || open_bound == Some(level) {
+                open_bound = Some(level - 1);
+            }
+        }
+    }
+    open_bound
 }

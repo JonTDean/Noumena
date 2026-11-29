@@ -161,21 +161,21 @@ fn arrival_edits_and_eviction_rebuild_border_shading() {
     let mut app = view_app(16, [0, 0], [64, 32]);
     let west = coord(0, 16);
     let east = coord(1, 15);
-    deliver(&mut app, vec![sparse(west, 16, 31, floor())]);
-    assert_eq!(terrain_vertices(&mut app), 4);
+    deliver(&mut app, vec![full(west, 16, floor())]);
+    assert_eq!(terrain_vertices(&mut app), 4 * 1024);
 
     deliver(&mut app, vec![sparse(east, 15, 0, floor())]);
-    assert_eq!(terrain_vertices(&mut app), 8);
+    assert_eq!(terrain_vertices(&mut app), 4 * 1024 + 4);
 
     deliver(&mut app, vec![delta(east, 15, vec![(0, open().bits())])]);
-    assert_eq!(terrain_vertices(&mut app), 4);
+    assert_eq!(terrain_vertices(&mut app), 4 * 1024);
 
     deliver(&mut app, vec![delta(east, 15, vec![(0, floor().bits())])]);
-    assert_eq!(terrain_vertices(&mut app), 8);
+    assert_eq!(terrain_vertices(&mut app), 4 * 1024 + 4);
 
     app.world_mut().resource_mut::<RenderView>().max.x = 32;
     app.update();
-    assert_eq!(terrain_vertices(&mut app), 4);
+    assert_eq!(terrain_vertices(&mut app), 4 * 1024);
 }
 
 #[test]

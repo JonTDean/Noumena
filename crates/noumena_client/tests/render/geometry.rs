@@ -12,20 +12,24 @@ use super::fixtures::*;
 fn x_fastest_tiles_are_one_unit_wide_and_world_north_is_render_up() {
     let mut app = view_app(2, [0, 32], [32, 64]);
     let chunk = ChunkCoord(IVec3::new(0, 1, 0));
-    deliver(&mut app, vec![sparse(chunk, 2, 33, floor())]);
+    deliver(&mut app, vec![full(chunk, 2, floor())]);
     let store = app.world().resource::<SliceStore>();
     let mesh = terrain_mesh(store, chunk, 2).unwrap();
-    let positions = mesh.attribute(Mesh::ATTRIBUTE_POSITION).unwrap();
+    let Some(VertexAttributeValues::Float32x3(positions)) =
+        mesh.attribute(Mesh::ATTRIBUTE_POSITION)
+    else {
+        panic!("missing positions")
+    };
     let north_west = world_to_render(Vec2::new(1.0, 33.0));
     assert_eq!(north_west, Vec2::new(1.0, -33.0));
     assert_eq!(
-        positions,
-        &VertexAttributeValues::Float32x3(vec![
+        &positions[33 * 4..34 * 4],
+        &[
             [1.0, -2.0, 0.0],
             [2.0, -2.0, 0.0],
             [2.0, -1.0, 0.0],
             [1.0, -1.0, 0.0],
-        ]),
+        ],
     );
 }
 
@@ -35,10 +39,7 @@ fn a_drop_darkens_only_the_facing_edge_across_chunk_boundaries() {
     let west = coord(0, 2);
     deliver(
         &mut app,
-        vec![
-            sparse(west, 2, 31, floor()),
-            sparse(coord(1, 1), 1, 0, floor()),
-        ],
+        vec![full(west, 2, floor()), sparse(coord(1, 1), 1, 0, floor())],
     );
     let mesh = terrain_mesh(app.world().resource::<SliceStore>(), west, 2).unwrap();
     let Some(VertexAttributeValues::Float32x3(positions)) =
@@ -47,7 +48,7 @@ fn a_drop_darkens_only_the_facing_edge_across_chunk_boundaries() {
         panic!("missing positions");
     };
     let colors = colors(&mesh);
-    assert_eq!(positions.len(), 8);
+    assert_eq!(positions.len(), 4 * 1024 + 4);
     let color_at = |x| {
         positions
             .iter()
