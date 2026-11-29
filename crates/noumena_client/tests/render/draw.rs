@@ -106,3 +106,54 @@ fn layer(world: &mut World, at: Vec3) -> (Entity, AssetId<Mesh>, AssetId<ColorMa
         })
         .unwrap_or_else(|| panic!("missing mesh at {at}"))
 }
+
+#[test]
+fn arrival_edits_and_eviction_rebuild_border_shading() {
+    let mut app = view_app(16, [0, 0], [64, 32]);
+    let west = coord(0, 16);
+    let east = coord(1, 15);
+    deliver(&mut app, vec![sparse(west, 16, 31, floor())]);
+    assert_eq!(terrain_vertices(&mut app), 4);
+
+    deliver(&mut app, vec![sparse(east, 15, 0, floor())]);
+    assert_eq!(terrain_vertices(&mut app), 8);
+
+    deliver(&mut app, vec![delta(east, 15, vec![(0, open().bits())])]);
+    assert_eq!(terrain_vertices(&mut app), 4);
+
+    deliver(&mut app, vec![delta(east, 15, vec![(0, floor().bits())])]);
+    assert_eq!(terrain_vertices(&mut app), 8);
+
+    app.world_mut().resource_mut::<RenderView>().max.x = 32;
+    app.update();
+    assert_eq!(terrain_vertices(&mut app), 4);
+}
+
+#[test]
+fn a_corner_delta_rebuilds_the_diagonally_adjacent_slice() {
+    let mut app = view_app(2, [0, 0], [64, 64]);
+    let northwest = coord(0, 2);
+    let southeast = noumena_world::ChunkCoord(IVec3::new(1, 1, 0));
+    deliver(
+        &mut app,
+        vec![
+            sparse(northwest, 2, 1023, floor()),
+            full(southeast, 1, open()),
+        ],
+    );
+    let before = layer(app.world_mut(), Vec3::ZERO).1;
+    deliver(
+        &mut app,
+        vec![delta(southeast, 1, vec![(0, floor().bits())])],
+    );
+    assert_ne!(layer(app.world_mut(), Vec3::ZERO).1, before);
+}
+
+fn terrain_vertices(app: &mut App) -> usize {
+    let (_, mesh, _) = layer(app.world_mut(), Vec3::ZERO);
+    app.world()
+        .resource::<Assets<Mesh>>()
+        .get(mesh)
+        .unwrap()
+        .count_vertices()
+}

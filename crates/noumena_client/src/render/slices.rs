@@ -1,11 +1,9 @@
 //! Received slice data, indexed by chunk coordinate and absolute world level.
 
+mod dirty;
 mod entities;
 mod mesh;
 
-pub(super) use entities::{RenderedSlices, spawn_or_update};
-
-pub use mesh::{liquid_mesh, terrain_mesh};
 use std::collections::HashMap;
 
 use bevy::prelude::*;
@@ -14,33 +12,15 @@ use noumena_world::{
     CHUNK_SIZE_XY, ChunkCoord, MaterialIndex, MaterialRegistry, Tile, base_materials,
 };
 
+use self::dirty::{ReceivedSlice, TerrainImpact};
+pub(super) use self::entities::{RenderedSlices, spawn_or_update};
+pub use self::mesh::{liquid_mesh, terrain_mesh};
 use super::RenderView;
 use crate::ServerMessages;
 
 const TILES_PER_SLICE: usize = (CHUNK_SIZE_XY * CHUNK_SIZE_XY) as usize;
 
 type SliceKey = (ChunkCoord, i32);
-
-#[derive(Default)]
-struct LayerChanges {
-    terrain: bool,
-    liquid: bool,
-}
-
-struct ReceivedSlice {
-    tiles: Vec<Tile>,
-    changes: LayerChanges,
-}
-
-impl ReceivedSlice {
-    fn set(&mut self, index: usize, tile: Tile) {
-        let previous = std::mem::replace(&mut self.tiles[index], tile);
-        self.changes.terrain |=
-            previous.shape() != tile.shape() || previous.material() != tile.material();
-        self.changes.liquid |= previous.liquid_kind() != tile.liquid_kind()
-            || previous.liquid_depth() != tile.liquid_depth();
-    }
-}
 
 #[derive(Resource)]
 pub struct SliceStore {
@@ -103,22 +83,13 @@ impl SliceStore {
         else {
             return;
         };
-        if let Some(slice) = self.slices.get_mut(&key) {
-            for (index, tile) in tiles.into_iter().enumerate() {
-                slice.set(index, tile);
-            }
+        let impact = if let Some(slice) = self.slices.get_mut(&key) {
+            slice.apply(tiles.into_iter().enumerate())
         } else {
-            self.slices.insert(
-                key,
-                ReceivedSlice {
-                    tiles,
-                    changes: LayerChanges {
-                        terrain: true,
-                        liquid: true,
-                    },
-                },
-            );
-        }
+            self.slices.insert(key, ReceivedSlice::new(tiles));
+            TerrainImpact::all()
+        };
+        self.invalidate_terrain(key, impact);
     }
 
     fn patch(&mut self, key: SliceKey, packed: &[(u16, u32)]) {
@@ -132,9 +103,8 @@ impl SliceStore {
         if let Some(changes) = changes.collect::<Option<Vec<_>>>()
             && let Some(slice) = self.slices.get_mut(&key)
         {
-            for (index, tile) in changes {
-                slice.set(index, tile);
-            }
+            let impact = slice.apply(changes);
+            self.invalidate_terrain(key, impact);
         }
     }
 }
@@ -161,9 +131,7 @@ pub(super) fn receive_slices(
     mut store: ResMut<SliceStore>,
 ) {
     if view.is_changed() {
-        store
-            .slices
-            .retain(|&(coord, level), _| view.contains(coord, level));
+        store.evict(*view);
     }
     for message in &messages.0 {
         match message {
