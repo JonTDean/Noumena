@@ -1,0 +1,124 @@
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import time
+
+from workload import spec, workspace
+
+PARITY = ["--seed", "42", "--ticks", "600", "--unlimited"]
+
+
+def validate_tag(tag, latest):
+    if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}", tag) or tag == "latest":
+        raise ValueError("invalid destination tag")
+    if latest and not re.fullmatch(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)", tag):
+        raise ValueError("latest requires a stable version")
+
+
+def kaniko_args(arch, rust, runtime, candidate, sha):
+    registry = candidate.split("/")[0]
+    return ["/kaniko/executor", "--context=dir:///workspace",
+            "--dockerfile=/workspace/deploy/docker/Dockerfile.server",
+            f"--destination={candidate}", f"--custom-platform=linux/{arch}",
+            "--build-arg=BUILDPLATFORM=linux/amd64", f"--build-arg=TARGETARCH={arch}",
+            f"--build-arg=RUST_IMAGE={rust}", f"--build-arg=RUNTIME_IMAGE={runtime}",
+            f"--label=org.opencontainers.image.revision={sha}",
+            f"--registry-certificate={registry}=/registry/ca.crt"]
+
+
+def check_stop(ms, code, log):
+    lines = log.splitlines()
+    if ms >= 5000 or code != 0 or not lines or not re.fullmatch(
+            rb"tick=[0-9]+ hash=[0-9a-f]{16}", lines[-1]):
+        raise RuntimeError(f"stop failed after {ms} ms: exit={code}, last={lines[-1:]!r}")
+
+
+def verify(cluster, image, sha):
+    host = subprocess.check_output(["cargo", "run", "-q", "--locked", "-p",
+                                    "noumena_server", "--", *PARITY], timeout=3600)
+    pod = cluster.create("server", spec(image, "server"), sha)
+    cluster.wait(pod, "running", 600)
+    # Exec keeps stderr (including the health listener diagnostic) separate from stdout.
+    logs = cluster.execute(pod, "/usr/local/bin/noumena-server", *PARITY,
+                           "--health-addr", "127.0.0.1:0")
+    if host != logs or not re.fullmatch(rb"tick=600 hash=[0-9a-f]{16}\n", logs):
+        raise RuntimeError(f"parity failed: host={host!r}, image={logs!r}")
+    cluster.execute(pod, "/usr/local/bin/noumena-server", "healthcheck")
+    before = cluster.pod(pod)
+    state = before["status"]["containerStatuses"][0]["state"]
+    if "running" not in state:
+        raise RuntimeError("server exited before stop")
+    start = time.monotonic()
+    cluster.delete(pod, before["metadata"]["uid"])
+    terminal = cluster.wait(pod, "terminated", 15)
+    ms = int((time.monotonic() - start) * 1000)
+    check_stop(ms, terminal["exitCode"], cluster.call("logs", pod))
+    return {"parity": logs.decode().strip(), "stop_ms": ms}
+
+
+def check_digest(value):
+    digest = value.decode().strip()
+    if not re.fullmatch(r"sha256:[0-9a-f]{64}", digest):
+        raise ValueError(f"invalid registry digest {digest!r}")
+    return digest
+
+
+def run(cluster, opts, sha):
+    validate_tag(opts.tag, opts.publish_latest)
+    platforms = opts.platforms.split(",")
+    if sorted(platforms) not in (["linux/amd64"], ["linux/amd64", "linux/arm64"]):
+        raise ValueError("platforms must include linux/amd64 and optionally linux/arm64")
+    registry = os.environ["NOUMENA_REGISTRY"]
+    repo = f"{registry}/noumena/noumena-server"
+    candidate = f"{repo}:candidate-{sha[:12]}-{os.environ['NOUMENA_CI_RUN_ID']}"
+    tool = workspace(cluster, "registry", os.environ["NOUMENA_CI_IMAGE"], sha,
+                     kind="registry", credentials=True, checkout=False)
+
+    def crane(*args):
+        return cluster.execute(tool, "crane", *args)
+
+    def resolve(ref, platform):
+        return ref + "@" + check_digest(crane("digest", "--platform", platform, ref))
+
+    dockerfile = Path("deploy/docker/Dockerfile.server").read_text()
+    def base(arg):
+        return re.search(r"^ARG " + arg + r"=([^\s]+)$", dockerfile, re.M)[1]
+
+    rust = resolve(base("RUST_IMAGE"), "linux/amd64")
+    images = {}
+    for platform in platforms:
+        arch = platform.split("/")[1]
+        runtime = resolve(base("RUNTIME_IMAGE"), platform)
+        pod = workspace(cluster, "build-" + arch, os.environ["NOUMENA_KANIKO_IMAGE"], sha,
+                        kind="kaniko", credentials=True)
+        tag = candidate + "-" + arch
+        cluster.execute(pod, *kaniko_args(arch, rust, runtime, tag, sha), stdout=None)
+        ref = resolve(tag, platform)
+        config = json.loads(crane("config", ref))
+        if (config["os"] + "/" + config["architecture"] != platform or
+                config["config"]["Labels"]["org.opencontainers.image.revision"] != sha):
+            raise ValueError(f"candidate metadata mismatch: {ref}")
+        images[platform] = ref
+        cluster.remove(pod, wait=True)
+    result = verify(cluster, images["linux/amd64"], sha)
+    args = ["index", "append", "--tag", candidate]
+    for ref in images.values():
+        args.extend(["--manifest", ref])
+    crane(*args)
+    digest = check_digest(crane("digest", candidate))
+    index = json.loads(crane("manifest", f"{repo}@{digest}"))
+    indexed = {m["platform"]["os"] + "/" + m["platform"]["architecture"]: m["digest"]
+               for m in index["manifests"]}
+    if indexed != {k: v.split("@")[1] for k, v in images.items()}:
+        raise ValueError("candidate index differs from verified platform images")
+    for tag in [opts.tag] + (["latest"] if opts.publish_latest else []):
+        crane("tag", f"{repo}@{digest}", tag)
+        if check_digest(crane("digest", f"{repo}:{tag}")) != digest:
+            raise ValueError(f"promotion verification failed: {tag}")
+    result.update(source_sha=sha, repository=repo, tag=opts.tag, digest=digest, platforms=indexed)
+    path = Path("target/ci/image.json")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(result, indent=2) + "\n")
+    print(path.read_text(), end="")

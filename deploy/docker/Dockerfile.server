@@ -9,6 +9,7 @@
 # The base image tracks the minor release; the exact toolchain is installed from
 # rust-toolchain.toml with rustup, so builds match local and CI builds.
 ARG RUST_IMAGE=rust:1.100-bookworm
+ARG RUNTIME_IMAGE=gcr.io/distroless/cc-debian12:nonroot
 
 FROM --platform=$BUILDPLATFORM ${RUST_IMAGE} AS chef
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
@@ -40,7 +41,7 @@ COPY . .
 RUN cargo build --release --locked -p noumena_server --target "$(cat /rust-target)" \
     && cp "target/$(cat /rust-target)/release/noumena-server" /noumena-server
 
-FROM gcr.io/distroless/cc-debian12:nonroot
+FROM ${RUNTIME_IMAGE}
 COPY --from=builder /noumena-server /usr/local/bin/noumena-server
 # distroless "nonroot"; numeric so Kubernetes runAsNonRoot can verify it.
 USER 65532:65532
