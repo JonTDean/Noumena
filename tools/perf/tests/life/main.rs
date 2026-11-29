@@ -1,3 +1,4 @@
+mod imports;
 use noumena_perf::scenario::{Scenario, run};
 
 #[test]
