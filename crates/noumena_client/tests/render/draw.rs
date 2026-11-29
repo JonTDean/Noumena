@@ -1,9 +1,12 @@
-use bevy::prelude::*;
-use noumena_client::render::RenderView;
+use bevy::{color::ColorToComponents, prelude::*};
+use noumena_client::render::{RenderView, slices::SliceStore};
 use noumena_server::ServerMessage;
 use noumena_world::{LiquidKind, MaterialIndex, Shape, Tile, WorldConfig};
 
-use super::fixtures::*;
+use super::{fixtures::*, geometry::colors};
+
+#[path = "draw/fade.rs"]
+mod fade;
 
 #[test]
 fn slice_update_rebuilds_only_its_slice() {
@@ -76,25 +79,58 @@ fn level_changes_fade_by_material_and_keep_tile_meshes() {
 }
 
 #[test]
-fn reset_removes_old_drawables_even_when_the_same_slice_is_reused() {
+fn malformed_reset_keeps_drawables_and_a_valid_reset_retires_them() {
     let mut app = view_app(2, [0, 0], [32, 32]);
     let key = coord(0, 2);
     deliver(&mut app, vec![full(key, 2, floor())]);
-    let (old_entity, old_mesh, old_material) = layer(app.world_mut(), Vec3::ZERO);
-    let reset = ServerMessage::WorldReset {
+    let original = layer(app.world_mut(), Vec3::ZERO);
+    let reset = |ids: [&str; 2]| ServerMessage::WorldReset {
         seed: 20,
         config: WorldConfig::default(),
-        materials: vec!["noumena.base:air".into(), "noumena.base:granite".into()],
+        materials: ids.map(str::to_owned).to_vec(),
     };
-    deliver(&mut app, vec![reset, full(key, 2, floor())]);
-    assert!(app.world().get_entity(old_entity).is_err());
-    assert!(!app.world().resource::<Assets<Mesh>>().contains(old_mesh));
+    for invalid in [
+        ["noumena.base:air", "noumena.test:unknown"],
+        ["noumena.base:air", "noumena.base:air"],
+    ] {
+        deliver(&mut app, vec![reset(invalid)]);
+        assert_eq!(
+            app.world().resource::<SliceStore>().tiles(key, 2).unwrap()[0],
+            floor()
+        );
+        assert_eq!(layer(app.world_mut(), Vec3::ZERO), original);
+        assert!(app.world().resource::<Assets<Mesh>>().contains(original.1));
+        assert!(
+            app.world()
+                .resource::<Assets<ColorMaterial>>()
+                .contains(original.2)
+        );
+    }
+
+    let basalt = Tile::new(MaterialIndex(0), Shape::Floor);
+    deliver(
+        &mut app,
+        vec![
+            reset(["noumena.base:basalt", "noumena.base:air"]),
+            full(key, 2, basalt),
+        ],
+    );
+    assert!(app.world().get_entity(original.0).is_err());
+    assert!(!app.world().resource::<Assets<Mesh>>().contains(original.1));
     assert!(
         !app.world()
             .resource::<Assets<ColorMaterial>>()
-            .contains(old_material)
+            .contains(original.2)
     );
-    assert_ne!(layer(app.world_mut(), Vec3::ZERO).0, old_entity);
+    let replacement = layer(app.world_mut(), Vec3::ZERO);
+    assert_ne!(replacement.0, original.0);
+    let mesh = app
+        .world()
+        .resource::<Assets<Mesh>>()
+        .get(replacement.1)
+        .unwrap();
+    let color = Color::srgb_u8(70, 72, 78).to_linear().to_f32_array();
+    assert_eq!(colors(mesh)[0], color);
 }
 
 fn layer(world: &mut World, at: Vec3) -> (Entity, AssetId<Mesh>, AssetId<ColorMaterial>) {

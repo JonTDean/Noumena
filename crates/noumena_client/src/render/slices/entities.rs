@@ -3,8 +3,9 @@
 use std::collections::HashMap;
 
 use bevy::prelude::*;
+use noumena_world::Tile;
 
-use super::{SliceKey, SliceStore, liquid_mesh, terrain_mesh};
+use super::{SliceKey, SliceStore, liquid_mesh, mesh::TerrainHeights};
 use crate::render::{fade::SliceLayer, world_to_render};
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -16,6 +17,7 @@ enum LayerKind {
 struct Drawable {
     entity: Entity,
     mesh: Option<Handle<Mesh>>,
+    heights: Option<Box<TerrainHeights>>,
     material: Handle<ColorMaterial>,
 }
 
@@ -49,6 +51,15 @@ impl Drawable {
             entity,
             material,
             mesh: None,
+            heights: None,
+        }
+    }
+
+    fn shading_matches(&self, next: Option<&TerrainHeights>, tiles: &[Tile]) -> bool {
+        match (self.heights.as_deref(), next) {
+            (Some(previous), Some(next)) => previous.same_shading(next, tiles),
+            (None, None) => true,
+            _ => false,
         }
     }
 
@@ -99,26 +110,39 @@ pub(in crate::render) fn spawn_or_update(
         .iter_mut()
         .filter_map(|(&key, slice)| {
             let changes = std::mem::take(&mut slice.changes);
-            (changes.terrain || changes.liquid).then_some((key, changes))
+            (changes.terrain || changes.shading || changes.liquid).then_some((key, changes))
         })
         .collect();
     for (key, changes) in changes {
         let (coord, level) = key;
+        let Some(tiles) = store.tiles(coord, level) else {
+            continue;
+        };
         for (kind, dirty) in [
-            (LayerKind::Terrain, changes.terrain),
+            (LayerKind::Terrain, changes.terrain || changes.shading),
             (LayerKind::Liquid, changes.liquid),
         ] {
             if !dirty {
                 continue;
             }
-            let mesh = match kind {
-                LayerKind::Terrain => terrain_mesh(&store, coord, level),
-                LayerKind::Liquid => liquid_mesh(&store, coord, level),
-            };
             let layer = rendered
                 .layers
                 .entry((key, kind))
                 .or_insert_with(|| Drawable::spawn(&mut commands, &mut materials, key, kind));
+            let mesh = match kind {
+                LayerKind::Terrain => {
+                    let heights = TerrainHeights::sample(&store, coord, level, tiles);
+                    if !changes.terrain && layer.shading_matches(heights.as_ref(), tiles) {
+                        continue;
+                    }
+                    let mesh = heights
+                        .as_ref()
+                        .and_then(|heights| heights.mesh(tiles, &store.colors));
+                    layer.heights = heights.map(Box::new);
+                    mesh
+                }
+                LayerKind::Liquid => liquid_mesh(&store, coord, level),
+            };
             layer.update_mesh(&mut commands, &mut meshes, mesh);
         }
     }

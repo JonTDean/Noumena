@@ -6,7 +6,7 @@ use bevy::{
     mesh::{Indices, PrimitiveTopology},
     prelude::*,
 };
-use noumena_world::{CHUNK_SIZE_XY, ChunkCoord, LiquidKind, Shape};
+use noumena_world::{CHUNK_SIZE_XY, ChunkCoord, LiquidKind, Shape, Tile};
 
 use super::SliceStore;
 use crate::render::{
@@ -20,33 +20,67 @@ const EDGE_WIDTH: f32 = 1.0 / 16.0;
 #[must_use]
 pub fn terrain_mesh(store: &SliceStore, coord: ChunkCoord, level: i32) -> Option<Mesh> {
     let tiles = store.tiles(coord, level)?;
-    if tiles.iter().all(|&tile| tile.shape() == Shape::Open) {
-        return None;
-    }
-    // Reuse heights for the whole 32 × 32 slice and its one-tile border.
-    let origin = coord.origin();
-    let stack = store.stack(level);
-    let heights: [[_; SIDE + 2]; SIDE + 2] = std::array::from_fn(|y| {
-        std::array::from_fn(|x| {
-            ground_heights(
-                &stack,
-                origin.x.saturating_add(x as i32 - 1),
-                origin.y.saturating_add(y as i32 - 1),
-            )
-        })
-    });
-    let mut mesh = Geometry::default();
-    for (index, tile) in tiles.iter().enumerate() {
-        if tile.shape() == Shape::Open {
-            continue;
+    TerrainHeights::sample(store, coord, level, tiles)?.mesh(tiles, &store.colors)
+}
+
+/// Heights from the slice and its one-tile border.
+#[derive(PartialEq)]
+pub(super) struct TerrainHeights([[Option<i32>; SIDE + 2]; SIDE + 2]);
+
+impl TerrainHeights {
+    pub(super) fn sample(
+        store: &SliceStore,
+        coord: ChunkCoord,
+        level: i32,
+        tiles: &[Tile],
+    ) -> Option<Self> {
+        if tiles.iter().all(|tile| tile.shape() == Shape::Open) {
+            return None;
         }
+        let origin = coord.origin();
+        let stack = store.stack(level);
+        Some(Self(std::array::from_fn(|y| {
+            std::array::from_fn(|x| {
+                ground_heights(
+                    &stack,
+                    origin.x.saturating_add(x as i32 - 1),
+                    origin.y.saturating_add(y as i32 - 1),
+                )
+            })
+        })))
+    }
+
+    pub(super) fn same_shading(&self, next: &Self, tiles: &[Tile]) -> bool {
+        self == next
+            || tiles.iter().enumerate().all(|(index, tile)| {
+                tile.shape() == Shape::Open
+                    || self.neighbourhood(index) == next.neighbourhood(index)
+            })
+    }
+
+    pub(super) fn mesh(&self, tiles: &[Tile], colors: &[[u8; 3]]) -> Option<Mesh> {
+        let mut mesh = Geometry::default();
+        for (index, tile) in tiles.iter().enumerate() {
+            if tile.shape() == Shape::Open {
+                continue;
+            }
+            let base = colors[usize::from(tile.material().0)];
+            mesh.terrain_tile(
+                (index % SIDE) as f32,
+                (index / SIDE) as f32,
+                base,
+                self.neighbourhood(index),
+            );
+        }
+        mesh.finish()
+    }
+
+    fn neighbourhood(&self, index: usize) -> [[Option<i32>; 3]; 3] {
         let x = index % SIDE;
         let y = index / SIDE;
-        let nearby = std::array::from_fn(|dy| std::array::from_fn(|dx| heights[y + dy][x + dx]));
-        let base = store.colors[usize::from(tile.material().0)];
-        mesh.terrain_tile(x as f32, y as f32, base, nearby);
+        let centre = self.0[y + 1][x + 1];
+        std::array::from_fn(|dy| std::array::from_fn(|dx| self.0[y + dy][x + dx].or(centre)))
     }
-    mesh.finish()
 }
 
 #[must_use]

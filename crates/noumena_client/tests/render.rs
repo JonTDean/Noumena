@@ -26,6 +26,24 @@ fn steeper_slopes_shade_more() {
 }
 
 #[test]
+fn highlights_and_shadows_strengthen_up_to_saturation() {
+    let mut previous_highlight = 1.0;
+    let mut previous_shadow = 1.0;
+    for drop in 1..=4 {
+        let low = Some(4 - drop);
+        let high = Some(4);
+        let northwest = [[low, low, high], [low, high, high], [high; 3]];
+        let southeast = [[high; 3], [high, high, low], [high, low, low]];
+        let highlight = hillshade(northwest);
+        let shadow = hillshade(southeast);
+        assert!(highlight > previous_highlight || highlight == 1.25);
+        assert!(shadow < previous_shadow || shadow == 0.55);
+        previous_highlight = highlight;
+        previous_shadow = shadow;
+    }
+}
+
+#[test]
 fn missing_neighbours_treated_as_level() {
     let mut missing = [[None; 3]; 3];
     missing[1][1] = Some(5);

@@ -100,7 +100,7 @@ fn water_on_open_tiles_builds_only_a_liquid_mesh() {
     assert_eq!(a, 230.0 / 255.0);
 }
 
-fn colors(mesh: &Mesh) -> &[[f32; 4]] {
+pub(super) fn colors(mesh: &Mesh) -> &[[f32; 4]] {
     let Some(VertexAttributeValues::Float32x4(colors)) = mesh.attribute(Mesh::ATTRIBUTE_COLOR)
     else {
         panic!("missing vertex colors");

@@ -16,9 +16,12 @@ pub fn hillshade(n: [[Option<i32>; 3]; 3]) -> f32 {
     });
     let dx = (ne + 2.0 * east + se - nw - 2.0 * west - sw) / 8.0;
     let dy = (sw + 2.0 * south + se - nw - 2.0 * north - ne) / 8.0;
-    let flat = std::f32::consts::FRAC_1_SQRT_2;
-    let light = (flat + 0.5 * (dx + dy)) / (1.0 + dx * dx + dy * dy).sqrt();
-    (1.0 + 0.5 * (light - flat)).clamp(0.55, 1.25)
+    // Measure the horizontal response to the 45° northwest light. Adding this
+    // response to the flat baseline preserves contrast as the normal tilts.
+    let horizontal = 0.5 * (dx + dy) / (1.0 + dx * dx + dy * dy).sqrt();
+    let strength = horizontal / std::f32::consts::FRAC_1_SQRT_2;
+    let range = if strength < 0.0 { 0.45 } else { 0.25 };
+    (1.0 + range * strength).clamp(0.55, 1.25)
 }
 
 /// Whole-level drops around the centre, in north, east, south, west order.

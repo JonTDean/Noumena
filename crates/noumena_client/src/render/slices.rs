@@ -58,18 +58,23 @@ impl SliceStore {
     }
 
     fn reset(&mut self, materials: &[String]) {
+        let registry = match MaterialRegistry::rebuild(materials, &base_materials()) {
+            Ok(registry) if registry.ids().len() == materials.len() => registry,
+            Ok(_) => {
+                warn!("world reset contained duplicate material IDs");
+                return;
+            }
+            Err(error) => {
+                warn!("world reset material registry: {error}");
+                return;
+            }
+        };
+        let colors = (0..materials.len())
+            .map(|index| registry.def(MaterialIndex(index as u16)).color)
+            .collect();
         self.slices.clear();
         self.generation = self.generation.wrapping_add(1);
-        self.colors.clear();
-        match MaterialRegistry::rebuild(materials, &base_materials()) {
-            Ok(registry) if registry.ids().len() == materials.len() => {
-                self.colors = (0..materials.len())
-                    .map(|index| registry.def(MaterialIndex(index as u16)).color)
-                    .collect();
-            }
-            Ok(_) => warn!("world reset contained duplicate material IDs"),
-            Err(error) => warn!("world reset material registry: {error}"),
-        }
+        self.colors = colors;
     }
 
     fn replace(&mut self, key: SliceKey, packed: &[u32]) {
@@ -86,8 +91,9 @@ impl SliceStore {
         let impact = if let Some(slice) = self.slices.get_mut(&key) {
             slice.apply(tiles.into_iter().enumerate())
         } else {
+            let impact = TerrainImpact::from_tiles(&tiles);
             self.slices.insert(key, ReceivedSlice::new(tiles));
-            TerrainImpact::all()
+            impact
         };
         self.invalidate_terrain(key, impact);
     }
