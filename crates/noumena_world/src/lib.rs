@@ -3,6 +3,7 @@
 
 mod chunk;
 mod config;
+mod save_glue;
 mod tile;
 mod worldgen;
 
@@ -10,6 +11,7 @@ pub use chunk::{
     Chunk, ChunkEntry, ChunkStore, CodecError, LifecyclePolicy, active_set, codec, world_hash,
 };
 pub use config::{CHUNK_SIZE_XY, CHUNK_SIZE_Z, CHUNK_TILES, ChunkCoord, ConfigError, WorldConfig};
+pub use save_glue::{LoadError, LoadedWorld, from_save, save_order, to_save};
 pub use tile::{
     FLAG_REVEALED, LiquidKind, MaterialDef, MaterialIndex, MaterialRegistry, RegistryError, Shape,
     Tile, TileError, base_materials,

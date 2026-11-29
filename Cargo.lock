@@ -4232,8 +4232,10 @@ dependencies = [
  "bevy_ecs",
  "bevy_math",
  "noumena_core",
+ "noumena_save",
  "proptest",
  "serde",
+ "tempfile",
  "xxhash-rust",
  "zstd",
 ]

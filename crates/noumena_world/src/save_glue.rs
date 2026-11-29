@@ -1,0 +1,143 @@
+//! Converting a world to and from the save format. A save holds what can't be regenerated: the
+//! seed, config, material order and continent map, the modified chunks, and the chunks whose liquids
+//! were still moving. Pristine chunks are regenerated from the seed instead of saved.
+
+use std::fmt;
+
+use bevy_math::IVec3;
+use noumena_save::{SAVE_FORMAT_VERSION, SaveData, SaveError, SaveHeader, SaveReader};
+
+use crate::chunk::{Chunk, ChunkStore, CodecError, codec};
+use crate::config::{ChunkCoord, WorldConfig};
+use crate::tile::{MaterialDef, MaterialRegistry};
+use crate::worldgen::{ContinentMap, GenError, WorldGen};
+
+/// A world read back from a save.
+pub struct LoadedWorld {
+    pub world_gen: WorldGen,
+    pub registry: MaterialRegistry,
+    pub store: ChunkStore,
+    pub tick: u64,
+    pub speed: u8,
+    pub view: IVec3,
+}
+
+#[derive(Debug)]
+pub enum LoadError {
+    Save(SaveError),
+    /// The save's world can't be rebuilt: a bad config, continent map or missing material.
+    World(GenError),
+    /// A saved chunk passed its checksum but doesn't decode.
+    Chunk {
+        coord: [i32; 3],
+        error: CodecError,
+    },
+}
+
+impl fmt::Display for LoadError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Save(e) => e.fmt(f),
+            Self::World(e) => write!(f, "the save's world can't be rebuilt: {e}"),
+            Self::Chunk { coord, error } => write!(f, "saved chunk {coord:?} is damaged: {error}"),
+        }
+    }
+}
+
+impl std::error::Error for LoadError {}
+
+impl From<SaveError> for LoadError {
+    fn from(e: SaveError) -> Self {
+        Self::Save(e)
+    }
+}
+
+/// Everything to save for this world at `tick`.
+pub fn to_save(
+    world_gen: &WorldGen,
+    registry: &MaterialRegistry,
+    store: &ChunkStore,
+    tick: u64,
+    speed: u8,
+    view: IVec3,
+) -> Result<SaveData, CodecError> {
+    let c = &world_gen.config;
+    let header = SaveHeader {
+        format_version: SAVE_FORMAT_VERSION,
+        game_version: env!("CARGO_PKG_VERSION").to_owned(),
+        seed: world_gen.seed,
+        config: [c.width, c.depth, c.levels, c.surface_level, c.sea_level],
+        materials: registry.ids(),
+        continent: world_gen.continent.to_bytes(),
+        tick,
+        speed,
+        view: view.to_array(),
+        awake: store.unsettled().iter().map(|c| c.0.to_array()).collect(),
+    };
+    let chunks = store
+        .modified()
+        .map(|(coord, chunk)| {
+            let bytes = match chunk {
+                Chunk::Compressed(bytes) => bytes.clone(),
+                other => codec::encode(&*other.to_tiles()?),
+            };
+            Ok((coord.0.to_array(), bytes))
+        })
+        .collect::<Result<Vec<_>, CodecError>>()?;
+    Ok(SaveData { header, chunks })
+}
+
+/// `coords` ordered for loading: nearest the chunk holding `view` first (by the largest axis
+/// distance), then in coordinate order.
+#[must_use]
+pub fn save_order(coords: &[[i32; 3]], view: IVec3) -> Vec<[i32; 3]> {
+    let centre = ChunkCoord::of(view).0;
+    let mut order = coords.to_vec();
+    order.sort_by_key(|c| {
+        let at = IVec3::from_array(*c);
+        ((at - centre).abs().max_element(), ChunkCoord(at))
+    });
+    order
+}
+
+/// Rebuilds a saved world: its generator and material order from the header, then its chunks, the
+/// view's first. `defs` must define every material the save names, in any order.
+pub fn from_save(reader: &mut SaveReader, defs: &[MaterialDef]) -> Result<LoadedWorld, LoadError> {
+    let header = reader.header().clone();
+    let [width, depth, levels, surface_level, sea_level] = header.config;
+    let config = WorldConfig {
+        width,
+        depth,
+        levels,
+        surface_level,
+        sea_level,
+    };
+    let registry = MaterialRegistry::rebuild(&header.materials, defs)
+        .map_err(|e| LoadError::World(GenError::Registry(e)))?;
+    let continent = ContinentMap::from_bytes(&header.continent).map_err(LoadError::World)?;
+    let world_gen = WorldGen::from_parts(header.seed, config, continent, &registry)
+        .map_err(LoadError::World)?;
+    let view = IVec3::from_array(header.view);
+    let mut store = ChunkStore::default();
+    for coord in save_order(&reader.coords(), view) {
+        let at = ChunkCoord(IVec3::from_array(coord));
+        if !world_gen.in_world(at.origin()) {
+            let why = format!("chunk {coord:?} is outside the world");
+            return Err(LoadError::Save(SaveError::Corrupt(why)));
+        }
+        let bytes = reader.chunk(coord)?.ok_or(SaveError::Truncated)?;
+        codec::decode(&bytes).map_err(|error| LoadError::Chunk { coord, error })?;
+        store.insert_loaded(at, Chunk::Compressed(bytes));
+    }
+    for coord in &header.awake {
+        store.wake(&world_gen, ChunkCoord(IVec3::from_array(*coord)));
+    }
+    Ok(LoadedWorld {
+        world_gen,
+        registry,
+        store,
+        tick: header.tick,
+        speed: header.speed,
+        view,
+    })
+}
