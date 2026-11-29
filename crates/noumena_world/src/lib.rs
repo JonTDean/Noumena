@@ -4,6 +4,7 @@
 mod chunk;
 mod config;
 mod tile;
+mod worldgen;
 
 pub use chunk::{Chunk, CodecError, codec};
 pub use config::{CHUNK_SIZE_XY, CHUNK_SIZE_Z, CHUNK_TILES, ChunkCoord, ConfigError, WorldConfig};
@@ -11,3 +12,4 @@ pub use tile::{
     FLAG_REVEALED, LiquidKind, MaterialDef, MaterialIndex, MaterialRegistry, RegistryError, Shape,
     Tile, TileError, base_materials,
 };
+pub use worldgen::{BORDER_CELLS, Biome, CELL_TILES, CellSample, ContinentMap, GenError, noise};
