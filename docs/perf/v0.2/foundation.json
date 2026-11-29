@@ -2,8 +2,8 @@
   {
     "scenario": "idle-world",
     "ticks": 10000,
-    "elapsed_ms": 1213.066947,
-    "ticks_per_second": 8243.568110342718,
+    "elapsed_ms": 1249.013113,
+    "ticks_per_second": 8006.3210673433505,
     "memory_bytes": 2027592,
     "details": {
       "final_tick": 10037,
@@ -20,7 +20,7 @@
   {
     "scenario": "new-world-first-view",
     "ticks": 0,
-    "elapsed_ms": 245.45191,
+    "elapsed_ms": 247.555118,
     "ticks_per_second": 0.0,
     "memory_bytes": 787104,
     "details": {
@@ -31,7 +31,7 @@
   {
     "scenario": "load-500-chunks",
     "ticks": 0,
-    "elapsed_ms": 7.50153,
+    "elapsed_ms": 6.778988,
     "ticks_per_second": 0.0,
     "memory_bytes": 853472,
     "details": {
@@ -49,8 +49,8 @@
   {
     "scenario": "dam-break-6-chunks",
     "ticks": 1800,
-    "elapsed_ms": 4171.653829,
-    "ticks_per_second": 431.4835491590834,
+    "elapsed_ms": 4205.731707,
+    "ticks_per_second": 427.987357587287,
     "memory_bytes": 3087632,
     "details": {
       "final_tick": 1800,
@@ -60,8 +60,8 @@
   {
     "scenario": "dam-break-memory",
     "ticks": 1800,
-    "elapsed_ms": 4225.803085,
-    "ticks_per_second": 425.95453782248353,
+    "elapsed_ms": 4230.297519,
+    "ticks_per_second": 425.50198701520696,
     "memory_bytes": 3087632,
     "details": {
       "final_tick": 1800,
@@ -71,13 +71,13 @@
   {
     "scenario": "client-default-view",
     "ticks": 0,
-    "elapsed_ms": 30001.2556,
+    "elapsed_ms": 30000.358315,
     "ticks_per_second": 0.0,
-    "fps": 388.0504254628596,
+    "fps": 363.76232195012034,
     "details": {
       "chunk_columns": 4,
       "chunk_rows": 3,
-      "frames": 11642,
+      "frames": 10913,
       "height_px": 1080,
       "max_x": 2106,
       "max_y": 2097,
@@ -93,7 +93,7 @@
   {
     "scenario": "client-startup",
     "ticks": 0,
-    "elapsed_ms": 1566.8056760041509,
+    "elapsed_ms": 1416.7650529998357,
     "ticks_per_second": 0.0,
     "details": {
       "height_px": 720,
