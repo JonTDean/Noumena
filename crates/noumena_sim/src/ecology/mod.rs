@@ -1,7 +1,7 @@
 //! Deterministic ecology of bounded surface habitats.
 mod animals;
 mod config;
-pub(crate) mod tiers;
+pub(crate) use animals::tiers;
 pub use config::EcologyConfig;
 pub use tiers::RequestedView;
 pub use tiers::terrain::AnimalNavigation;

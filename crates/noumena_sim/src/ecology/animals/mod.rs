@@ -1,3 +1,4 @@
+pub(crate) mod tiers;
 use super::{EcologyConfig, EcologyState, LifeId, SeedPlan, SeedReport, seed::rank};
 mod forage;
 pub(super) mod schedule;

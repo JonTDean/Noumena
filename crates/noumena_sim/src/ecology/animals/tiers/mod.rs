@@ -36,7 +36,7 @@ impl RequestedView {
         })
     }
 
-    pub(super) fn write_hash(self, h: &mut StateHasher) {
+    pub(in crate::ecology) fn write_hash(self, h: &mut StateHasher) {
         h.write_u64(self.0.is_some().into());
         if let Some((low, high)) = self.0 {
             for c in [low, high] {
