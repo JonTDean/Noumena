@@ -2,7 +2,7 @@
 
 use libfuzzer_sys::fuzz_target;
 use noumena_save::SaveReader;
-use noumena_world::{base_materials, codec, from_save};
+use noumena_world::{base_materials, codec, from_save, from_save_indexed};
 
 fuzz_target!(|data: &[u8]| {
     // Also mutate chunk payloads directly; save checksums otherwise reject most mutations
@@ -17,5 +17,11 @@ fuzz_target!(|data: &[u8]| {
     }
     if let Ok(mut reader) = SaveReader::open(&path) {
         let _ = from_save(&mut reader, &base_materials());
+    }
+    if let Ok(reader) = SaveReader::open(&path)
+        && let Ok(mut loaded) = from_save_indexed(reader, &base_materials())
+    {
+        let coords: Vec<_> = loaded.store.modified().map(|(coord, _)| coord).collect();
+        let _ = loaded.store.prepare_chunks(coords);
     }
 });

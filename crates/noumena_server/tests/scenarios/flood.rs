@@ -57,6 +57,31 @@ fn mid_flood_save_load_matches_uninterrupted() {
                     .iter()
                     .any(|m| matches!(m, ServerMessage::SaveResult(Ok(()))))
             );
+            if save_tick == 300 {
+                // Keep one branch on the actual original v1 index/header bytes with sleep
+                // counters; the307 branch exercises new deferred-index admission.
+                let mut reader = noumena_save::SaveReader::open(&path).unwrap();
+                assert!(reader.chunk_hashes().is_some());
+                let header = reader.header().clone();
+                let sleep = reader.liquid_sleep().to_vec();
+                let chunks = reader
+                    .coords()
+                    .into_iter()
+                    .map(|coord| (coord, reader.chunk(coord).unwrap().unwrap()))
+                    .collect();
+                noumena_save::write_save_with_sleep(
+                    &path,
+                    &noumena_save::SaveData { header, chunks },
+                    &sleep,
+                )
+                .unwrap();
+                assert!(
+                    noumena_save::SaveReader::open(&path)
+                        .unwrap()
+                        .chunk_hashes()
+                        .is_none()
+                );
+            }
             let mut loaded = Server::new(&config());
             let messages = loaded.send(ClientMessage::Load(path));
             assert!(
