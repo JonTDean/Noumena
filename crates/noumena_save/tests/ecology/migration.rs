@@ -1,13 +1,10 @@
+#[path = "fixtures.rs"]
+mod fixtures;
 use noumena_save::SaveReader;
 
 #[test]
 fn actual_v1_headers_preserve_extensions() {
-    for (hex, sleep, indexed) in [
-        (include_str!("fixtures/plain.hex"), false, false),
-        (include_str!("fixtures/sleep.hex"), true, false),
-        (include_str!("fixtures/indexed.hex"), true, true),
-    ] {
-        let bytes = decode(hex);
+    for (bytes, sleep, indexed) in fixtures::legacy_cases() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("legacy.nsave");
         std::fs::write(&path, bytes).unwrap();
@@ -26,13 +23,4 @@ fn actual_v1_headers_preserve_extensions() {
             assert!(!reader.chunk(coord).unwrap().unwrap().is_empty());
         }
     }
-}
-
-fn decode(hex: &str) -> Vec<u8> {
-    let digits: String = hex.split_whitespace().collect();
-    digits
-        .as_bytes()
-        .chunks_exact(2)
-        .map(|pair| u8::from_str_radix(std::str::from_utf8(pair).unwrap(), 16).unwrap())
-        .collect()
 }

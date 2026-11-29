@@ -1,3 +1,5 @@
+#[path = "../../../../noumena_save/tests/ecology/fixtures.rs"]
+mod fixtures;
 use super::*;
 use noumena_core::SimTick;
 use noumena_liquid::LiquidState;
@@ -7,29 +9,7 @@ use noumena_world::{ChunkCoord, ChunkStore, MaterialRegistry, WorldGen, world_ha
 
 #[test]
 fn actual_v1_world_liquids_and_clock_survive_resave_and_resume() {
-    for (hex, quiet, indexed) in [
-        (
-            include_str!("../../../../noumena_save/tests/ecology/fixtures/plain.hex"),
-            false,
-            false,
-        ),
-        (
-            include_str!("../../../../noumena_save/tests/ecology/fixtures/sleep.hex"),
-            true,
-            false,
-        ),
-        (
-            include_str!("../../../../noumena_save/tests/ecology/fixtures/indexed.hex"),
-            true,
-            true,
-        ),
-    ] {
-        let digits: String = hex.split_whitespace().collect();
-        let bytes: Vec<u8> = digits
-            .as_bytes()
-            .chunks_exact(2)
-            .map(|pair| u8::from_str_radix(std::str::from_utf8(pair).unwrap(), 16).unwrap())
-            .collect();
+    for (bytes, quiet, indexed) in fixtures::legacy_cases() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("actual-v1");
         std::fs::write(&path, bytes).unwrap();

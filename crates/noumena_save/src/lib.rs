@@ -26,7 +26,7 @@ pub use index::{
 pub const SAVE_FORMAT_VERSION: u32 = 2;
 pub const MAGIC: [u8; 8] = *b"NOUMENA\0";
 
-/// Everything one save holds. Chunks are in coordinate order, as compressed chunk bytes.
+/// Terrain header and compressed chunks in coordinate order. Server saves pair this with ecology.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SaveData {
     pub header: SaveHeader,

@@ -1,6 +1,7 @@
 //! Generate a small, valid save so fuzz mutations reach indexed chunk decoding.
 use bevy_math::IVec3;
-use noumena_save::{write_save_indexed, write_save_with_sleep};
+use noumena_save::ecology::{Activity, Animal, EcologyData};
+use noumena_save::{write_save_ecology, write_save_with_sleep};
 use noumena_world::{
     ChunkStore, LiquidKind, MaterialRegistry, Shape, Tile, WorldConfig, WorldGen, to_save,
 };
@@ -29,15 +30,38 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     for coord in store.unsettled() {
         store.settle(coord);
     }
+    store.wake(
+        &generator,
+        noumena_world::ChunkCoord::of(IVec3::new(30, 30, 18)),
+    );
     let data = to_save(&generator, &registry, &store, 42, 1, IVec3::new(32, 32, 18))?;
     std::fs::write(output.join("valid-chunk.zstd"), &data.chunks[0].1)?;
-    let path = output.join("valid-v1.nsave");
+    let path = output.join("valid-v2.nsave");
     write_save_with_sleep(&path, &data, &[([0, 0, 1], 3)])?;
-    write_save_indexed(
-        &output.join("valid-indexed.nsave"),
+    let ecology = EcologyData {
+        habitat: Some(([16, 16], [47, 47])),
+        animals_seeded: true,
+        last_id: 2,
+        animals: vec![Animal {
+            id: 2,
+            species: 0,
+            position: [30, 30, 18],
+            hunger: 129,
+            fatigue: 1,
+            age_ticks: 33,
+            last_accounted: 41,
+            next_update: 45,
+            reproduce_after: 555,
+            activity: Activity::Seeking(1),
+        }],
+        ..Default::default()
+    };
+    write_save_ecology(
+        &output.join("valid-v2-ecology-indexed.nsave"),
         &data,
         &[],
         &store.chunk_hashes(),
+        &ecology,
     )?;
     println!(
         "{}: {} bytes",

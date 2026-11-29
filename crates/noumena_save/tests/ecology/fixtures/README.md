@@ -24,7 +24,6 @@ no sleep counter; the other two preserve counter3. All have two modified chunks.
 The indexed variant can retain the far payload cold until requested.
 
 Generation used an isolated `git archive 8a23919` and separate Cargo target,
-with no shared build artifacts from the active v0.2 worktree. The temporary
-helper/source/build log reside in `/tmp/noumena-v1-fixtures` during this session.
-Task4 must move these fixtures into the versioned test suite and exercise real
-server migration, quiet timing and conversion to format2, without rewriting them.
+with no shared build artifacts from the active v0.2 worktree. The save and server
+integration tests decode the frozen hex and exercise migration, quiet timing,
+and conversion to format 2.
