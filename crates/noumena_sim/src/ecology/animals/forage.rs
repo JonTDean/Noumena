@@ -1,3 +1,4 @@
+mod nearest;
 use bevy_math::IVec3;
 use noumena_navigation::NavigationMap;
 use noumena_world::ChunkCoord;
@@ -49,22 +50,14 @@ impl EcologyState {
             return Some((id, step));
         }
         // The zero-distance candidate is often available after a previous meal.
-        let local = self
-            .occupied
-            .get(&ChunkCoord::of(a.position))
-            .and_then(|tiles| tiles.get(&ChunkCoord::local_index(a.position)))
-            .copied();
+        let local = self.plant_at(a.position);
         if let Some(id) = local
             && self.plants[&id].biomass > 0
             && map.is_walkable(a.position)
         {
             return Some((id, a.position));
         }
-        let mut ids = self.nearby_edible(a.position, u32::from(FOOD_RADIUS));
-        ids.sort_unstable_by_key(|id| (self.plants[id].position.distance_squared(a.position), *id));
-        ids.into_iter()
-            .filter(|id| Some(*id) != current)
-            .find_map(|id| self.step_toward(map, a, id, config).map(|step| (id, step)))
+        self.nearest_food(map, a, config, current)
     }
 
     fn wander(
