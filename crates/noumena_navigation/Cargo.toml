@@ -1,0 +1,16 @@
+[package]
+name = "noumena_navigation"
+description = "Noumena's spatial queries and hierarchical terrain navigation"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+bevy_math.workspace = true
+noumena_world = { path = "../noumena_world" }
+
+[lints]
+workspace = true

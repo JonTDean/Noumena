@@ -4198,6 +4198,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "noumena_navigation"
+version = "0.0.1"
+dependencies = [
+ "bevy_math",
+ "noumena_world",
+]
+
+[[package]]
 name = "noumena_perf"
 version = "0.0.1"
 dependencies = [
