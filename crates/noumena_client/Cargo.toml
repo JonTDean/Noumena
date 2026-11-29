@@ -14,7 +14,7 @@ path = "src/main.rs"
 
 [features]
 # Faster incremental builds during development: `cargo run -p noumena_client --features dev`.
-dev = ["bevy/dynamic_linking"]
+dev = ["bevy/dynamic_linking", "noumena_server/dev"]
 
 [dependencies]
 noumena_core = { path = "../noumena_core" }

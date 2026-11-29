@@ -5,9 +5,10 @@ mod hud;
 mod local_server;
 
 use std::sync::Mutex;
+use std::sync::mpsc::SendError;
 
 use bevy::prelude::*;
-use noumena_server::{ServerConfig, ServerStatus};
+use noumena_server::{ClientMessage, ServerConfig, ServerMessage, ServerStatus};
 
 pub use hud::HudPlugin;
 pub use local_server::LocalServer;
@@ -24,8 +25,26 @@ pub enum ClientMode {
     Headless,
 }
 
+/// The bridge to the local simulation thread.
 #[derive(Resource)]
-struct LocalServerHandle(Mutex<LocalServer>);
+pub struct LocalServerHandle(Mutex<LocalServer>);
+
+impl LocalServerHandle {
+    pub fn send(&self, message: ClientMessage) -> Result<(), SendError<ClientMessage>> {
+        match self.0.lock() {
+            Ok(server) => server.send(message),
+            Err(_) => Err(SendError(message)),
+        }
+    }
+}
+
+/// Messages received on this client update, in delivery order.
+#[derive(Resource, Default)]
+pub struct ServerMessages(pub Vec<ServerMessage>);
+
+/// Systems that read `ServerMessages` can run after this set.
+#[derive(SystemSet, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct LocalServerPoll;
 
 /// Builds the client and starts its local server.
 pub fn build_client_app(mode: ClientMode, server: ServerConfig) -> App {
@@ -48,15 +67,24 @@ pub fn build_client_app(mode: ClientMode, server: ServerConfig) -> App {
     }
     app.insert_resource(LocalServerHandle(Mutex::new(LocalServer::spawn(server))))
         .init_resource::<LatestServerStatus>()
-        .add_systems(Update, poll_local_server);
+        .init_resource::<ServerMessages>()
+        .add_systems(Update, poll_local_server.in_set(LocalServerPoll));
     app
 }
 
-fn poll_local_server(handle: Res<LocalServerHandle>, mut latest: ResMut<LatestServerStatus>) {
-    let Ok(mut server) = handle.0.lock() else {
-        return;
-    };
-    if let Some(status) = server.latest_status() {
+fn poll_local_server(
+    handle: Res<LocalServerHandle>,
+    mut latest: ResMut<LatestServerStatus>,
+    mut messages: ResMut<ServerMessages>,
+) {
+    messages.0 = handle
+        .0
+        .lock()
+        .map_or_else(|_| Vec::new(), |mut server| server.drain());
+    if let Some(status) = messages.0.iter().rev().find_map(|m| match m {
+        ServerMessage::Status(status) => Some(*status),
+        _ => None,
+    }) {
         latest.0 = Some(status);
     }
 }

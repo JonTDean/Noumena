@@ -46,3 +46,34 @@ fn dropping_client_app_stops_local_server() {
         started.elapsed()
     );
 }
+
+#[test]
+fn local_server_bridges_requests_and_keeps_slices_when_polling_status() {
+    use bevy::math::IVec3;
+    use noumena_client::LocalServer;
+    use noumena_server::{ClientMessage, ServerMessage};
+
+    let server = &mut LocalServer::spawn(ServerConfig::default());
+    server
+        .send(ClientMessage::ViewRegion {
+            min: IVec3::ZERO,
+            max: IVec3::ONE,
+        })
+        .unwrap();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    loop {
+        let status = server.latest_status();
+        if server
+            .drain()
+            .iter()
+            .any(|m| matches!(m, ServerMessage::ChunkSlice { level: 0, .. }))
+        {
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "no view response; last status: {status:?}"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+}
