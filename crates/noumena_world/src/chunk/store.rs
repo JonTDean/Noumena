@@ -1,14 +1,17 @@
 //! The chunk store: every chunk the server holds, in the form its state calls for. Chunks that were
-//! never written are pristine and can always be regenerated.
+//! never written are pristine and can always be regenerated; only modified chunks reach the hash and
+//! saves.
 
 use std::collections::BTreeMap;
+use std::sync::OnceLock;
 
 use bevy_ecs::prelude::Resource;
 use bevy_math::IVec3;
+use noumena_core::StateHasher;
 
 use super::Chunk;
 use crate::config::{CHUNK_SIZE_XY, CHUNK_SIZE_Z, ChunkCoord};
-use crate::tile::Tile;
+use crate::tile::{MaterialRegistry, Tile};
 use crate::worldgen::{WorldGen, generate_chunk};
 
 /// The six face neighbours of a chunk.
@@ -32,6 +35,8 @@ pub struct ChunkEntry {
     pub last_active: u64,
     /// One bit per local level whose tiles changed since the last [`ChunkStore::take_dirty`].
     pub dirty_levels: u16,
+    /// The chunk's content hash, cached until it may have changed.
+    pub(super) hash: OnceLock<u64>,
 }
 
 impl ChunkEntry {
@@ -42,7 +47,16 @@ impl ChunkEntry {
             settled: true,
             last_active: 0,
             dirty_levels: 0,
+            hash: OnceLock::new(),
         }
+    }
+
+    fn content_hash(&self) -> u64 {
+        *self.hash.get_or_init(|| {
+            self.chunk
+                .content_hash()
+                .expect("the store only holds chunks it encoded itself")
+        })
     }
 }
 
@@ -68,9 +82,12 @@ impl ChunkStore {
         entry
     }
 
-    /// The entry for `coord`, always readable, for callers that may write through it.
+    /// The entry for `coord`, always readable. Its cached hash is dropped, since the caller may
+    /// write through it.
     pub fn entry(&mut self, world_gen: &WorldGen, coord: ChunkCoord) -> &mut ChunkEntry {
-        self.readable(world_gen, coord)
+        let entry = self.readable(world_gen, coord);
+        entry.hash = OnceLock::new();
+        entry
     }
 
     /// The tile at `pos`; outside the world, the rock, ocean or air beyond the edge.
@@ -133,4 +150,55 @@ impl ChunkStore {
             .map(|(c, e)| (*c, std::mem::take(&mut e.dirty_levels)))
             .collect()
     }
+
+    /// Modified chunks, in coordinate order.
+    pub fn modified(&self) -> impl Iterator<Item = (ChunkCoord, &Chunk)> {
+        self.entries
+            .iter()
+            .filter(|(_, e)| e.modified)
+            .map(|(c, e)| (*c, &e.chunk))
+    }
+
+    /// Adds a chunk read from a save: modified, unsettled until its liquids are checked, and dirty
+    /// on every level.
+    pub fn insert_loaded(&mut self, coord: ChunkCoord, chunk: Chunk) {
+        let mut entry = ChunkEntry::new(chunk);
+        entry.modified = true;
+        entry.settled = false;
+        entry.dirty_levels = u16::MAX;
+        self.entries.insert(coord, entry);
+    }
+
+    /// Hash of the modified chunks' logical tiles, in coordinate order.
+    #[must_use]
+    pub fn content_hash(&self) -> u64 {
+        let mut hasher = StateHasher::new();
+        for (coord, entry) in self.entries.iter().filter(|(_, e)| e.modified) {
+            for axis in coord.0.to_array() {
+                hasher.write_u64(i64::from(axis) as u64);
+            }
+            hasher.write_u64(entry.content_hash());
+        }
+        hasher.finish()
+    }
+}
+
+/// The world's state hash: seed, config, material order, continent map and modified chunks.
+#[must_use]
+pub fn world_hash(world_gen: &WorldGen, registry: &MaterialRegistry, store: &ChunkStore) -> u64 {
+    let mut hasher = StateHasher::new();
+    hasher.write_u64(world_gen.seed);
+    let c = &world_gen.config;
+    for value in [c.width, c.depth, c.levels, c.surface_level, c.sea_level] {
+        hasher.write_u64(u64::from(value));
+    }
+    let ids = registry.ids();
+    hasher.write_u64(ids.len() as u64);
+    for id in ids {
+        hasher.write_u64(id.len() as u64);
+        hasher.write_bytes(id.as_bytes());
+    }
+    hasher.write_bytes(&world_gen.continent.to_bytes());
+    hasher.write_u64(store.content_hash());
+    hasher.finish()
 }

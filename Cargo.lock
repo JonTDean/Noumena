@@ -4152,6 +4152,7 @@ version = "0.0.1"
 dependencies = [
  "bevy_ecs",
  "bevy_math",
+ "noumena_core",
  "proptest",
  "serde",
  "xxhash-rust",

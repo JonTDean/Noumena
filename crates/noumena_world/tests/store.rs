@@ -1,7 +1,7 @@
 use bevy_math::IVec3;
 use noumena_world::{
-    ChunkCoord, ChunkStore, LiquidKind, MaterialRegistry, Shape, Tile, WorldConfig, WorldGen,
-    generate_chunk,
+    Chunk, ChunkCoord, ChunkStore, LiquidKind, MaterialRegistry, Shape, Tile, WorldConfig,
+    WorldGen, generate_chunk, world_hash,
 };
 
 /// Underground in the middle of a quarter-size world: chunk (31, 31, 1), local (8, 8, 14).
@@ -29,7 +29,7 @@ fn marker(registry: &MaterialRegistry, flags: u16) -> Tile {
 
 #[test]
 fn pristine_chunks_are_not_modified() {
-    let (world_gen, _) = world();
+    let (world_gen, registry) = world();
     let mut store = ChunkStore::default();
     let read = store.tile(&world_gen, DEEP);
     let coord = ChunkCoord::of(DEEP);
@@ -39,6 +39,13 @@ fn pristine_chunks_are_not_modified() {
         generate_chunk(&world_gen, coord).get(ChunkCoord::local_index(DEEP))
     );
     assert!(!store.entry(&world_gen, coord).modified);
+    assert_eq!(store.modified().count(), 0);
+    let empty = world_hash(&world_gen, &registry, &ChunkStore::default());
+    assert_eq!(
+        world_hash(&world_gen, &registry, &store),
+        empty,
+        "reads never change the hash"
+    );
 }
 
 #[test]
@@ -118,5 +125,53 @@ fn out_of_world_reads_are_ocean_or_edge_not_panics() {
         Shape::Open
     );
     store.set_tile(&world_gen, IVec3::new(-1, 50, 10), marker(&registry, 4));
+    assert_eq!(
+        store.modified().count(),
+        0,
+        "writes outside the world are ignored"
+    );
     assert!(!store.contains(ChunkCoord(IVec3::new(-1, 1, 0))));
+}
+
+#[test]
+fn world_hash_changes_on_edit() {
+    let (world_gen, registry) = world();
+    let mut store = ChunkStore::default();
+    let pristine = world_hash(&world_gen, &registry, &store);
+    store.set_tile(&world_gen, DEEP, marker(&registry, 7));
+    let one = world_hash(&world_gen, &registry, &store);
+    store.set_tile(&world_gen, DEEP, marker(&registry, 8));
+    let two = world_hash(&world_gen, &registry, &store);
+    assert!(pristine != one && one != two && pristine != two);
+    let (other, other_registry) = {
+        let config = world_gen.config.clone();
+        let mut registry = MaterialRegistry::default();
+        (WorldGen::new(8, config, &mut registry).unwrap(), registry)
+    };
+    let other_hash = world_hash(&other, &other_registry, &ChunkStore::default());
+    assert_ne!(other_hash, pristine, "the seed is part of the hash");
+}
+
+#[test]
+fn insert_loaded_round_trip() {
+    let (world_gen, registry) = world();
+    let mut original = ChunkStore::default();
+    original.set_tile(&world_gen, DEEP, marker(&registry, 9));
+    original.set_tile(&world_gen, IVec3::new(1500, 700, 45), marker(&registry, 10));
+    let saved: Vec<(ChunkCoord, Chunk)> = original
+        .modified()
+        .map(|(c, chunk)| (c, chunk.compressed().unwrap()))
+        .collect();
+    let mut loaded = ChunkStore::default();
+    for (coord, chunk) in saved {
+        loaded.insert_loaded(coord, chunk);
+    }
+    let hash = world_hash(&world_gen, &registry, &original);
+    assert_eq!(world_hash(&world_gen, &registry, &loaded), hash);
+    assert_eq!(loaded.tile(&world_gen, DEEP), marker(&registry, 9));
+    let entry = loaded.entry(&world_gen, ChunkCoord::of(DEEP));
+    assert!(
+        entry.modified && !entry.settled,
+        "loaded chunks re-check their liquids"
+    );
 }

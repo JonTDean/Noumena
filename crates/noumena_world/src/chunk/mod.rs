@@ -7,7 +7,7 @@ mod store;
 use xxhash_rust::xxh3::xxh3_64;
 
 pub use codec::CodecError;
-pub use store::{ChunkEntry, ChunkStore};
+pub use store::{ChunkEntry, ChunkStore, world_hash};
 
 use crate::config::CHUNK_TILES;
 use crate::tile::Tile;
