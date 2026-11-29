@@ -138,8 +138,7 @@ fn settled_chunk_is_skipped_until_woken() {
         .with_liquid(LiquidKind::Water, 7);
     sim.store
         .entry(&sim.world_gen, coord)
-        .chunk
-        .set(index, raised);
+        .set_raw_tile(index, raised);
     sim.ticks(5);
     assert_eq!(sim.depth(pos), 7, "settled chunks are not simulated");
     sim.store.wake(&sim.world_gen, coord);

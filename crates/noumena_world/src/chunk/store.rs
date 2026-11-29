@@ -32,9 +32,19 @@ pub(super) const FACES: [IVec3; 6] = [
     IVec3::NEG_Z,
 ];
 
+/// Individual tiles and lifecycle flags can be edited through an entry. Full representations
+/// must be installed with [`ChunkStore::insert_loaded`] so pending input and hash commitments
+/// move with the replacement.
+///
+/// ```compile_fail,E0616
+/// use noumena_world::{Chunk, ChunkEntry};
+/// fn bypass_pending(entry: &mut ChunkEntry, replacement: Chunk) {
+///     entry.chunk = replacement;
+/// }
+/// ```
 #[derive(Debug)]
 pub struct ChunkEntry {
-    pub chunk: Chunk,
+    pub(super) chunk: Chunk,
     /// Written since generation (or loaded from a save). Only modified chunks are hashed and saved.
     pub modified: bool,
     /// No liquid in the chunk can move. Derived state: never hashed or saved.
@@ -48,6 +58,17 @@ pub struct ChunkEntry {
 }
 
 impl ChunkEntry {
+    /// The readable representation exposed by [`ChunkStore::entry`].
+    pub fn chunk(&self) -> &Chunk {
+        &self.chunk
+    }
+
+    /// Low-level tile write. Preserves the existing modified, settled and stream-dirty flags.
+    /// Use [`ChunkStore::set_tile`] for normal simulation edits and liquid wakeups.
+    pub fn set_raw_tile(&mut self, index: usize, tile: Tile) {
+        self.chunk.set(index, tile);
+    }
+
     fn new(chunk: Chunk, tick: u64) -> ChunkEntry {
         ChunkEntry {
             chunk,

@@ -48,8 +48,7 @@ fn topology_revisions_track_slices_independently_of_streaming_and_storage() {
     let before_raw = store.content_hash();
     store
         .entry(&generator, coord)
-        .chunk
-        .set(ChunkCoord::local_index(pos), ramp);
+        .set_raw_tile(ChunkCoord::local_index(pos), ramp);
     assert_ne!(before_raw, store.content_hash());
     let raw = store.walkability_revision(upper);
     assert_ne!(untouched, raw);
