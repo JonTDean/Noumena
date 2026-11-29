@@ -1,5 +1,6 @@
 //! Text, buttons, and editable fields shared by the menu pages.
 
+use bevy::input_focus::tab_navigation::TabIndex;
 use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
 use bevy::text::{EditableText, TextCursorStyle};
@@ -43,6 +44,7 @@ pub(super) fn spawn_input(
         Name::new(name),
         field,
         TextInput,
+        TabIndex(0),
         EditableText {
             max_characters: Some(128),
             ..EditableText::new(value)
