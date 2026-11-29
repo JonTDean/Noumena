@@ -12,4 +12,7 @@ pub use tile::{
     FLAG_REVEALED, LiquidKind, MaterialDef, MaterialIndex, MaterialRegistry, RegistryError, Shape,
     Tile, TileError, base_materials,
 };
-pub use worldgen::{BORDER_CELLS, Biome, CELL_TILES, CellSample, ContinentMap, GenError, noise};
+pub use worldgen::{
+    BORDER_CELLS, Biome, CELL_TILES, CellSample, ContinentMap, GenError, WorldGen, generate_chunk,
+    noise,
+};
