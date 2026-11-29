@@ -1,11 +1,7 @@
-//! First view generation and a conservative full-load measurement of 500 modified chunks.
+//! First-view generation through the production server protocol.
 use super::{PerfResult, ScenarioError};
 use bevy_math::IVec3;
-use noumena_save::{SaveReader, write_save};
-use noumena_world::{
-    Chunk, ChunkCoord, ChunkStore, MaterialIndex, MaterialRegistry, Shape, Tile, WorldConfig,
-    WorldGen, base_materials, from_save, to_save, world_hash,
-};
+use noumena_world::ChunkStore;
 use std::time::Instant;
 
 pub(super) fn first_view(seed: u64) -> Result<PerfResult, ScenarioError> {
@@ -63,48 +59,5 @@ pub(super) fn first_view(seed: u64) -> Result<PerfResult, ScenarioError> {
         .details
         .insert("view_slices".into(), slices.len() as u64);
     result.details.insert("slice_tiles".into(), tile_count);
-    Ok(result)
-}
-
-pub(super) fn load(seed: u64) -> Result<PerfResult, ScenarioError> {
-    let mut registry = MaterialRegistry::default();
-    let generator = WorldGen::new(seed, WorldConfig::default(), &mut registry)?;
-    let mut store = ChunkStore::default();
-    for i in 0..500 {
-        let coord = ChunkCoord(IVec3::new(i % 25 + 40, i / 25 + 40, 2));
-        let mut chunk = Chunk::Uniform(Tile::new(MaterialIndex(0), Shape::Open));
-        chunk.set(
-            (i as usize * 31) % noumena_world::CHUNK_TILES,
-            Tile::new(MaterialIndex(1), Shape::Solid),
-        );
-        store.insert_loaded(coord, chunk);
-        store.settle(coord);
-    }
-    let expected = world_hash(&generator, &registry, &store);
-    let data = to_save(
-        &generator,
-        &registry,
-        &store,
-        600,
-        1,
-        IVec3::new(2048, 2048, 40),
-    )?;
-    let directory = tempfile::tempdir()?;
-    let path = directory.path().join("world.nsave");
-    write_save(&path, &data)?;
-    let started = Instant::now();
-    let mut reader = SaveReader::open(&path)?;
-    let loaded = from_save(&mut reader, &base_materials())?;
-    let actual = world_hash(&loaded.world_gen, &loaded.registry, &loaded.store);
-    if actual != expected {
-        return Err("loaded world hash differs".into());
-    }
-    let mut result = PerfResult::measured("load-500-chunks", 0, started.elapsed());
-    result.memory_bytes = Some(loaded.store.memory_bytes() as u64);
-    result.details.insert(
-        "modified_chunks".into(),
-        loaded.store.modified().count() as u64,
-    );
-    result.details.insert("logical_hash_matches".into(), 1);
     Ok(result)
 }

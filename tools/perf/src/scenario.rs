@@ -1,6 +1,7 @@
 //! The scenarios the harness runs and the results it records.
 
 mod liquid;
+mod load;
 mod world;
 
 use std::collections::BTreeMap;
@@ -82,7 +83,7 @@ pub fn run(scenario: &Scenario, seed: u64) -> Result<PerfResult, ScenarioError> 
     match scenario.name {
         "empty-world" | "idle-world" => Ok(tick_world(scenario, seed)),
         "new-world-first-view" => world::first_view(seed),
-        "load-500-chunks" => world::load(seed),
+        "load-500-chunks" => load::run(seed),
         "dam-break-6-chunks" | "dam-break-memory" => liquid::run(scenario, seed),
         name => Err(format!("unknown performance scenario {name:?}").into()),
     }

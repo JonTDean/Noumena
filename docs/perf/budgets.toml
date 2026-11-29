@@ -22,7 +22,7 @@ max_ms = 3000.0
 
 [[budget]]
 version = "0.1"
-scenario = "client-wide-view"
+scenario = "client-default-view"
 min_fps = 60.0
 
 [[budget]]

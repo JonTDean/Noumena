@@ -44,7 +44,7 @@ fn unknown_scenario_is_an_error() {
 }
 
 #[test]
-fn load_scenario_restores_all_500_modified_chunks() {
+fn load_scenario_streams_saved_view_before_reading_cold_chunks() {
     let result = run(
         &Scenario {
             name: "load-500-chunks",
@@ -55,6 +55,13 @@ fn load_scenario_restores_all_500_modified_chunks() {
     .unwrap();
     assert_eq!(result.details["modified_chunks"], 500);
     assert_eq!(result.details["logical_hash_matches"], 1);
+    assert_eq!(result.details["view_slices"], 60);
+    assert_eq!(result.details["slice_tiles"], 60 * 1024);
+    assert_eq!(result.details["payload_reads_before_pan"], 12);
+    assert_eq!(result.details["pending_before_pan"], 488);
+    assert_eq!(result.details["payload_reads_after_pan"], 13);
+    assert_eq!(result.details["saved_marker_tiles"], 60);
+    assert_eq!(result.details["cold_marker_tiles"], 1);
     assert!(result.elapsed_ms.is_finite() && result.elapsed_ms > 0.0);
 }
 
