@@ -9,7 +9,7 @@ pub use benchmark::ViewBenchmark;
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 use noumena_server::ClientMessage;
-use noumena_world::{CHUNK_SIZE_XY, WorldConfig};
+use noumena_world::{WorldConfig, default_view_anchor};
 
 use crate::LocalServerHandle;
 use crate::render::{
@@ -37,12 +37,7 @@ pub(crate) struct CameraState {
 
 impl CameraState {
     fn reset(&mut self, seed: u64, config: &WorldConfig, saved: Option<IVec3>) {
-        let midpoint = IVec3::new(
-            (config.width / 2) as i32,
-            (config.depth / 2) as i32 + CHUNK_SIZE_XY / 2,
-            config.surface_level as i32,
-        );
-        let anchor = saved.unwrap_or(midpoint);
+        let anchor = saved.unwrap_or_else(|| default_view_anchor(config));
         self.seed = Some(seed);
         self.config = config.clone();
         self.center = self.clamp_center(anchor.xy().as_vec2());

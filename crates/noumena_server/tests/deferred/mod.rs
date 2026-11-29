@@ -1,5 +1,6 @@
 mod failures;
 mod ticks;
+mod view;
 use super::*;
 use noumena_save::write_save_indexed;
 use noumena_world::{Chunk, ChunkCoord, LiquidKind, MaterialIndex, MaterialRegistry, to_save};
@@ -12,6 +13,15 @@ fn fixture(awake: bool, corrupt: bool) -> (tempfile::TempDir, std::path::PathBuf
 }
 
 fn fixture_at(awake: bool, corrupt: bool, cold: IVec3) -> (tempfile::TempDir, std::path::PathBuf) {
+    fixture_view(awake, corrupt, cold, VIEW)
+}
+
+fn fixture_view(
+    awake: bool,
+    corrupt: bool,
+    cold: IVec3,
+    view: IVec3,
+) -> (tempfile::TempDir, std::path::PathBuf) {
     let mut setup = config();
     setup.world.levels = 64;
     let mut server = Server::new(&setup);
@@ -53,7 +63,7 @@ fn fixture_at(awake: bool, corrupt: bool, cold: IVec3) -> (tempfile::TempDir, st
         store,
         0,
         0,
-        VIEW,
+        view,
     )
     .unwrap();
     if corrupt {

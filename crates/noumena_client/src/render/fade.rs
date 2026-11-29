@@ -4,7 +4,7 @@ use bevy::prelude::*;
 
 use super::RenderView;
 
-pub const FADE_LEVELS: i32 = 4;
+pub use noumena_world::VIEW_LEVELS_BELOW as FADE_LEVELS;
 
 #[must_use]
 pub fn fade_factor(depth_below: i32) -> f32 {
