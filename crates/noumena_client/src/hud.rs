@@ -61,7 +61,7 @@ fn update_hud(
             n => format!("{n}x"),
         };
         format!(
-            "Tick {} | {speed} | level {} | seed {seed} | {} plants | {} grazers",
+            "Tick {} | {speed} | level {} | seed {seed}\n{} plants | {} grazers",
             status.tick, view.level, status.plants, status.grazers
         )
     });
