@@ -97,3 +97,36 @@ fn frequent_lower_coordinate_edits_do_not_starve_pending_delta() {
         "the older highest-coordinate edit never reached the client"
     );
 }
+
+#[test]
+fn requested_tiers_cover_unsent_slices_and_clear_on_an_empty_request() {
+    use noumena_sim::{ViewChunks, ecology::RequestedView};
+    let mut server = Server::new(&config());
+    server.send(ClientMessage::ViewRegion {
+        min: IVec3::MIN,
+        max: IVec3::new(320, 320, 1),
+    });
+    let w = server.app.world();
+    assert_eq!(w.resource::<ViewChunks>().0.len(), 64);
+    assert!(
+        !w.resource::<ViewChunks>()
+            .0
+            .contains(&ChunkCoord(IVec3::ZERO))
+    );
+    let requested = *w.resource::<RequestedView>();
+    assert_eq!(
+        requested.bounds(),
+        Some((ChunkCoord(IVec3::ZERO), ChunkCoord(IVec3::new(9, 9, 0))))
+    );
+    assert!(requested.active(ChunkCoord(IVec3::ZERO)));
+    server.update();
+    assert_eq!(*server.app.world().resource::<RequestedView>(), requested);
+    server.send(ClientMessage::ViewRegion {
+        min: IVec3::ONE,
+        max: IVec3::ZERO,
+    });
+    assert_eq!(
+        *server.app.world().resource::<RequestedView>(),
+        RequestedView::default()
+    );
+}

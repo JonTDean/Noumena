@@ -58,3 +58,30 @@ fn switching_tiers_preserves_deadlines_and_counts_elapsed_needs_once() {
     }
     panic!("starvation unresolved");
 }
+
+#[test]
+fn terminal_animal_deadline_is_accounted_once_and_remains_readable() {
+    let mut app = garden(EcologyConfig {
+        initial_animals: 1,
+        initial_plants: 0,
+        ..Default::default()
+    });
+    let before = u64::MAX - 1;
+    app.insert_resource(noumena_core::SimTick(before));
+    seed(&mut app, before).unwrap();
+    founders(&mut app, before).unwrap();
+    let founder = app.world().resource::<EcologyState>().animals()[&1];
+    assert!(run_tick(app.world_mut()));
+    let final_record = app.world().resource::<EcologyState>().animals()[&1];
+    assert_eq!(
+        (final_record.last_accounted, final_record.next_update),
+        (u64::MAX, u64::MAX)
+    );
+    assert_eq!(final_record.hunger, founder.hunger + 1);
+    assert_eq!(final_record.age_ticks, founder.age_ticks + 1);
+    assert!(!run_tick(app.world_mut()));
+    assert_eq!(
+        app.world().resource::<EcologyState>().animals()[&1],
+        final_record
+    );
+}
