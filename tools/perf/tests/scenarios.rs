@@ -2,7 +2,13 @@ use noumena_perf::scenario::{SCENARIOS, Scenario, run};
 
 #[test]
 fn world_scenarios_are_registered() {
-    for name in ["new-world-first-view", "idle-world", "load-500-chunks"] {
+    for name in [
+        "new-world-first-view",
+        "idle-world",
+        "dam-break-6-chunks",
+        "dam-break-memory",
+        "load-500-chunks",
+    ] {
         assert!(SCENARIOS.iter().any(|s| s.name == name), "missing {name}");
     }
 }

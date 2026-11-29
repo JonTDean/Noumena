@@ -33,6 +33,12 @@ enum Command {
         /// A previous results JSON to compare against.
         #[arg(long)]
         baseline: Option<PathBuf>,
+        /// Run only these named headless scenarios (repeatable); defaults to all.
+        #[arg(long = "scenario")]
+        scenarios: Vec<String>,
+        /// Append actual measurements from another run, such as the graphical client.
+        #[arg(long = "include")]
+        include: Vec<PathBuf>,
     },
 }
 
@@ -42,8 +48,17 @@ fn main() -> ExitCode {
         check,
         version,
         baseline,
+        scenarios,
+        include,
     } = Cli::parse().command;
-    match execute(&out, check, version.as_deref(), baseline) {
+    match execute(
+        &out,
+        check,
+        version.as_deref(),
+        baseline,
+        &scenarios,
+        &include,
+    ) {
         Ok(true) => ExitCode::SUCCESS,
         Ok(false) => ExitCode::from(1),
         Err(e) => {
@@ -58,11 +73,23 @@ fn execute(
     check: Option<PathBuf>,
     version: Option<&str>,
     baseline: Option<PathBuf>,
+    scenarios: &[String],
+    include: &[PathBuf],
 ) -> Result<bool, Box<dyn std::error::Error>> {
-    let results: Vec<PerfResult> = SCENARIOS
+    for name in scenarios {
+        if !SCENARIOS.iter().any(|s| s.name == name) {
+            return Err(format!("unknown scenario {name:?}").into());
+        }
+    }
+    let mut results: Vec<PerfResult> = SCENARIOS
         .iter()
+        .filter(|s| scenarios.is_empty() || scenarios.iter().any(|name| name == s.name))
         .map(|s| run(s, 42))
         .collect::<Result<_, _>>()?;
+    for path in include {
+        let measured: Vec<PerfResult> = serde_json::from_slice(&std::fs::read(path)?)?;
+        results.extend(measured);
+    }
     for r in &results {
         println!(
             "{}: {:.0} ticks/s ({} ticks in {:.1} ms)",

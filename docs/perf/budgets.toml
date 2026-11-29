@@ -8,3 +8,56 @@ scenario = "empty-world"
 # Provisional: v0.0 only proves the harness works end to end. Named probe-16 until v0.1 removed
 # the probe; the scenario is now an unvisited world.
 min_ticks_per_second = 5000.0
+
+# v0.1 world gates. Client FPS comes from --bench-view and must be included explicitly.
+[[budget]]
+version = "0.1"
+scenario = "new-world-first-view"
+max_ms = 10000.0
+
+[[budget]]
+version = "0.1"
+scenario = "load-500-chunks"
+max_ms = 3000.0
+
+[[budget]]
+version = "0.1"
+scenario = "client-wide-view"
+min_fps = 60.0
+
+[[budget]]
+version = "0.1"
+scenario = "dam-break-6-chunks"
+min_ticks_per_second = 180.0
+
+[[budget]]
+version = "0.1"
+scenario = "idle-world"
+min_ticks_per_second = 900.0
+
+[[budget]]
+version = "0.1"
+scenario = "dam-break-memory"
+max_memory_bytes = 536870912
+
+# v0.2 provisional until the integrated ecology scenarios are measured.
+[[budget]]
+version = "0.2"
+scenario = "animals-10k"
+min_ticks_per_second = 180.0
+
+[[budget]]
+version = "0.2"
+scenario = "plants-50k"
+min_ticks_per_second = 180.0
+
+[[budget]]
+version = "0.2"
+scenario = "ecology-combined"
+min_ticks_per_second = 180.0
+
+# This scenario reports its measured query p99 in elapsed_ms, with sample count in details.
+[[budget]]
+version = "0.2"
+scenario = "path-cross-level"
+max_ms = 1.0
