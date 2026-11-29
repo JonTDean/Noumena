@@ -79,6 +79,11 @@ impl NavigationMap {
         Ok(true)
     }
 
+    /// Allocated payload of the two dense, per-tile vectors.
+    pub fn dense_storage_bytes(&self) -> usize {
+        self.tiles.capacity() * size_of::<Shape>() + self.regions.label_bytes()
+    }
+
     pub fn bounds(&self) -> NavigationBounds {
         self.bounds
     }

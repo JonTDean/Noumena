@@ -11,6 +11,19 @@ use crate::ecology::{EcologyState, animals::FOOD_RADIUS};
 #[derive(Resource, Default)]
 pub struct AnimalNavigation(pub(crate) BTreeMap<ChunkCoord, NavigationMap>);
 
+impl AnimalNavigation {
+    /// Current domain count and allocated shape/region-label bytes, excluding portals and routes.
+    pub fn dense_storage(&self) -> (usize, usize) {
+        (
+            self.0.len(),
+            self.0
+                .values()
+                .map(NavigationMap::dense_storage_bytes)
+                .sum(),
+        )
+    }
+}
+
 pub(crate) type Domains = BTreeMap<ChunkCoord, NavigationBounds>;
 
 /// Origin chunk and a halo wide enough for nearby food and every legal drop/landing.

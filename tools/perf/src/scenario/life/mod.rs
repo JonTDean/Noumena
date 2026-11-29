@@ -126,6 +126,17 @@ pub(super) fn run(scenario: &Scenario, seed: u64) -> Result<PerfResult, Scenario
         }
     }
     r.memory_bytes = Some(app.world().resource::<ChunkStore>().memory_bytes() as u64);
+    let (maps, bytes) = app
+        .world()
+        .resource::<noumena_sim::ecology::AnimalNavigation>()
+        .dense_storage();
+    r.details.insert("navigation_maps".into(), maps as u64);
+    r.details
+        .insert("navigation_dense_bytes".into(), bytes as u64);
+    r.details.insert(
+        "final_state_hash".into(),
+        noumena_sim::world_state_hash(app.world_mut()),
+    );
     Ok(r)
 }
 

@@ -87,6 +87,10 @@ impl Regions {
         regions
     }
 
+    pub(super) fn label_bytes(&self) -> usize {
+        self.labels.capacity() * size_of::<u32>()
+    }
+
     pub fn at(&self, map: &NavigationMap, pos: IVec3) -> Option<usize> {
         if !map.bounds.contains(pos) {
             return None;
