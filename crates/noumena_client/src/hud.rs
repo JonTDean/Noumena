@@ -11,8 +11,10 @@ pub struct HudPlugin;
 
 impl Plugin for HudPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, setup_hud)
-            .add_systems(Update, update_hud.after(CameraUpdate));
+        app.add_systems(Startup, setup_hud).add_systems(
+            Update,
+            update_hud.after(CameraUpdate).after(crate::LocalServerPoll),
+        );
     }
 }
 
@@ -58,7 +60,10 @@ fn update_hud(
             0 => "paused".to_owned(),
             n => format!("{n}x"),
         };
-        format!("{status} | {speed} | level {} | seed {seed}", view.level)
+        format!(
+            "Tick {} | {speed} | level {} | seed {seed} | {} plants | {} grazers",
+            status.tick, view.level, status.plants, status.grazers
+        )
     });
     let line = hud_line(status);
     for mut text in &mut texts {

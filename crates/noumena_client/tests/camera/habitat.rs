@@ -65,6 +65,12 @@ fn startup_subscribes_to_fresh_focus_and_resends_it_on_reset() {
         hud.0
     );
 
+    assert!(
+        hud.0.contains("plants") && hud.0.contains("grazers"),
+        "{}",
+        hud.0
+    );
+
     // A new world at the same camera bounds must still send a new subscription.
     app.world()
         .resource::<LocalServerHandle>()

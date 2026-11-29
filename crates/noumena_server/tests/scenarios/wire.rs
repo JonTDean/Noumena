@@ -42,6 +42,8 @@ fn protocol_round_trips_all_messages() {
             changes: vec![(31, 7)],
         },
         ServerMessage::Status(ServerStatus {
+            plants: 96,
+            grazers: 16,
             tick: 30,
             state_hash: 1900,
             speed: SimSpeed::Paused,

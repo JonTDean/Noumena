@@ -18,6 +18,8 @@ pub struct ServerStatus {
     pub tick: u64,
     pub state_hash: u64,
     pub speed: SimSpeed,
+    pub plants: u64,
+    pub grazers: u64,
 }
 
 impl fmt::Display for ServerStatus {
@@ -28,7 +30,12 @@ impl fmt::Display for ServerStatus {
 
 pub(crate) fn status_of(world: &mut World) -> ServerStatus {
     let tick = world.resource::<SimTick>().get();
+    let (plants, grazers) = world
+        .resource::<noumena_sim::ecology::EcologyState>()
+        .population_counts();
     ServerStatus {
+        plants: plants as u64,
+        grazers: grazers as u64,
         tick,
         state_hash: world_state_hash(world),
         speed: *world.resource::<SimSpeed>(),
