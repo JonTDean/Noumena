@@ -45,7 +45,7 @@ version = "0.1"
 scenario = "dam-break-memory"
 max_memory_bytes = 536870912
 
-# v0.2 provisional until the integrated ecology scenarios are measured.
+# v0.2 populated-world gates.
 [[budget]]
 version = "0.2"
 scenario = "animals-10k"
@@ -66,3 +66,8 @@ min_ticks_per_second = 180.0
 version = "0.2"
 scenario = "path-cross-level"
 max_ms = 1.0
+
+[[budget]]
+version = "0.2"
+scenario = "ecology-soak"
+min_ticks = 100000

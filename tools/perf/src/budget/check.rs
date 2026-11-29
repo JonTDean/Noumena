@@ -86,6 +86,11 @@ impl Budgets {
                 ));
                 continue;
             }
+            if version == "0.2"
+                && let Err(e) = super::life::validate(r)
+            {
+                failures.push(failure(&b.scenario, "evidence", e));
+            }
             for (name, value, bound, minimum) in [
                 (
                     "ticks_per_second",
@@ -99,6 +104,15 @@ impl Budgets {
                 if let Some(bound) = bound {
                     failures.extend(compare(&b.scenario, name, value, bound, minimum));
                 }
+            }
+            if let Some(minimum) = b.min_ticks
+                && r.ticks < minimum
+            {
+                failures.push(failure(
+                    &b.scenario,
+                    "ticks",
+                    format!("{} below {minimum}", r.ticks),
+                ));
             }
             if let Some(limit) = b.max_memory_bytes {
                 match r.memory_bytes {

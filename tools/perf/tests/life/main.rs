@@ -18,6 +18,40 @@ fn combined_fixture_places_both_populations_and_focuses_the_view() {
         r.details["final_animals"]
     );
     assert_eq!(r.details["samples"], 2);
+    let budgets = noumena_perf::budget::Budgets::from_toml(include_str!(
+        "../../../../docs/perf/budgets.toml"
+    ))
+    .unwrap();
+    let evidence_fails = |r: &_| {
+        budgets
+            .check("0.2", std::slice::from_ref(r))
+            .unwrap()
+            .iter()
+            .any(|e| {
+                matches!(
+                    e,
+                    noumena_perf::budget::BudgetFailure::Metric {
+                        metric: "evidence",
+                        ..
+                    }
+                )
+            })
+    };
+    assert!(!evidence_fails(&r));
+    for key in [
+        "initial_animals",
+        "births_plants",
+        "active_animals",
+        "final_last_id",
+        "samples",
+    ] {
+        let mut missing = r.clone();
+        missing.details.remove(key);
+        assert!(evidence_fails(&missing), "{key}");
+    }
+    let mut inconsistent = r;
+    *inconsistent.details.get_mut("deaths_animals").unwrap() += 1;
+    assert!(evidence_fails(&inconsistent));
 }
 
 #[test]

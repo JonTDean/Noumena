@@ -101,3 +101,17 @@ pub(super) fn check_bounds(s: &EcologyState, cfg: &EcologyConfig) -> Result<(), 
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn per_tick_audit_detects_an_overfull_chunk_in_a_real_population() {
+        let app = noumena_server::build_fresh_server_app(&Default::default()).unwrap();
+        let s = app.world().resource::<EcologyState>();
+        let mut cfg = app.world().resource::<EcologyConfig>().clone();
+        assert!(check_bounds(s, &cfg).is_ok());
+        cfg.plants_per_chunk = 1;
+        assert!(check_bounds(s, &cfg).is_err());
+    }
+}

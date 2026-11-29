@@ -1,6 +1,7 @@
 //! Performance budgets per version, with explicit metrics and fail-closed validation.
 
 mod check;
+mod life;
 
 use crate::scenario::PerfResult;
 use serde::Deserialize;
@@ -16,6 +17,7 @@ struct Budget {
     max_ms: Option<f64>,
     min_fps: Option<f64>,
     max_memory_bytes: Option<u64>,
+    min_ticks: Option<u64>,
 }
 
 /// Per-version scenario bounds. Each entry needs at least one positive finite metric.
@@ -114,9 +116,10 @@ impl TryFrom<RawBudgets> for Budgets {
             let floats = metrics.into_iter().flatten().collect::<Vec<_>>();
             let valid = !b.scenario.trim().is_empty()
                 && !b.version.trim().is_empty()
-                && (!floats.is_empty() || b.max_memory_bytes.is_some())
+                && (!floats.is_empty() || b.max_memory_bytes.is_some() || b.min_ticks.is_some())
                 && floats.iter().all(|v| v.is_finite() && *v > 0.0)
                 && b.max_memory_bytes != Some(0)
+                && b.min_ticks != Some(0)
                 && names.insert((&b.version, &b.scenario));
             if !valid {
                 return Err(format!(
