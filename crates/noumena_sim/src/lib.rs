@@ -4,6 +4,7 @@
 //! This crate depends only on non-rendering Bevy crates, so the dedicated server and the
 //! client run exactly the same simulation.
 
+pub mod ecology;
 mod hash;
 mod tick;
 pub mod world;
