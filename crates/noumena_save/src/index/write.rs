@@ -1,0 +1,67 @@
+//! Atomic writing of the versioned header, indexed payloads and optional metadata.
+use super::IndexEntry;
+use crate::header::{SLEEP_TAG, write_block};
+use crate::{MAGIC, SAVE_FORMAT_VERSION, SaveData, SaveError};
+use serde::Serialize;
+use std::fs::File;
+use std::io::Write;
+use std::path::Path;
+use xxhash_rust::xxh3::xxh3_64;
+
+fn to_postcard<T: Serialize + ?Sized>(value: &T) -> Result<Vec<u8>, SaveError> {
+    postcard::to_stdvec(value).map_err(|e| SaveError::Corrupt(e.to_string()))
+}
+
+fn encode(data: &SaveData, sleep: &[([i32; 3], u16)]) -> Result<Vec<u8>, SaveError> {
+    let mut index = Vec::with_capacity(data.chunks.len());
+    let mut offset = 0u64;
+    for (coord, bytes) in &data.chunks {
+        let len =
+            u32::try_from(bytes.len()).map_err(|_| SaveError::Corrupt("chunk too large".into()))?;
+        index.push(IndexEntry {
+            coord: *coord,
+            offset,
+            len,
+            checksum: xxh3_64(bytes),
+        });
+        offset += u64::from(len);
+    }
+    let mut out = Vec::new();
+    out.extend_from_slice(&MAGIC);
+    out.extend_from_slice(&SAVE_FORMAT_VERSION.to_le_bytes());
+    let mut header = to_postcard(&data.header)?;
+    if !sleep.is_empty() {
+        header.extend_from_slice(SLEEP_TAG);
+        header.extend_from_slice(&to_postcard(sleep)?);
+    }
+    write_block(&mut out, &header)?;
+    write_block(&mut out, &to_postcard(&index)?)?;
+    for (_, bytes) in &data.chunks {
+        out.extend_from_slice(bytes);
+    }
+    Ok(out)
+}
+
+/// Writes a version 1 save atomically, without optional liquid sleep counters.
+pub fn write_save(path: &Path, data: &SaveData) -> Result<(), SaveError> {
+    write_save_with_sleep(path, data, &[])
+}
+
+/// Writes to a unique temporary file in the destination directory, syncs it, then renames it.
+pub fn write_save_with_sleep(
+    path: &Path,
+    data: &SaveData,
+    sleep: &[([i32; 3], u16)],
+) -> Result<(), SaveError> {
+    let bytes = encode(data, sleep)?;
+    let dir = path
+        .parent()
+        .filter(|d| !d.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let mut file = tempfile::NamedTempFile::new_in(dir)?;
+    file.write_all(&bytes)?;
+    file.as_file().sync_all()?;
+    file.persist(path).map_err(|e| e.error)?;
+    File::open(dir).and_then(|d| d.sync_all()).ok();
+    Ok(())
+}
