@@ -22,7 +22,7 @@ tasks:
     inputs: ['@group(rust)']
 
   governance:
-    command: 'cargo run -q --locked -p noumena_governance'
+    command: 'cargo run -q --locked -p noumena_governance -- --workspace .'
     inputs: ['@group(rust)']
 
   deny:
