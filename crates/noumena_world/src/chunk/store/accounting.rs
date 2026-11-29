@@ -1,6 +1,6 @@
 //! Representation-aware memory and stable logical hash accounting.
 use super::{ChunkEntry, ChunkStore};
-use crate::{CHUNK_TILES, Chunk, MaterialRegistry, Tile, WorldGen};
+use crate::{CHUNK_TILES, Chunk, ChunkCoord, MaterialRegistry, Tile, WorldGen};
 use noumena_core::StateHasher;
 
 impl ChunkStore {
@@ -27,6 +27,7 @@ impl ChunkStore {
             .map(|e| size_of::<ChunkEntry>() + tiles(&e.chunk))
             .sum::<usize>()
             + self.revisions.memory_bytes()
+            + self.unchecked.len() * size_of::<ChunkCoord>()
     }
 
     /// Saved logical hash commitments in coordinate order, without forcing deferred IO.

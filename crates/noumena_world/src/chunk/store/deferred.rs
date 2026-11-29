@@ -3,6 +3,7 @@ use super::{ChunkEntry, ChunkStore};
 use crate::chunk::tiles_hash;
 use crate::{Chunk, ChunkCoord, CodecError, WorldGen, codec};
 use noumena_save::SaveReader;
+use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex, OnceLock};
 
 #[derive(Debug)]
@@ -105,6 +106,25 @@ impl ChunkStore {
         self.pending
     }
 
+    /// Raw compressed replacements that have never successfully decoded. Iteration performs no IO.
+    pub fn unchecked_compressed(&self) -> &BTreeSet<ChunkCoord> {
+        &self.unchecked
+    }
+
+    /// Checks only intersecting, externally supplied compressed bytes. Successful validation
+    /// retains the compressed representation until an actual terrain read needs its tiles.
+    pub fn validate_compressed(
+        &mut self,
+        required: &BTreeSet<ChunkCoord>,
+    ) -> Result<(), (ChunkCoord, CodecError)> {
+        let coords: Vec<_> = self.unchecked.intersection(required).copied().collect();
+        for c in coords {
+            self.entries[&c].chunk.to_tiles().map_err(|e| (c, e))?;
+            self.unchecked.remove(&c);
+        }
+        Ok(())
+    }
+
     /// Actual indexed payload read attempts on the owned source file.
     pub fn payload_reads(&self) -> usize {
         self.source.as_ref().map_or(0, |reader| {
@@ -152,6 +172,14 @@ impl ChunkStore {
         coord: ChunkCoord,
     ) -> Result<&mut ChunkEntry, CodecError> {
         self.prepare_chunks([coord])?;
+        if self.unchecked.contains(&coord) {
+            let entry = self
+                .entries
+                .get_mut(&coord)
+                .expect("unchecked replacement exists");
+            entry.chunk = entry.chunk.decompressed()?;
+            self.unchecked.remove(&coord);
+        }
         let entry = self.metadata(generator, coord);
         if matches!(entry.chunk, Chunk::Compressed(_)) {
             entry.chunk = entry.chunk.decompressed()?;

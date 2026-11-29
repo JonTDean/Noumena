@@ -21,3 +21,7 @@ bevy_time.workspace = true
 
 [lints]
 workspace = true
+
+[[test]]
+name = "input"
+path = "tests/input/main.rs"

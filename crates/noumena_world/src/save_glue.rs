@@ -150,7 +150,7 @@ pub fn from_save_with_progress(
                 error: CodecError::Saved("logical hash mismatch".into()),
             });
         }
-        loaded.store.insert_loaded(at, Chunk::Compressed(bytes));
+        loaded.store.insert_validated(at, Chunk::Compressed(bytes));
         loaded.store.settle(at);
         progress(number as u32 + 1, total);
     }

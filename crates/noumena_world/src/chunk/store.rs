@@ -10,7 +10,7 @@ pub use accounting::world_hash;
 pub use deferred::SavedChunk;
 
 use noumena_save::SaveReader;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use bevy_ecs::prelude::Resource;
@@ -96,6 +96,7 @@ pub struct ChunkStore {
     pub(super) revisions: revisions::Revisions,
     pub(super) source: Option<Arc<Mutex<SaveReader>>>,
     pending: usize,
+    unchecked: BTreeSet<ChunkCoord>,
     /// The tick of the latest lifecycle pass; new entries count as active then.
     pub(super) tick: u64,
 }
@@ -213,6 +214,16 @@ impl ChunkStore {
     /// Adds a chunk read from a save: modified, unsettled until its liquids are checked, and dirty
     /// on every level.
     pub fn insert_loaded(&mut self, coord: ChunkCoord, chunk: Chunk) {
+        let unchecked = matches!(chunk, Chunk::Compressed(_));
+        self.insert_validated(coord, chunk);
+        if unchecked {
+            self.unchecked.insert(coord);
+        }
+    }
+
+    /// Installs a representation after the caller has validated any externally encoded bytes.
+    pub(crate) fn insert_validated(&mut self, coord: ChunkCoord, chunk: Chunk) {
+        self.unchecked.remove(&coord);
         self.revisions.replace(coord);
         if self
             .entries
