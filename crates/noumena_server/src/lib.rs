@@ -18,7 +18,7 @@ use noumena_world::WorldConfig;
 
 #[cfg(feature = "dev")]
 pub use persistence::debug_breach;
-pub use persistence::{build_fresh_server_app, load_world, save_world};
+pub use persistence::{build_fresh_server_app, camera_tile, load_world, save_world};
 pub use protocol::{
     ClientMessage, EcologyPage, Inhabitant, LIFE_PAGE_SIZE, LifeKind, MAX_SLICE_LIFE,
     ServerMessage, add_protocol,

@@ -164,3 +164,32 @@ fn production_cli_rejects_breach() {
         .assert()
         .code(2);
 }
+
+#[test]
+fn zero_tick_fresh_save_uses_the_embedded_camera() {
+    use noumena_server::{ServerMessage, add_protocol, build_fresh_server_app};
+    use std::sync::mpsc::channel;
+    let mut app = build_fresh_server_app(&Default::default()).unwrap();
+    let (_, commands) = channel();
+    let (tx, messages) = channel();
+    add_protocol(&mut app, commands, tx);
+    let Some(ServerMessage::WorldReset {
+        view: Some(focus), ..
+    }) = messages.try_iter().next()
+    else {
+        panic!("fresh habitat must announce its focus")
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("zero");
+    stdout_of(&[
+        "--ticks",
+        "0",
+        "--unlimited",
+        "--save-on-exit",
+        path.to_str().unwrap(),
+    ]);
+    assert_eq!(
+        noumena_save::SaveReader::open(&path).unwrap().header().view,
+        focus.to_array()
+    );
+}

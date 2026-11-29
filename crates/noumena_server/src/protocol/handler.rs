@@ -22,21 +22,21 @@ pub(super) fn handle(world: &mut World, tx: &Sender<ServerMessage>, message: Cli
             }
         }
         ClientMessage::Save(path) => {
-            let view = world.resource::<Stream>().view;
+            let view = crate::camera_tile(world);
             let _ = tx.send(ServerMessage::SaveResult(save_world(world, &path, view)));
         }
         ClientMessage::Load(path) => {
             let result = load(world, &path, |loaded, total| {
                 let _ = tx.send(ServerMessage::LoadProgress { loaded, total });
             });
-            if let Ok((view, loaded, total)) = result {
-                announce_world(world, tx, Some(view));
+            if let Ok((_, loaded, total)) = result {
+                announce_world(world, tx);
                 let _ = tx.send(ServerMessage::LoadProgress { loaded, total });
             }
             let _ = tx.send(ServerMessage::LoadResult(result.map(|_| ())));
         }
         ClientMessage::NewWorld { seed, config } => match new_world(world, seed, config) {
-            Ok(()) => announce_fresh(world, tx),
+            Ok(()) => announce_world(world, tx),
             Err(error) => {
                 let _ = tx.send(ServerMessage::CommandRejected(error));
             }
@@ -51,31 +51,8 @@ pub(super) fn handle(world: &mut World, tx: &Sender<ServerMessage>, message: Cli
     }
 }
 
-pub(super) fn announce_fresh(world: &mut World, tx: &Sender<ServerMessage>) {
-    let state = world.resource::<noumena_sim::ecology::EcologyState>();
-    let focus = state.habitat().and_then(|habitat| {
-        let center = habitat.min + (habitat.max - habitat.min) / 2;
-        state
-            .plants()
-            .iter()
-            .map(|(&id, p)| (id, p.position))
-            .chain(state.animals().iter().map(|(&id, a)| (id, a.position)))
-            .min_by_key(|(id, p)| (p.truncate().distance_squared(center), *id))
-            .map(|(_, position)| position)
-    });
-    world.resource_mut::<Stream>().view = focus.unwrap_or_else(|| {
-        let config = &world.resource::<WorldGen>().config;
-        let last = bevy_math::IVec3::new(
-            config.width as i32,
-            config.depth as i32,
-            config.levels as i32,
-        ) - bevy_math::IVec3::ONE;
-        noumena_world::default_view_anchor(config).min(last)
-    });
-    announce_world(world, tx, focus);
-}
-
-fn announce_world(world: &World, tx: &Sender<ServerMessage>, view: Option<bevy_math::IVec3>) {
+pub(super) fn announce_world(world: &World, tx: &Sender<ServerMessage>) {
+    let view = world.resource::<crate::persistence::CameraAnchor>().0;
     let world_gen = world.resource::<WorldGen>();
     let _ = tx.send(ServerMessage::WorldReset {
         seed: world_gen.seed,

@@ -32,6 +32,7 @@ pub fn build_fresh_server_app(config: &ServerConfig) -> Result<App, String> {
             founders(w.resource(), w.resource(), &mut store, w.resource())
         })?;
     app.insert_resource(state);
+    app.insert_resource(super::CameraAnchor::fresh(app.world()));
     Ok(app)
 }
 
@@ -47,6 +48,7 @@ pub(crate) fn new_world(world: &mut World, seed: u64, config: WorldConfig) -> Re
     world.insert_resource(cfg);
     world.insert_resource(state);
     world.insert_resource(RequestedView::default());
-    crate::protocol::reset_stream(world, Default::default());
+    world.insert_resource(super::CameraAnchor::fresh(world));
+    crate::protocol::reset_stream(world);
     Ok(())
 }

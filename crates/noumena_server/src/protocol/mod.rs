@@ -73,9 +73,9 @@ pub enum ServerMessage {
     EcologyPage(EcologyPage),
 }
 
-pub(crate) fn reset_stream(world: &mut World, view: IVec3) {
+pub(crate) fn reset_stream(world: &mut World) {
     if let Some(mut stream) = world.get_resource_mut::<Stream>() {
-        stream.reset(view);
+        stream.reset();
     }
 }
 
@@ -84,7 +84,13 @@ const STATUS_EVERY_N_TICKS: u64 = 6;
 /// Handles commands before simulation, then streams visible slices and status after simulation.
 pub fn add_protocol(app: &mut App, rx: Receiver<ClientMessage>, tx: Sender<ServerMessage>) {
     app.init_resource::<Stream>();
-    handler::announce_fresh(app.world_mut(), &tx);
+    if !app
+        .world()
+        .contains_resource::<crate::persistence::CameraAnchor>()
+    {
+        app.insert_resource(crate::persistence::CameraAnchor::fresh(app.world()));
+    }
+    handler::announce_world(app.world(), &tx);
     let mut rx = Mutex::new(rx);
     let replies = tx.clone();
     let mut last_status = None;

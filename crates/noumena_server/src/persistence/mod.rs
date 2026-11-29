@@ -2,6 +2,9 @@
 
 #[cfg(feature = "dev")]
 mod breach;
+mod camera;
+pub(crate) use camera::CameraAnchor;
+pub use camera::camera_tile;
 mod fresh;
 pub use fresh::build_fresh_server_app;
 pub(crate) use fresh::new_world;
@@ -122,7 +125,8 @@ pub(crate) fn load(
     world.insert_resource(state);
     world.insert_resource(config);
     world.insert_resource(tier);
-    crate::protocol::reset_stream(world, view);
+    world.insert_resource(CameraAnchor(Some(view)));
+    crate::protocol::reset_stream(world);
     Ok((view, checked, total))
 }
 

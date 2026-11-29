@@ -20,7 +20,6 @@ pub(super) struct Stream {
     frontier: Frontier,
     life: LifeStream,
     sent: BTreeMap<Slice, Vec<u32>>,
-    pub view: IVec3,
     pub reset_status: bool,
     error_reported: bool,
     clock_error_reported: bool,
@@ -41,11 +40,12 @@ impl Stream {
                 config.depth as i32,
                 config.levels as i32,
             );
-            self.view = IVec3::from_array(std::array::from_fn(|axis| {
+            let mut view = IVec3::from_array(std::array::from_fn(|axis| {
                 ((i64::from(min[axis]) + i64::from(max[axis])).div_euclid(2))
                     .clamp(0, i64::from(extent[axis]) - 1) as i32
             }));
-            self.view.z = max.z.min(extent.z) - 1;
+            view.z = max.z.min(extent.z) - 1;
+            world.insert_resource(crate::persistence::CameraAnchor(Some(view)));
             bounds
         });
         if !self.frontier.set_region(bounds) {
@@ -58,9 +58,8 @@ impl Stream {
             self.sent.keys().map(|slice| slice.coord()).collect();
     }
 
-    pub fn reset(&mut self, view: IVec3) {
+    pub fn reset(&mut self) {
         *self = Self {
-            view,
             reset_status: true,
             ..Default::default()
         };

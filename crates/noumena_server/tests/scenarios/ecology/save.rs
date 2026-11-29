@@ -89,3 +89,50 @@ fn an_empty_tiny_world_saves_the_clamped_default_before_any_subscription() {
         IVec3::new(16, 31, 20)
     );
 }
+
+#[test]
+fn load_before_attaching_protocol_retains_saved_camera_and_separate_tier() {
+    use noumena_server::{ServerMessage, add_protocol, build_server_app};
+    use std::sync::mpsc::channel;
+    let mut source = Server::new(&config());
+    source.send(ClientMessage::ViewRegion {
+        min: IVec3::ZERO,
+        max: IVec3::splat(4),
+    });
+    let tier = *source.app.world().resource::<RequestedView>();
+    let anchor = IVec3::new(200, 123, 12);
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("source");
+    let resaved = dir.path().join("resaved");
+    save_world(source.app.world_mut(), &path, anchor).unwrap();
+    let mut app = build_server_app(&config());
+    assert_eq!(load_world(app.world_mut(), &path).unwrap(), anchor);
+    let (commands, rx) = channel();
+    let (tx, messages) = channel();
+    add_protocol(&mut app, rx, tx);
+    assert!(
+        messages
+            .try_iter()
+            .any(|m| matches!(m, ServerMessage::WorldReset {view: Some(p), ..} if p == anchor))
+    );
+    commands.send(ClientMessage::Save(resaved.clone())).unwrap();
+    app.update();
+    let mut reader = noumena_save::SaveReader::open(&resaved).unwrap();
+    assert_eq!(reader.header().view, anchor.to_array());
+    assert_eq!(*app.world().resource::<RequestedView>(), tier);
+    assert_eq!(
+        reader.take_ecology().view,
+        noumena_save::SaveReader::open(&path)
+            .unwrap()
+            .take_ecology()
+            .view
+    );
+    commands
+        .send(ClientMessage::ViewRegion {
+            min: anchor,
+            max: anchor + IVec3::ONE,
+        })
+        .unwrap();
+    app.update();
+    assert_ne!(*app.world().resource::<RequestedView>(), tier);
+}

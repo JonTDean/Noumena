@@ -106,22 +106,19 @@ fn main() -> ExitCode {
             }
         }
     };
-    let view = if let Some(path) = cli.load {
+    if let Some(path) = cli.load {
         match load_world(app.world_mut(), &path) {
-            Ok(view) => {
+            Ok(_) => {
                 if let Some(speed) = cli.speed {
                     app.insert_resource(speed);
                 }
-                view
             }
             Err(error) => {
                 eprintln!("noumena-server: cannot load {}: {error}", path.display());
                 return ExitCode::from(2);
             }
         }
-    } else {
-        Default::default()
-    };
+    }
     #[cfg(feature = "dev")]
     if let Some(pos) = cli.breach
         && let Err(error) = noumena_server::debug_breach(app.world_mut(), pos)
@@ -145,6 +142,7 @@ fn main() -> ExitCode {
         }
         return ExitCode::FAILURE;
     }
+    let view = noumena_server::camera_tile(app.world());
     if let Some(path) = cli.save_on_exit
         && let Err(error) = save_world(app.world_mut(), &path, view)
     {
