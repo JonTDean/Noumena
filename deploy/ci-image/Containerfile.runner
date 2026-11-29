@@ -1,0 +1,42 @@
+# Build after the shared CI image; pass its immutable digest as CI_IMAGE.
+ARG CI_IMAGE=registry.internal.obaven.org/noumena/ci:moon2.6.0-rust1.100.1
+FROM ${CI_IMAGE}
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+USER 0
+ARG RUNNER_VERSION=2.338.2
+ARG RUNNER_SHA256=baebf204307bac6193480852732f0aba2ae97b6c5597c244f4d5558390147c40
+ARG CRANE_VERSION=0.20.3
+ARG CRANE_SHA256=36c67a932f489b3f2724b64af90b599a8ef2aa7b004872597373c0ad694dc059
+ARG ZIG_VERSION=0.14.1
+ARG ZIG_SHA256=24aeeec8af16c381934a6cd7d95c807a8cb2cf7df9fa40d359aa884195c4716c
+# hadolint ignore=DL3008
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      python3 gh libicu72 libkrb5-3 libssl3 zlib1g liblttng-ust1 libunwind8 \
+    && rm -rf /var/lib/apt/lists/*
+RUN curl -fsSL --retry 3 -o /tmp/crane.tgz \
+      "https://github.com/google/go-containerregistry/releases/download/v${CRANE_VERSION}/go-containerregistry_Linux_x86_64.tar.gz" \
+    && echo "${CRANE_SHA256}  /tmp/crane.tgz" | sha256sum -c - \
+    && tar -xzf /tmp/crane.tgz -C /usr/local/bin crane \
+    && rm /tmp/crane.tgz
+RUN curl -fsSL --retry 3 -o /tmp/zig.tar.xz \
+      "https://ziglang.org/download/${ZIG_VERSION}/zig-x86_64-linux-${ZIG_VERSION}.tar.xz" \
+    && echo "${ZIG_SHA256}  /tmp/zig.tar.xz" | sha256sum -c - \
+    && tar -xf /tmp/zig.tar.xz -C /opt \
+    && ln -s "/opt/zig-x86_64-linux-${ZIG_VERSION}/zig" /usr/local/bin/zig \
+    && rm /tmp/zig.tar.xz
+RUN CARGO_BUILD_JOBS=4 CARGO_HOME=/usr/local/cargo cargo install --locked cargo-zigbuild@0.24.1 \
+    && rustup target add aarch64-unknown-linux-gnu \
+    && rm -rf /usr/local/cargo/registry /usr/local/cargo/git
+RUN mkdir -p /home/runner \
+    && curl -fsSL --retry 3 -o /tmp/runner.tgz \
+      "https://github.com/actions/runner/releases/download/v${RUNNER_VERSION}/actions-runner-linux-x64-${RUNNER_VERSION}.tar.gz" \
+    && echo "${RUNNER_SHA256}  /tmp/runner.tgz" | sha256sum -c - \
+    && tar -xzf /tmp/runner.tgz -C /home/runner \
+    && rm /tmp/runner.tgz \
+    && chown -R 1000:1000 /home/runner
+COPY deploy/ci-image/runner-start.sh /usr/local/bin/noumena-runner-start
+RUN chmod 0755 /usr/local/bin/noumena-runner-start
+USER 1000
+ENV HOME=/home/runner CARGO_HOME=/home/runner/.cargo
+WORKDIR /home/runner
+ENTRYPOINT ["/usr/local/bin/noumena-runner-start"]

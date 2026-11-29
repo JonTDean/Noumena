@@ -1,0 +1,20 @@
+# Keep the Linux x86_64 release's glibc 2.35 baseline.
+FROM rust:1.100-bookworm AS rust
+FROM ubuntu:22.04
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+# hadolint ignore=DL3008
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      ca-certificates curl git gcc g++ make pkg-config python3 xz-utils \
+      libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev libx11-dev \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=rust /usr/local/rustup /usr/local/rustup
+COPY --from=rust /usr/local/cargo /usr/local/cargo
+ENV RUSTUP_HOME=/usr/local/rustup CARGO_HOME=/usr/local/cargo
+ENV PATH=/usr/local/cargo/bin:$PATH
+WORKDIR /tmp/toolchain
+COPY rust-toolchain.toml ./
+RUN cargo --version && rustup default "$(rustup show active-toolchain | cut -d' ' -f1)" \
+    && useradd --create-home --uid 1000 builder
+USER 1000
+ENV HOME=/home/builder CARGO_HOME=/home/builder/.cargo
+WORKDIR /home/builder

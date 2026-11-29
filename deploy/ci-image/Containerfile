@@ -47,6 +47,10 @@ RUN BIN_DIR=/usr/local/bin /tmp/install-linters.sh \
 
 RUN useradd --create-home --uid 1000 --shell /bin/bash ci \
     && mkdir -p /opt/proto && chown ci:ci /opt/proto
+# The Kubernetes CI adapter and its regression tests use only Python's stdlib.
+# hadolint ignore=DL3008
+RUN apt-get update && apt-get install -y --no-install-recommends python3 \
+    && rm -rf /var/lib/apt/lists/*
 USER 1000
 ENV HOME=/home/ci PROTO_HOME=/opt/proto CARGO_HOME=/home/ci/.cargo
 ENV PATH=/home/ci/.cargo/bin:/opt/proto/bin:/opt/proto/shims:/usr/local/cargo/bin:$PATH
