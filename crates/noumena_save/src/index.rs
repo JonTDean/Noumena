@@ -8,12 +8,13 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 use xxhash_rust::xxh3::xxh3_64;
 
+use crate::ecology::EcologyData;
 use crate::header::{SleepCounters, decode_header, read_block};
 use crate::{MAGIC, SAVE_FORMAT_VERSION, SaveError, SaveHeader, migrate};
 
 mod metadata;
 mod write;
-pub use write::{write_save, write_save_indexed, write_save_with_sleep};
+pub use write::{write_save, write_save_ecology, write_save_indexed, write_save_with_sleep};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 struct IndexEntry {
@@ -30,6 +31,7 @@ pub struct SaveReader {
     file: File,
     header: SaveHeader,
     sleep: SleepCounters,
+    ecology: EcologyData,
     order: Vec<[i32; 3]>,
     index: BTreeMap<[i32; 3], IndexEntry>,
     chunks_start: u64,
@@ -54,12 +56,18 @@ impl SaveReader {
         let mut version = [0u8; 4];
         file.read_exact(&mut version)?;
         let version = u32::from_le_bytes(version);
-        if version > SAVE_FORMAT_VERSION {
-            return Err(SaveError::UnsupportedVersion {
-                found: version,
-                supported: SAVE_FORMAT_VERSION,
-            });
-        }
+        // Dispatch before decoding: v1 has the frozen terrain header/index and no ecology block.
+        let has_ecology = match version {
+            1 => false,
+            2 => true,
+            0 => return Err(SaveError::Corrupt("format zero never existed".into())),
+            found => {
+                return Err(SaveError::UnsupportedVersion {
+                    found,
+                    supported: SAVE_FORMAT_VERSION,
+                });
+            }
+        };
         let (header, sleep) = decode_header(&read_block(&mut file, file_len, "header")?)?;
         if header.format_version != version {
             return Err(SaveError::Corrupt(
@@ -68,6 +76,17 @@ impl SaveReader {
         }
         let header = migrate::upgrade(header)?;
         let (entries, hashes) = metadata::decode(&read_block(&mut file, file_len, "index")?)?;
+        let ecology = if has_ecology {
+            let bytes = read_block(&mut file, file_len, "ecology")?;
+            let (data, trailing) = postcard::take_from_bytes(&bytes)
+                .map_err(|e| SaveError::Corrupt(format!("unreadable ecology: {e}")))?;
+            if !trailing.is_empty() {
+                return Err(SaveError::Corrupt("trailing ecology bytes".into()));
+            }
+            data
+        } else {
+            EcologyData::default()
+        };
         let chunks_start = file.stream_position()?;
         let mut index = BTreeMap::new();
         for entry in &entries {
@@ -90,6 +109,7 @@ impl SaveReader {
             file,
             header,
             sleep,
+            ecology,
             order,
             index,
             chunks_start,
@@ -101,6 +121,11 @@ impl SaveReader {
     #[must_use]
     pub fn header(&self) -> &SaveHeader {
         &self.header
+    }
+
+    /// Move the authoritative payload out before the chunk store retains this reader.
+    pub fn take_ecology(&mut self) -> EcologyData {
+        std::mem::take(&mut self.ecology)
     }
 
     /// The optional liquid quiet counters stored by the server.

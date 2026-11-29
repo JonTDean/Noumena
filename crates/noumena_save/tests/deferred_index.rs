@@ -4,7 +4,7 @@ use serde::Deserialize;
 fn sample() -> SaveData {
     SaveData {
         header: SaveHeader {
-            format_version: 1,
+            format_version: noumena_save::SAVE_FORMAT_VERSION,
             game_version: "0.1.0".into(),
             seed: 1,
             config: [256, 256, 32, 20, 20],
@@ -46,7 +46,7 @@ fn indexed_hashes_are_optional_and_payload_reads_stay_lazy() {
 }
 
 #[test]
-fn indexed_extension_remains_readable_by_the_original_v1_decoder() {
+fn index_offsets_start_after_the_checked_ecology_block() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("world.nsave");
     let data = sample();
@@ -66,7 +66,9 @@ fn indexed_extension_remains_readable_by_the_original_v1_decoder() {
     assert_eq!(legacy.len(), 2);
     for (entry, (coord, payload)) in legacy.iter().zip(&data.chunks) {
         assert_eq!(entry.coord, *coord);
-        let start = index_at + 12 + index_len + entry.offset as usize;
+        let ecology_at = index_at + 12 + index_len;
+        let ecology_len = u32::from_le_bytes(bytes[ecology_at..ecology_at + 4].try_into().unwrap());
+        let start = ecology_at + 12 + ecology_len as usize + entry.offset as usize;
         let actual = &bytes[start..start + entry.len as usize];
         assert_eq!(actual, payload);
         assert_eq!(entry.checksum, xxhash_rust::xxh3::xxh3_64(actual));

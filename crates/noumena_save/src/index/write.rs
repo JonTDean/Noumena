@@ -1,5 +1,6 @@
 //! Atomic writing of the versioned header, indexed payloads and optional metadata.
 use super::IndexEntry;
+use crate::ecology::EcologyData;
 use crate::header::{SLEEP_TAG, write_block};
 use crate::{MAGIC, SAVE_FORMAT_VERSION, SaveData, SaveError};
 use serde::Serialize;
@@ -16,7 +17,13 @@ fn encode(
     data: &SaveData,
     sleep: &[([i32; 3], u16)],
     hashes: Option<&[([i32; 3], u64)]>,
+    ecology: &EcologyData,
 ) -> Result<Vec<u8>, SaveError> {
+    if data.header.format_version != SAVE_FORMAT_VERSION {
+        return Err(SaveError::Corrupt(
+            "writer requires a current header".into(),
+        ));
+    }
     let mut index = Vec::with_capacity(data.chunks.len());
     let mut offset = 0u64;
     for (coord, bytes) in &data.chunks {
@@ -40,13 +47,14 @@ fn encode(
     }
     write_block(&mut out, &header)?;
     write_block(&mut out, &super::metadata::encode(&index, hashes)?)?;
+    write_block(&mut out, &to_postcard(ecology)?)?;
     for (_, bytes) in &data.chunks {
         out.extend_from_slice(bytes);
     }
     Ok(out)
 }
 
-/// Writes a version 1 save atomically, without optional liquid sleep counters.
+/// Writes a world-only save atomically, without optional liquid sleep counters.
 pub fn write_save(path: &Path, data: &SaveData) -> Result<(), SaveError> {
     write_save_with_sleep(path, data, &[])
 }
@@ -57,10 +65,10 @@ pub fn write_save_with_sleep(
     data: &SaveData,
     sleep: &[([i32; 3], u16)],
 ) -> Result<(), SaveError> {
-    write(path, data, sleep, None)
+    write(path, data, sleep, None, &EcologyData::default())
 }
 
-/// Writes a backward-readable v1 index extension with every chunk's logical hash.
+/// Writes the index extension with every chunk's logical hash.
 /// Hashes are commitments; consumers still validate the corresponding payload on demand.
 pub fn write_save_indexed(
     path: &Path,
@@ -68,7 +76,18 @@ pub fn write_save_indexed(
     sleep: &[([i32; 3], u16)],
     hashes: &[([i32; 3], u64)],
 ) -> Result<(), SaveError> {
-    write(path, data, sleep, Some(hashes))
+    write_save_ecology(path, data, sleep, hashes, &EcologyData::default())
+}
+
+/// Writes the complete server state, including all ecology records and tier context.
+pub fn write_save_ecology(
+    path: &Path,
+    data: &SaveData,
+    sleep: &[([i32; 3], u16)],
+    hashes: &[([i32; 3], u64)],
+    ecology: &EcologyData,
+) -> Result<(), SaveError> {
+    write(path, data, sleep, Some(hashes), ecology)
 }
 
 fn write(
@@ -76,8 +95,9 @@ fn write(
     data: &SaveData,
     sleep: &[([i32; 3], u16)],
     hashes: Option<&[([i32; 3], u64)]>,
+    ecology: &EcologyData,
 ) -> Result<(), SaveError> {
-    let bytes = encode(data, sleep, hashes)?;
+    let bytes = encode(data, sleep, hashes, ecology)?;
     let dir = path
         .parent()
         .filter(|d| !d.as_os_str().is_empty())
