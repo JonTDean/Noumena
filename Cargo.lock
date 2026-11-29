@@ -4104,6 +4104,7 @@ dependencies = [
  "bevy_ecs",
  "bevy_math",
  "bevy_time",
+ "noumena_core",
  "noumena_sim",
  "noumena_world",
 ]
@@ -4159,6 +4160,7 @@ dependencies = [
  "criterion",
  "noumena_core",
  "noumena_world",
+ "serde",
 ]
 
 [[package]]

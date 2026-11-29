@@ -13,7 +13,7 @@ use noumena_server::health::{probe_health, spawn_health_server};
 use noumena_server::{
     ServerConfig, add_tick_mirror, build_server_app, frame_duration, run_until_exit, status,
 };
-use noumena_sim::TickPacing;
+use noumena_sim::{SimSpeed, TickPacing};
 use noumena_world::WorldConfig;
 
 #[derive(Parser)]
@@ -37,6 +37,9 @@ struct Cli {
     /// World height in levels: a multiple of 16. Sea level stays at five eighths of it.
     #[arg(long, default_value_t = 64)]
     levels: u32,
+    /// Simulation speed: paused, 1, 2 or 3 (times --tps).
+    #[arg(long, default_value = "1")]
+    speed: SimSpeed,
     /// Serve the health endpoint on this address.
     #[arg(long, env = "NOUMENA_HEALTH_ADDR")]
     health_addr: Option<SocketAddr>,
@@ -68,6 +71,7 @@ fn main() -> ExitCode {
         pacing,
         max_ticks: cli.ticks,
         world: WorldConfig::with_levels(cli.levels),
+        speed: cli.speed,
     };
     if let Err(e) = config.world.validate() {
         eprintln!("noumena-server: invalid --levels {}: {e}", cli.levels);

@@ -5,6 +5,7 @@ use bevy_ecs::prelude::*;
 use bevy_ecs::schedule::ScheduleLabel;
 use bevy_time::Time;
 use noumena_core::SimTick;
+use serde::{Deserialize, Serialize};
 
 /// The schedule that holds every simulation system. It runs once per tick.
 #[derive(ScheduleLabel, Debug, Clone, PartialEq, Eq, Hash)]
@@ -20,7 +21,59 @@ pub enum TickPacing {
     Fixed { ticks_per_second: u32 },
 }
 
-/// The most ticks one update may run. Any backlog beyond this is dropped, so a slow
+/// How fast the simulation runs relative to its tick rate. Speed changes only how many ticks run per
+/// second, never what a tick does.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum SimSpeed {
+    Paused,
+    #[default]
+    X1,
+    X2,
+    X3,
+}
+
+impl SimSpeed {
+    /// 0 when paused, otherwise 1, 2 or 3.
+    #[must_use]
+    pub fn multiplier(self) -> u32 {
+        match self {
+            SimSpeed::Paused => 0,
+            SimSpeed::X1 => 1,
+            SimSpeed::X2 => 2,
+            SimSpeed::X3 => 3,
+        }
+    }
+
+    /// The speed's byte in saves and messages: its multiplier.
+    #[must_use]
+    pub fn as_u8(self) -> u8 {
+        self.multiplier() as u8
+    }
+
+    #[must_use]
+    pub fn from_u8(value: u8) -> Option<SimSpeed> {
+        [SimSpeed::Paused, SimSpeed::X1, SimSpeed::X2, SimSpeed::X3]
+            .get(usize::from(value))
+            .copied()
+    }
+}
+
+impl std::str::FromStr for SimSpeed {
+    type Err = String;
+
+    /// Parses `paused`, `1`, `2` or `3`.
+    fn from_str(s: &str) -> Result<SimSpeed, String> {
+        match s {
+            "paused" => Ok(SimSpeed::Paused),
+            "1" => Ok(SimSpeed::X1),
+            "2" => Ok(SimSpeed::X2),
+            "3" => Ok(SimSpeed::X3),
+            _ => Err(format!("speed must be paused, 1, 2 or 3, not {s:?}")),
+        }
+    }
+}
+
+/// The most ticks one update may run at 1×. Any backlog beyond this is dropped, so a slow
 /// machine falls behind real time instead of spiralling.
 pub const MAX_CATCHUP_TICKS: u32 = 8;
 
@@ -45,17 +98,23 @@ impl SimDriver {
         }
     }
 
-    /// How many ticks are due this update, given the elapsed time.
-    fn due(&mut self, elapsed_nanos: u128) -> u32 {
+    /// How many ticks are due this update, given the elapsed time and speed. A pause accrues no
+    /// ticks, so resuming never bursts.
+    fn due(&mut self, elapsed_nanos: u128, speed: SimSpeed) -> u32 {
+        let multiplier = speed.multiplier();
+        if multiplier == 0 {
+            return 0;
+        }
         match self.pacing {
             TickPacing::Unlimited => 1,
             TickPacing::Fixed { ticks_per_second } => {
-                self.accumulated += elapsed_nanos * u128::from(ticks_per_second);
+                let rate = u128::from(ticks_per_second) * u128::from(multiplier);
+                self.accumulated += elapsed_nanos * rate;
                 let due = self.accumulated / NANOS_PER_SECOND;
                 self.accumulated %= NANOS_PER_SECOND;
                 u32::try_from(due)
                     .unwrap_or(u32::MAX)
-                    .min(MAX_CATCHUP_TICKS)
+                    .min(MAX_CATCHUP_TICKS * multiplier)
             }
         }
     }
@@ -71,12 +130,16 @@ pub fn run_tick(world: &mut World) {
 /// Runs the ticks due this update and requests exit once `max_ticks` is reached.
 pub(crate) fn drive_sim(world: &mut World) {
     let elapsed = world.resource::<Time>().delta().as_nanos();
+    let speed = world
+        .get_resource::<SimSpeed>()
+        .copied()
+        .unwrap_or_default();
     let due = {
         let mut driver = world.resource_mut::<SimDriver>();
         if driver.finished {
             return;
         }
-        driver.due(elapsed)
+        driver.due(elapsed, speed)
     };
     for _ in 0..due {
         if reached_max(world) {

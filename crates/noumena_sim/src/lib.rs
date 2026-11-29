@@ -13,10 +13,10 @@ use bevy_ecs::schedule::{LogLevel, ScheduleBuildSettings};
 use noumena_core::{RngStreams, SimSeed, SimTick};
 
 pub use hash::{StateHashAppExt, StateHashRegistry, world_state_hash};
-pub use tick::{MAX_CATCHUP_TICKS, SimTickSchedule, TickPacing, run_tick};
+pub use tick::{MAX_CATCHUP_TICKS, SimSpeed, SimTickSchedule, TickPacing, run_tick};
 pub use world::{ViewChunks, WorldPlugin, WorldSet};
 
-/// Adds the simulation: seed, tick counter, random streams, the tick schedule (with
+/// Adds the simulation: seed, tick counter, random streams, speed (1×), the tick schedule (with
 /// ambiguity detection set to error) and the driver that runs ticks from `Update`.
 pub struct SimPlugin {
     pub seed: u64,
@@ -32,6 +32,7 @@ impl Plugin for SimPlugin {
         app.insert_resource(seed)
             .insert_resource(SimTick::default())
             .insert_resource(RngStreams::new(seed))
+            .init_resource::<SimSpeed>()
             .init_resource::<StateHashRegistry>()
             .insert_resource(tick::SimDriver::new(self.pacing, self.max_ticks))
             .init_schedule(SimTickSchedule)

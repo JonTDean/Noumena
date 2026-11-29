@@ -16,6 +16,7 @@ bevy_ecs.workspace = true
 bevy_math.workspace = true
 
 [dev-dependencies]
+noumena_core = { path = "../noumena_core" }
 bevy_time.workspace = true
 
 [lints]
