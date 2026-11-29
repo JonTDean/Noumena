@@ -12,7 +12,11 @@ fn to_postcard<T: Serialize + ?Sized>(value: &T) -> Result<Vec<u8>, SaveError> {
     postcard::to_stdvec(value).map_err(|e| SaveError::Corrupt(e.to_string()))
 }
 
-fn encode(data: &SaveData, sleep: &[([i32; 3], u16)]) -> Result<Vec<u8>, SaveError> {
+fn encode(
+    data: &SaveData,
+    sleep: &[([i32; 3], u16)],
+    hashes: Option<&[([i32; 3], u64)]>,
+) -> Result<Vec<u8>, SaveError> {
     let mut index = Vec::with_capacity(data.chunks.len());
     let mut offset = 0u64;
     for (coord, bytes) in &data.chunks {
@@ -35,7 +39,7 @@ fn encode(data: &SaveData, sleep: &[([i32; 3], u16)]) -> Result<Vec<u8>, SaveErr
         header.extend_from_slice(&to_postcard(sleep)?);
     }
     write_block(&mut out, &header)?;
-    write_block(&mut out, &to_postcard(&index)?)?;
+    write_block(&mut out, &super::metadata::encode(&index, hashes)?)?;
     for (_, bytes) in &data.chunks {
         out.extend_from_slice(bytes);
     }
@@ -53,7 +57,27 @@ pub fn write_save_with_sleep(
     data: &SaveData,
     sleep: &[([i32; 3], u16)],
 ) -> Result<(), SaveError> {
-    let bytes = encode(data, sleep)?;
+    write(path, data, sleep, None)
+}
+
+/// Writes a backward-readable v1 index extension with every chunk's logical hash.
+/// Hashes are commitments; consumers still validate the corresponding payload on demand.
+pub fn write_save_indexed(
+    path: &Path,
+    data: &SaveData,
+    sleep: &[([i32; 3], u16)],
+    hashes: &[([i32; 3], u64)],
+) -> Result<(), SaveError> {
+    write(path, data, sleep, Some(hashes))
+}
+
+fn write(
+    path: &Path,
+    data: &SaveData,
+    sleep: &[([i32; 3], u16)],
+    hashes: Option<&[([i32; 3], u64)]>,
+) -> Result<(), SaveError> {
+    let bytes = encode(data, sleep, hashes)?;
     let dir = path
         .parent()
         .filter(|d| !d.as_os_str().is_empty())

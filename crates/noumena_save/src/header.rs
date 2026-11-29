@@ -62,11 +62,6 @@ pub(crate) fn read_block<R: Read + Seek>(
     Ok(payload)
 }
 
-pub(crate) fn decode<'a, T: Deserialize<'a>>(bytes: &'a [u8], what: &str) -> Result<T, SaveError> {
-    postcard::from_bytes(bytes)
-        .map_err(|e| SaveError::Corrupt(format!("the {what} is unreadable: {e}")))
-}
-
 /// Optional extension after the original v1 header fields.
 pub(crate) const SLEEP_TAG: &[u8; 4] = b"LQT1";
 

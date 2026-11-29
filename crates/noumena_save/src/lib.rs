@@ -17,7 +17,7 @@ pub mod migrate;
 use std::fmt;
 
 pub use header::SaveHeader;
-pub use index::{SaveReader, write_save, write_save_with_sleep};
+pub use index::{SaveReader, write_save, write_save_indexed, write_save_with_sleep};
 
 pub const SAVE_FORMAT_VERSION: u32 = 1;
 pub const MAGIC: [u8; 8] = *b"NOUMENA\0";

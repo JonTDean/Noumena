@@ -8,11 +8,12 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 use xxhash_rust::xxh3::xxh3_64;
 
-use crate::header::{SleepCounters, decode, decode_header, read_block};
+use crate::header::{SleepCounters, decode_header, read_block};
 use crate::{MAGIC, SAVE_FORMAT_VERSION, SaveError, SaveHeader, migrate};
 
+mod metadata;
 mod write;
-pub use write::{write_save, write_save_with_sleep};
+pub use write::{write_save, write_save_indexed, write_save_with_sleep};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 struct IndexEntry {
@@ -24,6 +25,7 @@ struct IndexEntry {
 }
 
 /// An open save: its header and index are read and checked; chunks are read when asked for.
+#[derive(Debug)]
 pub struct SaveReader {
     file: File,
     header: SaveHeader,
@@ -31,6 +33,8 @@ pub struct SaveReader {
     order: Vec<[i32; 3]>,
     index: BTreeMap<[i32; 3], IndexEntry>,
     chunks_start: u64,
+    hashes: Option<metadata::ChunkHashes>,
+    payload_reads: usize,
 }
 
 impl SaveReader {
@@ -63,7 +67,7 @@ impl SaveReader {
             ));
         }
         let header = migrate::upgrade(header)?;
-        let entries: Vec<IndexEntry> = decode(&read_block(&mut file, file_len, "index")?, "index")?;
+        let (entries, hashes) = metadata::decode(&read_block(&mut file, file_len, "index")?)?;
         let chunks_start = file.stream_position()?;
         let mut index = BTreeMap::new();
         for entry in &entries {
@@ -89,6 +93,8 @@ impl SaveReader {
             order,
             index,
             chunks_start,
+            hashes,
+            payload_reads: 0,
         })
     }
 
@@ -109,11 +115,22 @@ impl SaveReader {
         self.order.clone()
     }
 
+    /// Logical hash commitments, when written by a deferred-load-aware writer.
+    pub fn chunk_hashes(&self) -> Option<&[([i32; 3], u64)]> {
+        self.hashes.as_deref()
+    }
+
+    /// Actual indexed payload read attempts; opening the header/index does not read payloads.
+    pub fn payload_reads(&self) -> usize {
+        self.payload_reads
+    }
+
     /// One chunk's bytes, checked against its checksum; `None` if the save doesn't hold it.
     pub fn chunk(&mut self, coord: [i32; 3]) -> Result<Option<Vec<u8>>, SaveError> {
         let Some(entry) = self.index.get(&coord).copied() else {
             return Ok(None);
         };
+        self.payload_reads += 1;
         self.file
             .seek(SeekFrom::Start(self.chunks_start + entry.offset))?;
         let mut bytes = vec![0; entry.len as usize];

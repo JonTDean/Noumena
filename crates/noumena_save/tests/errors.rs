@@ -44,9 +44,7 @@ fn newer_version_refused() {
     let (path, mut bytes) = saved(dir.path());
     bytes[8..12].copy_from_slice(&2u32.to_le_bytes());
     fs::write(&path, &bytes).unwrap();
-    let error = SaveReader::open(&path)
-        .err()
-        .expect("a newer save is refused");
+    let error = SaveReader::open(&path).expect_err("a newer save is refused");
     assert!(
         matches!(
             error,
