@@ -4280,6 +4280,7 @@ dependencies = [
  "bevy_time",
  "criterion",
  "noumena_core",
+ "noumena_navigation",
  "noumena_world",
  "serde",
 ]

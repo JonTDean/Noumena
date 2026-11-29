@@ -1,3 +1,71 @@
 //! Deterministic ecology of bounded surface habitats.
 mod seed;
+mod state;
+
 pub use seed::{Habitat, SeedPlan};
+pub use state::{EcologyConfig, EcologyState, LifeId, Plant, PlantSpecies};
+
+use bevy_app::{App, Plugin};
+use bevy_ecs::prelude::*;
+use noumena_core::StateHasher;
+use noumena_world::{ChunkStore, MaterialRegistry, WorldGen};
+
+use crate::StateHashAppExt;
+
+/// Installs empty authoritative state. New world creation explicitly calls seed_habitat.
+pub struct EcologyPlugin;
+
+impl Plugin for EcologyPlugin {
+    fn build(&self, app: &mut App) {
+        app.init_resource::<EcologyConfig>()
+            .init_resource::<EcologyState>()
+            .add_state_hash_contributor("ecology", hash_ecology);
+    }
+}
+
+fn hash_ecology(world: &mut World, hash: &mut StateHasher) {
+    world.resource::<EcologyConfig>().write_hash(hash);
+    world.resource::<EcologyState>().write_hash(hash);
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SeedReport {
+    pub requested: u32,
+    pub placed: u32,
+}
+
+impl SeedReport {
+    pub fn shortfall(self) -> u32 {
+        self.requested - self.placed
+    }
+}
+
+/// Seeds one fresh world atomically. Invalid configuration, repeated seeding, exhausted IDs or
+/// unreadable terrain leave all ecology and timing untouched. An unsuitable habitat succeeds empty.
+pub fn seed_habitat(
+    generator: &WorldGen,
+    store: &mut ChunkStore,
+    registry: &MaterialRegistry,
+    config: &EcologyConfig,
+    state: &mut EcologyState,
+    t: u64,
+) -> Result<SeedReport, String> {
+    if state.habitat().is_some() || state.last_id() != 0 {
+        return Err("habitat already established".into());
+    }
+    let plan = SeedPlan::new(generator, config.habitat_side)?;
+    let sites = plan
+        .sites(
+            store,
+            registry,
+            config.initial_plants,
+            config.plants_per_chunk,
+        )
+        .map_err(|e| e.to_string())?;
+    let placed = sites.len() as u32;
+    state.establish(plan.habitat, &sites, generator.seed, config, t)?;
+    Ok(SeedReport {
+        requested: config.initial_plants,
+        placed,
+    })
+}

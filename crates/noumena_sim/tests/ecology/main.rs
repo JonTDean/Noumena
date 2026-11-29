@@ -1,1 +1,2 @@
+mod plants;
 mod seed;
