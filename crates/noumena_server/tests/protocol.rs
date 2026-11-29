@@ -170,6 +170,9 @@ fn edit(server: &mut Server, pos: IVec3) {
         });
 }
 
+#[path = "scenarios/wire.rs"]
+mod wire;
+
 #[test]
 fn viewing_a_neighbour_does_not_change_liquid_wakeup() {
     let at = IVec3::new(144, 144, 8);

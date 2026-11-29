@@ -126,6 +126,9 @@ fn rejected_load_preserves_world() {
     assert_eq!(status(&mut server.app), before);
 }
 
+#[path = "scenarios/flood.rs"]
+mod flood;
+
 #[test]
 fn load_publishes_the_saved_material_order_before_slices() {
     use noumena_save::write_save;
