@@ -117,13 +117,24 @@ impl<'a> SeedPlan<'a> {
         requested: u32,
         per_chunk: u16,
     ) -> Result<Vec<IVec3>, CodecError> {
+        self.species_sites(store, registry, requested, per_chunk, b"plant-site")
+    }
+
+    pub(super) fn species_sites(
+        &self,
+        store: &mut ChunkStore,
+        registry: &MaterialRegistry,
+        requested: u32,
+        per_chunk: u16,
+        label: &[u8],
+    ) -> Result<Vec<IVec3>, CodecError> {
         store.prepare_chunks(self.required_chunks())?;
         let soil = Soil::new(registry);
         let mut eligible = Vec::new();
         for &p in &self.columns {
             let chunk = store.try_chunk(self.generator, ChunkCoord::of(p))?;
             if soil.supports(chunk.get(ChunkCoord::local_index(p))) {
-                eligible.push((rank(b"plant-site", self.generator.seed, p), p));
+                eligible.push((rank(label, self.generator.seed, p), p));
             }
         }
         eligible.sort_unstable_by_key(|&(key, p)| (key, p.z, p.y, p.x));

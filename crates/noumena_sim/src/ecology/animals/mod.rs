@@ -120,11 +120,12 @@ pub fn seed_animals(
         return Err("animal founders require established habitat".into());
     }
     let sites = plan
-        .sites(
+        .species_sites(
             store,
             registry,
             config.initial_animals,
             config.animals_per_chunk,
+            b"grazer-site",
         )
         .map_err(|e| e.to_string())?;
     let placed = sites.len() as u32;

@@ -48,3 +48,25 @@ fn animal_founders_share_ids_use_local_capacity_and_preserve_absolute_timing() {
     }
     assert!(founders(&mut app, 7).is_err());
 }
+
+#[test]
+fn grazer_founders_use_their_own_reproducible_site_sample() {
+    let mut app = garden(EcologyConfig {
+        initial_animals: 12,
+        initial_plants: 12,
+        ..Default::default()
+    });
+    seed(&mut app, 0).unwrap();
+    founders(&mut app, 0).unwrap();
+    let state = app.world().resource::<EcologyState>();
+    let plants: Vec<_> = state.plants().values().map(|p| p.position).collect();
+    let herd: Vec<_> = state.animals().values().map(|a| a.position).collect();
+    assert_ne!(plants, herd);
+    let mut replay = garden(app.world().resource::<EcologyConfig>().clone());
+    seed(&mut replay, 0).unwrap();
+    founders(&mut replay, 0).unwrap();
+    assert_eq!(
+        noumena_sim::world_state_hash(app.world_mut()),
+        noumena_sim::world_state_hash(replay.world_mut())
+    );
+}
