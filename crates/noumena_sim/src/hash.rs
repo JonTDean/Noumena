@@ -1,5 +1,6 @@
 //! The world state hash: the tick plus every registered contributor, in order.
 
+pub(crate) mod life;
 use bevy_app::App;
 use bevy_ecs::prelude::*;
 use noumena_core::{SimTick, StateHash, StateHasher};

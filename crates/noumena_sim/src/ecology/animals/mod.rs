@@ -85,21 +85,20 @@ impl Herd {
         h.write_u64(self.seeded.into());
         h.write_u64(self.records.len() as u64);
         for (&id, a) in &self.records {
-            h.write_u64(id);
-            h.write_bytes(&[a.species as u8]);
-            for v in a.position.to_array() {
-                h.write_bytes(&v.to_le_bytes());
-            }
-            for n in [
-                a.age_ticks.into(),
-                a.hunger.into(),
-                a.fatigue.into(),
-                a.reproduce_after,
-                a.last_accounted,
-                a.next_update,
-            ] {
-                h.write_u64(n);
-            }
+            crate::hash::life::record(
+                h,
+                id,
+                a.species as u8,
+                a.position,
+                [
+                    a.age_ticks.into(),
+                    a.hunger.into(),
+                    a.fatigue.into(),
+                    a.reproduce_after,
+                    a.last_accounted,
+                    a.next_update,
+                ],
+            );
             match a.activity {
                 AnimalActivity::Wandering => h.write_bytes(&[0]),
                 AnimalActivity::Seeking(id) => {
