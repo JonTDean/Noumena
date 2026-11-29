@@ -9,13 +9,15 @@ use std::sync::mpsc::Sender;
 use bevy_app::{App, PostUpdate};
 use bevy_ecs::prelude::*;
 use noumena_core::SimTick;
-use noumena_sim::world_state_hash;
+use noumena_sim::{SimSpeed, world_state_hash};
+use serde::{Deserialize, Serialize};
 
-/// The tick and world state hash at one moment.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// The tick, world state hash and speed at one moment.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ServerStatus {
     pub tick: u64,
     pub state_hash: u64,
+    pub speed: SimSpeed,
 }
 
 impl fmt::Display for ServerStatus {
@@ -24,11 +26,12 @@ impl fmt::Display for ServerStatus {
     }
 }
 
-fn status_of(world: &mut World) -> ServerStatus {
+pub(crate) fn status_of(world: &mut World) -> ServerStatus {
     let tick = world.resource::<SimTick>().get();
     ServerStatus {
         tick,
         state_hash: world_state_hash(world),
+        speed: *world.resource::<SimSpeed>(),
     }
 }
 

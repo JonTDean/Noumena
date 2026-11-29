@@ -4,6 +4,7 @@
 
 pub mod health;
 mod persistence;
+mod protocol;
 mod status;
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -18,6 +19,7 @@ use noumena_world::WorldConfig;
 #[cfg(feature = "dev")]
 pub use persistence::debug_breach;
 pub use persistence::{load_world, save_world};
+pub use protocol::{ClientMessage, ServerMessage, add_protocol};
 pub use status::{ServerStatus, add_status_sender, add_tick_mirror, status};
 
 /// What the server simulates and how fast.
