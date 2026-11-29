@@ -190,10 +190,24 @@ fn unsettled_lists_written_chunks_and_loaded_ones() {
     );
     let pos = IVec3::new(1000, 1000, 30);
     store.set_tile(&world_gen, pos, marker(&registry));
-    assert_eq!(store.unsettled(), BTreeSet::from([ChunkCoord::of(pos)]));
+    let written = ChunkCoord::of(pos);
+    let mut awake = BTreeSet::from([written]);
+    for step in [
+        IVec3::X,
+        IVec3::NEG_X,
+        IVec3::Y,
+        IVec3::NEG_Y,
+        IVec3::Z,
+        IVec3::NEG_Z,
+    ] {
+        awake.insert(ChunkCoord(written.0 + step));
+    }
+    assert_eq!(store.unsettled(), awake);
     let loaded = chunk(50, 50, 2);
     store.insert_loaded(loaded, Chunk::Uniform(marker(&registry)));
     assert!(store.unsettled().contains(&loaded));
-    store.entry(&world_gen, ChunkCoord::of(pos)).settled = true;
-    assert_eq!(store.unsettled(), BTreeSet::from([loaded]));
+    store.settle(written);
+    awake.remove(&written);
+    awake.insert(loaded);
+    assert_eq!(store.unsettled(), awake);
 }

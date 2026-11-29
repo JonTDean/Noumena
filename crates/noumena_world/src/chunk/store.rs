@@ -139,9 +139,7 @@ impl ChunkStore {
             }
         }
         for step in FACES {
-            if let Some(neighbour) = self.entries.get_mut(&ChunkCoord(coord.0 + step)) {
-                neighbour.settled = false;
-            }
+            self.wake(world_gen, ChunkCoord(coord.0 + step));
         }
     }
 
