@@ -184,3 +184,6 @@ fn viewing_a_neighbour_does_not_change_liquid_wakeup() {
     let awake = |server: &Server| server.app.world().resource::<ChunkStore>().unsettled();
     assert_eq!(awake(&unseen), awake(&viewed));
 }
+
+#[path = "scenarios/stream_budget.rs"]
+mod stream_budget;

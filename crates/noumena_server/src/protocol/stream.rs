@@ -1,6 +1,6 @@
 //! Tracks the tiles actually sent to the client and diffs dirty slices against that copy.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::sync::mpsc::Sender;
 
 use bevy_ecs::prelude::*;
@@ -18,7 +18,6 @@ const TILES_PER_SLICE: usize = (CHUNK_SIZE_XY * CHUNK_SIZE_XY) as usize;
 pub(super) struct Stream {
     frontier: Frontier,
     sent: BTreeMap<Slice, Vec<u32>>,
-    dirty: BTreeSet<Slice>,
     pub view: IVec3,
     pub reset_status: bool,
 }
@@ -35,7 +34,6 @@ impl Stream {
         }
         self.sent
             .retain(|slice, _| bounds.is_some_and(|region| region.contains(*slice)));
-        self.dirty.retain(|slice| self.sent.contains_key(slice));
         world.resource_mut::<ViewChunks>().0 =
             self.sent.keys().map(|slice| slice.coord()).collect();
     }
@@ -50,7 +48,6 @@ impl Stream {
 
     pub fn update(&mut self, world: &mut World, tx: &Sender<ServerMessage>) {
         world.resource_scope(|world, mut store: Mut<ChunkStore>| {
-            self.collect_dirty(&mut store);
             let world_gen = world.resource::<WorldGen>();
             let delta_budget = if self.frontier.is_empty() {
                 SLICES_PER_UPDATE
@@ -77,23 +74,6 @@ impl Stream {
         });
     }
 
-    fn collect_dirty(&mut self, store: &mut ChunkStore) {
-        for (coord, mut levels) in store.take_dirty() {
-            while levels != 0 {
-                let level = coord.0.z * CHUNK_SIZE_Z + levels.trailing_zeros() as i32;
-                levels &= levels - 1;
-                let slice = Slice {
-                    level,
-                    x: coord.0.x,
-                    y: coord.0.y,
-                };
-                if self.sent.contains_key(&slice) {
-                    self.dirty.insert(slice);
-                }
-            }
-        }
-    }
-
     fn send_deltas(
         &mut self,
         tx: &Sender<ServerMessage>,
@@ -101,16 +81,18 @@ impl Stream {
         world_gen: &WorldGen,
         budget: usize,
     ) -> usize {
-        let count = budget.min(self.dirty.len());
-        for _ in 0..count {
-            let slice = self
-                .dirty
-                .pop_first()
-                .expect("count is bounded by dirty slices");
-            let previous = self
-                .sent
-                .get_mut(&slice)
-                .expect("dirty slices have been sent");
+        for used in 0..budget {
+            let Some((coord, local)) = store.take_dirty_level() else {
+                return used;
+            };
+            let slice = Slice {
+                level: coord.0.z * CHUNK_SIZE_Z + local as i32,
+                x: coord.0.x,
+                y: coord.0.y,
+            };
+            let Some(previous) = self.sent.get_mut(&slice) else {
+                continue;
+            };
             let tiles = read_slice(store, world_gen, slice);
             let changes: Vec<_> = previous
                 .iter()
@@ -128,7 +110,7 @@ impl Stream {
                 *previous = tiles;
             }
         }
-        count
+        budget
     }
 }
 

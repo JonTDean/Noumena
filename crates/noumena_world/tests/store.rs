@@ -74,7 +74,7 @@ fn set_tile_marks_modified_dirty_and_wakes_neighbours() {
     store.set_tile(&world_gen, pos, marker(&registry, 1));
     let entry = store.entry(&world_gen, coord);
     assert!(entry.modified && !entry.settled);
-    assert_eq!(entry.dirty_levels, 1 << 8);
+    assert_eq!(store.dirty_levels(coord), 1 << 8);
     for c in neighbours {
         let entry = store.entry(&world_gen, c);
         assert!(!entry.settled && !entry.modified, "{c:?}");

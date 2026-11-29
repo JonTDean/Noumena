@@ -2,6 +2,8 @@
 //! never written are pristine and can always be regenerated; only modified chunks reach the hash and
 //! saves.
 
+mod dirty;
+
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
@@ -9,6 +11,7 @@ use bevy_ecs::prelude::Resource;
 use bevy_math::IVec3;
 use noumena_core::StateHasher;
 
+use self::dirty::DirtyLevels;
 use super::Chunk;
 use crate::config::{CHUNK_SIZE_XY, CHUNK_SIZE_Z, CHUNK_TILES, ChunkCoord};
 use crate::tile::{MaterialRegistry, Tile};
@@ -33,8 +36,6 @@ pub struct ChunkEntry {
     pub settled: bool,
     /// The last tick the chunk was in the active set.
     pub last_active: u64,
-    /// One bit per local level whose tiles changed since the last [`ChunkStore::take_dirty`].
-    pub dirty_levels: u16,
     /// The chunk's content hash, cached until it may have changed.
     pub(super) hash: OnceLock<u64>,
     /// Written since the last lifecycle pass, which then checks whether it can become uniform.
@@ -48,7 +49,6 @@ impl ChunkEntry {
             modified: false,
             settled: true,
             last_active: tick,
-            dirty_levels: 0,
             hash: OnceLock::new(),
             unscanned: false,
         }
@@ -66,6 +66,7 @@ impl ChunkEntry {
 #[derive(Resource, Default, Debug)]
 pub struct ChunkStore {
     pub(super) entries: BTreeMap<ChunkCoord, ChunkEntry>,
+    dirty: DirtyLevels,
     /// The tick of the latest lifecycle pass; new entries count as active then.
     pub(super) tick: u64,
 }
@@ -120,7 +121,7 @@ impl ChunkStore {
         entry.chunk.set(ChunkCoord::local_index(pos), tile);
         entry.modified = true;
         entry.settled = false;
-        entry.dirty_levels |= level;
+        self.dirty.mark(coord, level);
         let (x, y) = (
             pos.x.rem_euclid(CHUNK_SIZE_XY),
             pos.y.rem_euclid(CHUNK_SIZE_XY),
@@ -135,7 +136,7 @@ impl ChunkStore {
         for (on_edge, step) in edges {
             let neighbour = ChunkCoord(coord.0 + step);
             if on_edge && world_gen.in_world(neighbour.origin()) {
-                self.readable(world_gen, neighbour).dirty_levels |= level;
+                self.dirty.mark(neighbour, level);
             }
         }
         for step in FACES {
@@ -148,12 +149,20 @@ impl ChunkStore {
         self.entries.contains_key(&coord)
     }
 
+    /// One bit per local level with pending changes in `coord`.
+    #[must_use]
+    pub fn dirty_levels(&self, coord: ChunkCoord) -> u16 {
+        self.dirty.pending(coord)
+    }
+
+    /// Consumes one pending level, rotating among chunks and then over the levels within each.
+    pub fn take_dirty_level(&mut self) -> Option<(ChunkCoord, u32)> {
+        self.dirty.take_next()
+    }
+
     /// Chunks with dirty levels, in coordinate order, clearing their dirty bits.
     pub fn take_dirty(&mut self) -> Vec<(ChunkCoord, u16)> {
-        let dirty = self.entries.iter_mut().filter(|(_, e)| e.dirty_levels != 0);
-        dirty
-            .map(|(c, e)| (*c, std::mem::take(&mut e.dirty_levels)))
-            .collect()
+        self.dirty.take_all()
     }
 
     /// Modified chunks, in coordinate order.
@@ -170,9 +179,9 @@ impl ChunkStore {
         let mut entry = ChunkEntry::new(chunk, self.tick);
         entry.modified = true;
         entry.settled = false;
-        entry.dirty_levels = u16::MAX;
         entry.unscanned = true;
         self.entries.insert(coord, entry);
+        self.dirty.mark(coord, u16::MAX);
     }
 
     /// Approximate heap and entry bytes held: dense chunks count their full 64 KiB.
