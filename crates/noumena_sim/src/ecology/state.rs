@@ -37,6 +37,7 @@ pub struct EcologyState {
     last_id: LifeId,
     habitat: Option<Habitat>,
     pub(super) plants: BTreeMap<LifeId, Plant>,
+    pub(super) occupied: BTreeMap<ChunkCoord, BTreeMap<usize, LifeId>>,
     pub(super) batches: BTreeMap<(u64, ChunkCoord), Vec<LifeId>>,
     pub(super) edible: SpatialIndex<LifeId>,
 }
@@ -70,6 +71,10 @@ impl EcologyState {
             .entry((plant.next_update, ChunkCoord::of(plant.position)))
             .or_default()
             .push(id);
+        self.occupied
+            .entry(ChunkCoord::of(plant.position))
+            .or_default()
+            .insert(ChunkCoord::local_index(plant.position), id);
         self.plants.insert(id, plant);
         Ok(id)
     }

@@ -98,7 +98,7 @@ fn batched_growth_carries_partial_ticks_and_death_removes_food() {
     for t in 1..=22 {
         assert!(noumena_sim::run_tick(app.world_mut()));
         let state = app.world().resource::<EcologyState>();
-        let expected_due = t >= founder.next_update && (t - founder.next_update) % 2 == 0;
+        let expected_due = t >= founder.next_update && (t - founder.next_update).is_multiple_of(2);
         if expected_due && t + u64::from(founder.age_ticks) >= 20 {
             assert!(state.plants().is_empty());
             assert!(state.nearby_edible(founder.position, 0).is_empty());

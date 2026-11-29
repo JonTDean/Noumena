@@ -25,7 +25,9 @@ pub(crate) fn prepare_tick(world: &mut World, next_tick: u64) -> Result<(), Stri
     };
     let plants = world
         .get_resource::<crate::ecology::EcologyState>()
-        .map(|s| s.plant_required_chunks(next_tick))
+        .map(|s| {
+            s.plant_required_chunks(next_tick, world.resource::<crate::ecology::EcologyConfig>())
+        })
         .unwrap_or_default();
     if store.pending_chunks() == 0 && plants.is_empty() {
         return Ok(());
