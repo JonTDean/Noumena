@@ -4147,6 +4147,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "noumena_world"
+version = "0.0.1"
+dependencies = [
+ "bevy_ecs",
+ "bevy_math",
+ "serde",
+]
+
+[[package]]
 name = "ntapi"
 version = "0.4.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
