@@ -14,6 +14,8 @@ fn result(scenario: &str, tps: f64) -> PerfResult {
         ticks: 1000,
         elapsed_ms: 1.0,
         ticks_per_second: tps,
+        fps: None,
+        memory_bytes: None,
     }
 }
 

@@ -26,6 +26,12 @@ pub struct PerfResult {
     pub ticks: u64,
     pub elapsed_ms: f64,
     pub ticks_per_second: f64,
+    /// Present only when a graphical run actually measured frame rate.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fps: Option<f64>,
+    /// Measured world-data memory, not an estimate substituted for a measurement.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub memory_bytes: Option<u64>,
 }
 
 /// Runs `scenario` and measures how fast it ticks. Startup is excluded from the timing.
@@ -47,5 +53,7 @@ pub fn run(scenario: &Scenario, seed: u64) -> PerfResult {
         ticks: scenario.ticks,
         elapsed_ms: elapsed * 1000.0,
         ticks_per_second: scenario.ticks as f64 / elapsed.max(f64::EPSILON),
+        fps: None,
+        memory_bytes: None,
     }
 }
