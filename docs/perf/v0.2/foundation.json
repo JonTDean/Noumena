@@ -1,0 +1,104 @@
+[
+  {
+    "scenario": "idle-world",
+    "ticks": 10000,
+    "elapsed_ms": 1213.066947,
+    "ticks_per_second": 8243.568110342718,
+    "memory_bytes": 2027592,
+    "details": {
+      "final_tick": 10037,
+      "initial_unsettled_chunks": 12,
+      "resident_chunks": 30,
+      "resident_view_and_margin_chunks": 30,
+      "settled_water_depth": 7,
+      "start_tick": 37,
+      "unsettled_chunks": 0,
+      "view_slices": 60,
+      "visible_chunks": 12
+    }
+  },
+  {
+    "scenario": "new-world-first-view",
+    "ticks": 0,
+    "elapsed_ms": 245.45191,
+    "ticks_per_second": 0.0,
+    "memory_bytes": 787104,
+    "details": {
+      "slice_tiles": 61440,
+      "view_slices": 60
+    }
+  },
+  {
+    "scenario": "load-500-chunks",
+    "ticks": 0,
+    "elapsed_ms": 7.50153,
+    "ticks_per_second": 0.0,
+    "memory_bytes": 853472,
+    "details": {
+      "cold_marker_tiles": 1,
+      "logical_hash_matches": 1,
+      "modified_chunks": 500,
+      "payload_reads_after_pan": 13,
+      "payload_reads_before_pan": 12,
+      "pending_before_pan": 488,
+      "saved_marker_tiles": 60,
+      "slice_tiles": 61440,
+      "view_slices": 60
+    }
+  },
+  {
+    "scenario": "dam-break-6-chunks",
+    "ticks": 1800,
+    "elapsed_ms": 4171.653829,
+    "ticks_per_second": 431.4835491590834,
+    "memory_bytes": 3087632,
+    "details": {
+      "final_tick": 1800,
+      "water_reach_x": 223
+    }
+  },
+  {
+    "scenario": "dam-break-memory",
+    "ticks": 1800,
+    "elapsed_ms": 4225.803085,
+    "ticks_per_second": 425.95453782248353,
+    "memory_bytes": 3087632,
+    "details": {
+      "final_tick": 1800,
+      "water_reach_x": 223
+    }
+  },
+  {
+    "scenario": "client-default-view",
+    "ticks": 0,
+    "elapsed_ms": 30001.2556,
+    "ticks_per_second": 0.0,
+    "fps": 388.0504254628596,
+    "details": {
+      "chunk_columns": 4,
+      "chunk_rows": 3,
+      "frames": 11642,
+      "height_px": 1080,
+      "max_x": 2106,
+      "max_y": 2097,
+      "max_z": 43,
+      "min_x": 1986,
+      "min_y": 2029,
+      "min_z": 38,
+      "seed": 17975151210016314149,
+      "width_px": 1920,
+      "zoom_milli": 1000
+    }
+  },
+  {
+    "scenario": "client-startup",
+    "ticks": 0,
+    "elapsed_ms": 1566.8056760041509,
+    "ticks_per_second": 0.0,
+    "details": {
+      "height_px": 720,
+      "includes_capture_and_shutdown": 1,
+      "width_px": 1280
+    }
+  }
+]
