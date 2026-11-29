@@ -1,6 +1,7 @@
 //! Noumena's client. It runs the server library in-process as its local server and reads
 //! that server's status over a channel, the same shape a networked server will have.
 
+pub mod camera;
 mod hud;
 mod local_server;
 pub mod render;
@@ -64,6 +65,7 @@ pub fn build_client_app(mode: ClientMode, server: ServerConfig) -> App {
                 DefaultPlugins.set(window_plugin),
                 HudPlugin,
                 render::RenderPlugin,
+                camera::CameraPlugin,
             ));
         }
         ClientMode::Headless => {

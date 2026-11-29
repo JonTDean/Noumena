@@ -15,7 +15,7 @@ use noumena_world::{
 use self::dirty::{ReceivedSlice, TerrainImpact};
 pub(super) use self::entities::{RenderedSlices, spawn_or_update};
 pub use self::mesh::{liquid_mesh, terrain_mesh};
-use super::RenderView;
+use super::{AcceptedWorld, RenderView, WorldAnnouncement};
 use crate::ServerMessages;
 
 const TILES_PER_SLICE: usize = (CHUNK_SIZE_XY * CHUNK_SIZE_XY) as usize;
@@ -59,18 +59,18 @@ impl SliceStore {
         (usize::from(tile.material().0) < self.colors.len()).then_some(tile)
     }
 
-    fn reset(&mut self, materials: &[String]) {
+    fn reset(&mut self, materials: &[String]) -> bool {
         // Material indices after this reset belong to its palette, even if we reject it.
         self.accept_slices = false;
         let registry = match MaterialRegistry::rebuild(materials, &base_materials()) {
             Ok(registry) if registry.ids().len() == materials.len() => registry,
             Ok(_) => {
                 warn!("world reset contained duplicate material IDs");
-                return;
+                return false;
             }
             Err(error) => {
                 warn!("world reset material registry: {error}");
-                return;
+                return false;
             }
         };
         let colors = (0..materials.len())
@@ -80,6 +80,7 @@ impl SliceStore {
         self.generation = self.generation.wrapping_add(1);
         self.colors = colors;
         self.accept_slices = true;
+        true
     }
 
     fn replace(&mut self, key: SliceKey, packed: &[u32]) {
@@ -140,13 +141,24 @@ pub(super) fn receive_slices(
     messages: Res<ServerMessages>,
     view: Res<RenderView>,
     mut store: ResMut<SliceStore>,
+    mut accepted: ResMut<AcceptedWorld>,
 ) {
-    if view.is_changed() {
-        store.evict(*view);
-    }
     for message in &messages.0 {
         match message {
-            ServerMessage::WorldReset { materials, .. } => store.reset(materials),
+            ServerMessage::WorldReset {
+                seed,
+                config,
+                materials,
+                view,
+            } => {
+                if store.reset(materials) {
+                    accepted.0 = Some(WorldAnnouncement {
+                        seed: *seed,
+                        config: config.clone(),
+                        saved_view: *view,
+                    });
+                }
+            }
             ServerMessage::ChunkSlice {
                 coord,
                 level,
@@ -163,5 +175,11 @@ pub(super) fn receive_slices(
             }
             _ => {}
         }
+    }
+}
+
+pub(super) fn evict_slices(view: Res<RenderView>, mut store: ResMut<SliceStore>) {
+    if view.is_changed() {
+        store.evict(*view);
     }
 }

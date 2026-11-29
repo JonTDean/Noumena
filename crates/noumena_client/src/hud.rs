@@ -3,14 +3,16 @@
 use bevy::prelude::*;
 
 use crate::LatestServerStatus;
+use crate::camera::{CameraState, CameraUpdate};
+use crate::render::RenderView;
 
-/// Spawns a 2D camera and a status text, and keeps the text current.
+/// Displays the current world and simulation status.
 pub struct HudPlugin;
 
 impl Plugin for HudPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(Startup, setup_hud)
-            .add_systems(Update, update_hud);
+            .add_systems(Update, update_hud.after(CameraUpdate));
     }
 }
 
@@ -23,16 +25,48 @@ fn hud_line(status: Option<String>) -> String {
 }
 
 fn setup_hud(mut commands: Commands) {
-    commands.spawn(Camera2d);
-    commands.spawn((Text::new(hud_line(None)), HudText));
+    commands.spawn((
+        Text::new(hud_line(None)),
+        TextFont {
+            font_size: FontSize::Px(15.0),
+            ..default()
+        },
+        Node {
+            position_type: PositionType::Absolute,
+            left: px(12),
+            top: px(12),
+            max_width: percent(72),
+            padding: px(9).all(),
+            ..default()
+        },
+        BackgroundColor(Color::srgb(0.10, 0.15, 0.17)),
+        HudText,
+    ));
 }
 
-fn update_hud(latest: Res<LatestServerStatus>, mut texts: Query<&mut Text, With<HudText>>) {
-    if !latest.is_changed() {
+fn update_hud(
+    latest: Res<LatestServerStatus>,
+    camera: Res<CameraState>,
+    view: Res<RenderView>,
+    mut texts: Query<&mut Text, With<HudText>>,
+) {
+    if !latest.is_changed() && !camera.is_changed() && !view.is_changed() {
         return;
     }
-    let line = hud_line(latest.0.map(|s| s.to_string()));
+    let status = latest.0.zip(camera.seed).map(|(status, seed)| {
+        let speed = match status.speed.multiplier() {
+            0 => "paused".to_owned(),
+            n => format!("{n}×"),
+        };
+        format!(
+            "{status}  ·  {speed}  ·  level {}  ·  seed {seed}",
+            view.level
+        )
+    });
+    let line = hud_line(status);
     for mut text in &mut texts {
-        text.0.clone_from(&line);
+        if text.0 != line {
+            text.0.clone_from(&line);
+        }
     }
 }

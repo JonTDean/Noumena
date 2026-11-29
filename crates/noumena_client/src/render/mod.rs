@@ -5,11 +5,11 @@ pub mod shade;
 pub mod slices;
 
 use bevy::prelude::*;
-use noumena_world::{CHUNK_SIZE_XY, CHUNK_SIZE_Z, ChunkCoord};
+use noumena_world::{CHUNK_SIZE_XY, CHUNK_SIZE_Z, ChunkCoord, WorldConfig};
 
 use crate::{LocalServerPoll, ServerMessages};
 use fade::{FADE_LEVELS, apply_fade};
-use slices::{RenderedSlices, SliceStore, receive_slices, spawn_or_update};
+use slices::{RenderedSlices, SliceStore, evict_slices, receive_slices, spawn_or_update};
 
 /// Visible tile bounds. The minimum is inclusive and the maximum is exclusive.
 /// Keep these bounds in sync with the server's ViewRegion subscription.
@@ -34,6 +34,19 @@ impl RenderView {
     }
 }
 
+/// A world reset whose materials the renderer accepted.
+pub(crate) struct WorldAnnouncement {
+    pub(crate) seed: u64,
+    pub(crate) config: WorldConfig,
+    pub(crate) saved_view: Option<IVec3>,
+}
+
+#[derive(Resource, Default)]
+pub(crate) struct AcceptedWorld(pub(crate) Option<WorldAnnouncement>);
+
+#[derive(SystemSet, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct RenderReceipt;
+
 /// Schedule camera view changes before this set so rendering uses the new subscription bounds.
 #[derive(SystemSet, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct RenderUpdate;
@@ -44,15 +57,20 @@ impl Plugin for RenderPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<ServerMessages>()
             .init_resource::<RenderView>()
+            .init_resource::<AcceptedWorld>()
             .init_resource::<SliceStore>()
             .init_resource::<RenderedSlices>()
             .init_resource::<Assets<Mesh>>()
             .init_resource::<Assets<ColorMaterial>>()
             .add_systems(
                 Update,
-                (receive_slices, spawn_or_update, apply_fade)
+                receive_slices.after(LocalServerPoll).in_set(RenderReceipt),
+            )
+            .add_systems(
+                Update,
+                (evict_slices, spawn_or_update, apply_fade)
                     .chain()
-                    .after(LocalServerPoll)
+                    .after(RenderReceipt)
                     .in_set(RenderUpdate),
             );
     }
