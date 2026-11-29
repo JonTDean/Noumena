@@ -9,7 +9,10 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+noumena_sim = { path = "../noumena_sim" }
 noumena_world = { path = "../noumena_world" }
+bevy_app.workspace = true
+bevy_ecs.workspace = true
 bevy_math.workspace = true
 
 [lints]

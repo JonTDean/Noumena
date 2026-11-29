@@ -4100,7 +4100,10 @@ dependencies = [
 name = "noumena_liquid"
 version = "0.0.1"
 dependencies = [
+ "bevy_app",
+ "bevy_ecs",
  "bevy_math",
+ "noumena_sim",
  "noumena_world",
 ]
 
@@ -4138,6 +4141,7 @@ dependencies = [
  "clap",
  "ctrlc",
  "noumena_core",
+ "noumena_liquid",
  "noumena_sim",
  "noumena_world",
  "predicates",
