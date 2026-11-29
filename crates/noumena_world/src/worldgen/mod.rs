@@ -56,6 +56,8 @@ struct BaseMats {
     grass: MaterialIndex,
     snow: MaterialIndex,
     gravel: MaterialIndex,
+    /// Coal, iron and copper ore, with the levels each appears in.
+    ores: [(MaterialIndex, i32, i32); 3],
 }
 
 impl BaseMats {
@@ -78,6 +80,11 @@ impl BaseMats {
             grass: get("grass")?,
             snow: get("snow")?,
             gravel: get("gravel")?,
+            ores: [
+                (get("coal_ore")?, 20, 36),
+                (get("iron_ore")?, 8, 28),
+                (get("copper_ore")?, 4, 20),
+            ],
         })
     }
 }
@@ -86,6 +93,9 @@ impl BaseMats {
 struct Seeds {
     surface: u64,
     strata: [u64; 3],
+    cave: u64,
+    aquifer: u64,
+    ores: [u64; 3],
 }
 
 impl Seeds {
@@ -94,6 +104,9 @@ impl Seeds {
         Seeds {
             surface: s("surface"),
             strata: [s("strata-deep"), s("strata-middle"), s("strata-kind")],
+            cave: s("cave"),
+            aquifer: s("aquifer"),
+            ores: [s("ore-coal"), s("ore-iron"), s("ore-copper")],
         }
     }
 }

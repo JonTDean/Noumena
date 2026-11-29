@@ -32,6 +32,36 @@ fn edge_chunks_are_ocean_or_basalt() {
 }
 
 #[test]
+fn sample_region_contains_cave_water_and_ore() {
+    let mut registry = MaterialRegistry::default();
+    let world_gen = WorldGen::new(0, WorldConfig::default(), &mut registry).unwrap();
+    let ores: Vec<_> = ["coal_ore", "iron_ore", "copper_ore"]
+        .map(|id| registry.index_of(&format!("noumena.base:{id}")).unwrap())
+        .to_vec();
+    let air = registry.index_of("noumena.base:air").unwrap();
+    let (mut cave_air, mut cave_water, mut ore) = (0, 0, 0);
+    for cx in 60..68 {
+        for cy in 60..68 {
+            let coord = ChunkCoord(IVec3::new(cx, cy, 1));
+            let tiles = generate_chunk(&world_gen, coord).to_tiles().unwrap();
+            for (index, tile) in tiles.iter().enumerate() {
+                let pos = coord.origin() + coord.local_tile(index);
+                let underground = pos.z < world_gen.surface_level(pos.x, pos.y) - 2;
+                let open = tile.shape() != Shape::Solid && tile.material() == air;
+                let wet = tile.liquid_kind() == LiquidKind::Water;
+                cave_air += usize::from(underground && open && !wet);
+                cave_water += usize::from(underground && open && wet);
+                ore += usize::from(ores.contains(&tile.material()));
+            }
+        }
+    }
+    assert!(
+        cave_air > 0 && cave_water > 0 && ore > 0,
+        "{cave_air} {cave_water} {ore}"
+    );
+}
+
+#[test]
 fn from_parts_rebuilds_the_same_generator() {
     let (world_gen, registry) = small_world(7);
     let rebuilt = MaterialRegistry::rebuild(&registry.ids(), &base_materials()).unwrap();
