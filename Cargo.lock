@@ -4152,6 +4152,7 @@ name = "noumena_client"
 version = "0.0.1"
 dependencies = [
  "bevy",
+ "clap",
  "directories",
  "noumena_core",
  "noumena_server",

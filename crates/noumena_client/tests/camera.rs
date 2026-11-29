@@ -77,6 +77,20 @@ fn save_path_rejects_traversal_and_absolute_paths() {
 }
 
 #[test]
+fn cli_exposes_seed_and_keeps_breach_dev_only() {
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_noumena-client"))
+        .arg("--help")
+        .env_remove("DISPLAY")
+        .env_remove("WAYLAND_DISPLAY")
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let help = String::from_utf8(output.stdout).unwrap();
+    assert!(help.contains("--seed"));
+    assert_eq!(help.contains("--breach"), cfg!(feature = "dev"));
+}
+
+#[test]
 fn startup_subscribes_to_default_view_and_resends_it_on_reset() {
     use std::thread::sleep;
     use std::time::{Duration, Instant};

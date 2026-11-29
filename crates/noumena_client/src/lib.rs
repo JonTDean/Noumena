@@ -51,34 +51,53 @@ pub struct LocalServerPoll;
 
 /// Builds the client and starts its local server.
 pub fn build_client_app(mode: ClientMode, server: ServerConfig) -> App {
-    let mut app = App::new();
     match mode {
-        ClientMode::Windowed => {
-            let window = Window {
-                title: "Noumena".into(),
-                ..default()
-            };
-            let window_plugin = WindowPlugin {
-                primary_window: Some(window),
-                ..default()
-            };
-            app.add_plugins((
-                DefaultPlugins.set(window_plugin),
-                HudPlugin,
-                render::RenderPlugin,
-                camera::CameraPlugin,
-                menu::MenuPlugin,
-            ));
-        }
+        ClientMode::Windowed => build_windowed_app(server, WindowedOptions::default()),
         ClientMode::Headless => {
+            let mut app = App::new();
             app.add_plugins(MinimalPlugins);
+            connect_local_server(&mut app, server);
+            app
         }
     }
+}
+
+#[derive(Default)]
+pub struct WindowedOptions {
+    #[cfg(feature = "dev")]
+    pub breach: Option<IVec3>,
+}
+
+/// Opens a local game window.
+pub fn build_windowed_app(server: ServerConfig, options: WindowedOptions) -> App {
+    let mut app = App::new();
+    let window = Window {
+        title: "Noumena".into(),
+        ..default()
+    };
+    app.add_plugins((
+        DefaultPlugins.set(WindowPlugin {
+            primary_window: Some(window),
+            ..default()
+        }),
+        HudPlugin,
+        render::RenderPlugin,
+        camera::CameraPlugin,
+    ));
+    app.add_plugins(menu::MenuPlugin);
+    #[cfg(feature = "dev")]
+    if let Some(tile) = options.breach {
+        app.insert_resource(camera::StartupBreach(tile));
+    }
+    connect_local_server(&mut app, server);
+    app
+}
+
+fn connect_local_server(app: &mut App, server: ServerConfig) {
     app.insert_resource(LocalServerHandle(Mutex::new(LocalServer::spawn(server))))
         .init_resource::<LatestServerStatus>()
         .init_resource::<ServerMessages>()
         .add_systems(Update, poll_local_server.in_set(LocalServerPoll));
-    app
 }
 
 fn poll_local_server(

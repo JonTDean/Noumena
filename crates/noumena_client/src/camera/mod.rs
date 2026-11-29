@@ -74,7 +74,10 @@ impl Plugin for CameraPlugin {
         #[cfg(feature = "dev")]
         app.add_systems(
             Update,
-            input::breach.after(RenderReceipt).before(CameraUpdate),
+            (
+                input::breach.after(RenderReceipt).before(CameraUpdate),
+                send_startup_breach.after(CameraUpdate),
+            ),
         );
     }
 }
@@ -125,5 +128,26 @@ fn sync_view(
         if server.send(ClientMessage::ViewRegion { min, max }).is_err() {
             warn!("The local server disconnected before receiving the camera view.");
         }
+    }
+}
+
+#[cfg(feature = "dev")]
+#[derive(Resource)]
+pub(crate) struct StartupBreach(pub(crate) IVec3);
+
+#[cfg(feature = "dev")]
+fn send_startup_breach(
+    mut commands: Commands,
+    state: Res<CameraState>,
+    server: Res<LocalServerHandle>,
+    breach: Option<Res<StartupBreach>>,
+) {
+    if state.sent.is_some()
+        && let Some(breach) = breach
+    {
+        if server.send(ClientMessage::DebugBreach(breach.0)).is_err() {
+            warn!("The local server disconnected before receiving the startup breach.");
+        }
+        commands.remove_resource::<StartupBreach>();
     }
 }
