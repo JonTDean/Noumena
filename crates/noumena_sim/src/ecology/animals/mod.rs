@@ -7,6 +7,9 @@ use noumena_navigation::SpatialIndex;
 use noumena_world::{ChunkCoord, ChunkStore, MaterialRegistry, WorldGen};
 use std::collections::{BTreeMap, BTreeSet};
 
+/// Food candidate radius in tiles; navigation snapshots cover it on every axis.
+pub(super) const FOOD_RADIUS: u8 = 8;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
 pub enum AnimalSpecies {

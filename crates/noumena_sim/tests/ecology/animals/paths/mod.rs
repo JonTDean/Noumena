@@ -1,3 +1,4 @@
+mod drops;
 use super::{founders, garden, seed};
 use bevy_app::App;
 use bevy_ecs::prelude::*;

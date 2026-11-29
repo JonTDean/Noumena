@@ -2,10 +2,9 @@ use bevy_math::IVec3;
 use noumena_navigation::NavigationMap;
 use noumena_world::ChunkCoord;
 
-use super::{Animal, AnimalActivity, EcologyConfig, EcologyState, LifeId};
+use super::{Animal, AnimalActivity, EcologyConfig, EcologyState, FOOD_RADIUS, LifeId};
 use crate::ecology::seed::rank;
 
-const SEARCH_RADIUS: u32 = 8;
 const QUERY_BUDGET: usize = 2048;
 
 impl EcologyState {
@@ -61,7 +60,7 @@ impl EcologyState {
         {
             return Some((id, a.position));
         }
-        let mut ids = self.nearby_edible(a.position, SEARCH_RADIUS);
+        let mut ids = self.nearby_edible(a.position, u32::from(FOOD_RADIUS));
         ids.sort_unstable_by_key(|id| (self.plants[id].position.distance_squared(a.position), *id));
         ids.into_iter()
             .filter(|id| Some(*id) != current)

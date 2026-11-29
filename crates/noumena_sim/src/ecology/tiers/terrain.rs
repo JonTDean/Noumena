@@ -5,7 +5,7 @@ use bevy_math::IVec3;
 use noumena_navigation::{NavigationBounds, NavigationMap};
 use noumena_world::{CHUNK_SIZE_XY, CHUNK_SIZE_Z, ChunkCoord, ChunkStore, WorldGen};
 
-use crate::ecology::EcologyState;
+use crate::ecology::{EcologyState, animals::FOOD_RADIUS};
 
 /// Derived per-habitat snapshots. Replace with Default on world replacement or to discard caches.
 #[derive(Resource, Default)]
@@ -26,7 +26,7 @@ pub(crate) fn domains(world: &World, t: u64) -> Result<Domains, String> {
         let c = ChunkCoord::of(state.animals()[&id].position);
         if let Entry::Vacant(slot) = domains.entry(c) {
             let origin = c.origin();
-            let halo = IVec3::new(8, 8, 4);
+            let halo = IVec3::splat(i32::from(FOOD_RADIUS));
             let size = IVec3::new(CHUNK_SIZE_XY, CHUNK_SIZE_XY, CHUNK_SIZE_Z);
             let min = (origin - halo).max(habitat.min.extend(0));
             let max = (origin + size - IVec3::ONE + halo).min(habitat.max.extend(i32::MAX));
