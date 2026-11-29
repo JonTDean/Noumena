@@ -5,6 +5,7 @@
 mod accounting;
 mod deferred;
 mod dirty;
+mod revisions;
 pub use accounting::world_hash;
 pub use deferred::SavedChunk;
 
@@ -71,6 +72,7 @@ impl ChunkEntry {
 pub struct ChunkStore {
     pub(super) entries: BTreeMap<ChunkCoord, ChunkEntry>,
     dirty: DirtyLevels,
+    pub(super) revisions: revisions::Revisions,
     pub(super) source: Option<Arc<Mutex<SaveReader>>>,
     pending: usize,
     /// The tick of the latest lifecycle pass; new entries count as active then.
@@ -104,6 +106,11 @@ impl ChunkStore {
     /// The entry for `coord`, always readable. Its cached hash is dropped, since the caller may
     /// write through it.
     pub fn entry(&mut self, world_gen: &WorldGen, coord: ChunkCoord) -> &mut ChunkEntry {
+        self.revisions.replace(coord);
+        self.writable(world_gen, coord)
+    }
+
+    fn writable(&mut self, world_gen: &WorldGen, coord: ChunkCoord) -> &mut ChunkEntry {
         let entry = self.readable(world_gen, coord);
         entry.hash = OnceLock::new();
         entry.unscanned = true;
@@ -129,10 +136,15 @@ impl ChunkStore {
         }
         let coord = ChunkCoord::of(pos);
         let level = 1u16 << pos.z.rem_euclid(CHUNK_SIZE_Z);
-        let entry = self.entry(world_gen, coord);
-        entry.chunk.set(ChunkCoord::local_index(pos), tile);
+        let entry = self.writable(world_gen, coord);
+        let index = ChunkCoord::local_index(pos);
+        let changed = entry.chunk.get(index).traversal_shape() != tile.traversal_shape();
+        entry.chunk.set(index, tile);
         entry.modified = true;
         entry.settled = false;
+        if changed {
+            self.revisions.change(coord, pos.z.rem_euclid(CHUNK_SIZE_Z));
+        }
         self.dirty.mark(coord, level);
         let (x, y) = (
             pos.x.rem_euclid(CHUNK_SIZE_XY),
@@ -188,6 +200,7 @@ impl ChunkStore {
     /// Adds a chunk read from a save: modified, unsettled until its liquids are checked, and dirty
     /// on every level.
     pub fn insert_loaded(&mut self, coord: ChunkCoord, chunk: Chunk) {
+        self.revisions.replace(coord);
         if self
             .entries
             .get(&coord)

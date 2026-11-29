@@ -16,7 +16,8 @@ impl ChunkStore {
         self.entries
             .values()
             .map(|e| size_of::<ChunkEntry>() + tiles(&e.chunk))
-            .sum()
+            .sum::<usize>()
+            + self.revisions.memory_bytes()
     }
 
     /// Saved logical hash commitments in coordinate order, without forcing deferred IO.

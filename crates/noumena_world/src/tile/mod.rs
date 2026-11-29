@@ -93,6 +93,21 @@ impl Tile {
     }
 
     #[must_use]
+    pub fn traversal_shape(self) -> Shape {
+        match self.liquid_kind() {
+            LiquidKind::Magma => Shape::Solid,
+            LiquidKind::Water if self.liquid_depth() > 2 => Shape::Solid,
+            _ => self.shape(),
+        }
+    }
+
+    /// Whether an animal can stand here under the initial terrain traversal policy.
+    #[must_use]
+    pub fn is_walkable(self) -> bool {
+        !matches!(self.traversal_shape(), Shape::Solid | Shape::Open)
+    }
+
+    #[must_use]
     pub fn material(self) -> MaterialIndex {
         MaterialIndex((self.0 & MATERIAL_MASK) as u16)
     }

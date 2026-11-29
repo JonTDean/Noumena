@@ -107,8 +107,13 @@ impl ChunkStore {
         }
         let delay = policy.compress_after_ticks;
         let cold = |last_active: u64| tick.saturating_sub(last_active) >= delay;
-        self.entries
-            .retain(|_, e| e.modified || !cold(e.last_active));
+        self.entries.retain(|coord, entry| {
+            let keep = entry.modified || !cold(entry.last_active);
+            if !keep {
+                self.revisions.forget(*coord);
+            }
+            keep
+        });
         for (coord, entry) in &mut self.entries {
             if std::mem::take(&mut entry.unscanned) {
                 let chunk = std::mem::replace(&mut entry.chunk, Chunk::Uniform(Tile::default()));
