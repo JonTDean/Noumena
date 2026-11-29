@@ -1,6 +1,8 @@
 //! The continent map: coarse elevation, climate, biomes and rivers at one sample per 8 × 8 tiles,
 //! generated once per world and saved with it. Chunk generation reads it through [`ContinentMap::sample`].
 
+mod rivers;
+
 use xxhash_rust::xxh3::xxh3_64_with_seed;
 
 use super::noise::fbm2;
@@ -126,7 +128,7 @@ impl ContinentMap {
                 elevation.push(shape.elevation(cx, cy).clamp(low, high).floor() as i16);
             }
         }
-        let river = vec![false; elevation.len()];
+        let river = rivers::carve(sub_seed(seed, "river"), cells_x, &mut elevation);
         let (heat, wet) = (sub_seed(seed, "temperature"), sub_seed(seed, "moisture"));
         let mut map = ContinentMap {
             cell: CELL_TILES,

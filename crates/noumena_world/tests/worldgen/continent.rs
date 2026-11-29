@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, VecDeque};
 use std::time::Instant;
 
 use noumena_world::noise::{fbm2, lattice, value2, value3};
@@ -109,6 +109,54 @@ fn default_seed_has_at_least_four_land_biomes() {
     let land_cells = map.biome.iter().filter(|b| **b != Biome::Ocean).count();
     let share = land_cells as f64 / map.biome.len() as f64;
     assert!((0.25..0.85).contains(&share), "land share {share}");
+}
+
+#[test]
+fn rivers_reach_the_sea() {
+    let map = ContinentMap::generate(0, &WorldConfig::default());
+    let (w, h) = (map.cells_x as i64, map.cells_y as i64);
+    let at = |x: i64, y: i64| (y * w + x) as usize;
+    // Flood outwards from the ocean: a river cell drains if a neighbour that drains is no higher.
+    let mut drains: Vec<bool> = map.biome.iter().map(|b| *b == Biome::Ocean).collect();
+    let mut queue: VecDeque<(i64, i64)> = VecDeque::new();
+    for y in 0..h {
+        for x in 0..w {
+            if drains[at(x, y)] {
+                queue.push_back((x, y));
+            }
+        }
+    }
+    while let Some((x, y)) = queue.pop_front() {
+        for (dx, dy) in [
+            (-1, -1),
+            (0, -1),
+            (1, -1),
+            (-1, 0),
+            (1, 0),
+            (-1, 1),
+            (0, 1),
+            (1, 1),
+        ] {
+            let (nx, ny) = (x + dx, y + dy);
+            if nx < 0 || ny < 0 || nx >= w || ny >= h {
+                continue;
+            }
+            let n = at(nx, ny);
+            if map.river[n] && !drains[n] && map.elevation[at(x, y)] <= map.elevation[n] {
+                drains[n] = true;
+                queue.push_back((nx, ny));
+            }
+        }
+    }
+    let rivers = map.river.iter().filter(|r| **r).count();
+    assert!(rivers > 50, "only {rivers} river cells");
+    let stuck = (0..map.river.len())
+        .filter(|&i| map.river[i] && !drains[i])
+        .count();
+    assert_eq!(
+        stuck, 0,
+        "{stuck} river cells have no downhill path to the sea"
+    );
 }
 
 #[test]
