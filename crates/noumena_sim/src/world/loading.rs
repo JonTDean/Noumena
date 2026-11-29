@@ -16,31 +16,45 @@ pub fn record_read_error(world: &mut World, error: impl ToString) {
     world.insert_resource(SimSpeed::Paused);
 }
 
-pub(crate) fn prepare_tick(world: &mut World) -> Result<(), String> {
+pub(crate) fn prepare_tick(world: &mut World, next_tick: u64) -> Result<(), String> {
     if let Some(error) = world.get_resource::<WorldReadError>() {
         return Err(error.0.clone());
     }
-    if world
-        .get_resource::<ChunkStore>()
-        .is_none_or(|store| store.pending_chunks() == 0)
-    {
+    let Some(store) = world.get_resource::<ChunkStore>() else {
+        return Ok(());
+    };
+    let plants = world
+        .get_resource::<crate::ecology::EcologyState>()
+        .map(|s| s.plant_required_chunks(next_tick))
+        .unwrap_or_default();
+    if store.pending_chunks() == 0 && plants.is_empty() {
         return Ok(());
     }
     world.resource_scope(|world, mut store: Mut<ChunkStore>| {
-        let extent = world.resource::<WorldGen>().config.chunk_extent();
-        let awake = store.unsettled();
-        // The planner reads only sources and immediate neighbors. This conservative halo
-        // also covers destination writes. Wake/lifecycle bookkeeping does not read payloads.
-        let needed = awake
-            .into_iter()
-            .flat_map(|coord| {
-                (-2..=2).flat_map(move |z| {
-                    (-2..=2).flat_map(move |y| {
-                        (-2..=2).map(move |x| ChunkCoord(coord.0 + IVec3::new(x, y, z)))
+        let generator = world.resource::<WorldGen>();
+        if store.pending_chunks() > 0 {
+            let extent = generator.config.chunk_extent();
+            let awake = store.unsettled();
+            // The planner reads only sources and immediate neighbors. This conservative halo
+            // also covers destination writes. Wake/lifecycle bookkeeping does not read payloads.
+            let needed = awake
+                .into_iter()
+                .flat_map(|coord| {
+                    (-2..=2).flat_map(move |z| {
+                        (-2..=2).flat_map(move |y| {
+                            (-2..=2).map(move |x| ChunkCoord(coord.0 + IVec3::new(x, y, z)))
+                        })
                     })
                 })
-            })
-            .filter(|coord| coord.0.cmpge(IVec3::ZERO).all() && coord.0.cmplt(extent).all());
-        store.prepare_chunks(needed).map_err(|e| e.to_string())
+                .filter(|coord| coord.0.cmpge(IVec3::ZERO).all() && coord.0.cmplt(extent).all());
+            store
+                .prepare_chunks(needed.chain(plants.iter().copied()))
+                .map_err(|e| e.to_string())?;
+        }
+        // Compressed replacements are fallible too. Finish decoding before any system changes state.
+        for c in plants {
+            store.try_chunk(generator, c).map_err(|e| e.to_string())?;
+        }
+        Ok(())
     })
 }

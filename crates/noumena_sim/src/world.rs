@@ -35,6 +35,7 @@ pub struct ViewChunks(pub BTreeSet<ChunkCoord>);
 /// Where world systems run within a tick, in this order.
 #[derive(SystemSet, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum WorldSet {
+    Plants,
     Liquids,
     Lifecycle,
 }
@@ -51,7 +52,7 @@ impl Plugin for WorldPlugin {
             .insert_resource(LifecyclePolicy::default())
             .configure_sets(
                 SimTickSchedule,
-                (WorldSet::Liquids, WorldSet::Lifecycle).chain(),
+                (WorldSet::Plants, WorldSet::Liquids, WorldSet::Lifecycle).chain(),
             )
             .add_systems(
                 SimTickSchedule,

@@ -1,4 +1,5 @@
 //! Deterministic ecology of bounded surface habitats.
+mod plants;
 mod seed;
 mod state;
 
@@ -19,6 +20,10 @@ impl Plugin for EcologyPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<EcologyConfig>()
             .init_resource::<EcologyState>()
+            .add_systems(
+                crate::SimTickSchedule,
+                plants::update_plants.in_set(crate::WorldSet::Plants),
+            )
             .add_state_hash_contributor("ecology", hash_ecology);
     }
 }

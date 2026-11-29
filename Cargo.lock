@@ -4281,8 +4281,10 @@ dependencies = [
  "criterion",
  "noumena_core",
  "noumena_navigation",
+ "noumena_save",
  "noumena_world",
  "serde",
+ "tempfile",
 ]
 
 [[package]]

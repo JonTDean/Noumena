@@ -161,7 +161,7 @@ pub fn run_tick(world: &mut World) -> bool {
         world.insert_resource(SimSpeed::Paused);
         return false;
     };
-    if let Err(error) = crate::world::loading::prepare_tick(world) {
+    if let Err(error) = crate::world::loading::prepare_tick(world, next.get()) {
         crate::record_read_error(world, error);
         return false;
     }

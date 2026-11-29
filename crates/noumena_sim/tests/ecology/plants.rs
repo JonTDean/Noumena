@@ -80,3 +80,59 @@ fn fresh_world_placement_contributes_stable_ids_and_pending_time_to_hash() {
     b.world_mut().resource_mut::<EcologyConfig>().initial_plants += 1;
     assert_ne!(world_state_hash(b.world_mut()), planted);
 }
+
+#[test]
+fn batched_growth_carries_partial_ticks_and_death_removes_food() {
+    let config = EcologyConfig {
+        initial_plants: 1,
+        plants_per_chunk: 1,
+        plant_interval: 2.try_into().unwrap(),
+        mature_biomass: 100.try_into().unwrap(),
+        growth_ticks: 3.try_into().unwrap(),
+        lifespan: 20.try_into().unwrap(),
+        ..Default::default()
+    };
+    let mut app = garden(config);
+    seed(&mut app, 0).unwrap();
+    let founder = app.world().resource::<EcologyState>().plants()[&1];
+    for t in 1..=22 {
+        assert!(noumena_sim::run_tick(app.world_mut()));
+        let state = app.world().resource::<EcologyState>();
+        let expected_due = t >= founder.next_update && (t - founder.next_update) % 2 == 0;
+        if expected_due && t + u64::from(founder.age_ticks) >= 20 {
+            assert!(state.plants().is_empty());
+            assert!(state.nearby_edible(founder.position, 0).is_empty());
+            assert_eq!(state.last_id(), 1);
+            return;
+        }
+        let plant = state.plants()[&1];
+        if expected_due {
+            assert_eq!(plant.last_accounted, t);
+            assert_eq!(plant.next_update, t + 2);
+            assert_eq!(plant.biomass, founder.biomass + (t / 3) as u16);
+            assert_eq!(plant.growth_remainder, (t % 3) as u16);
+            assert_eq!(plant.age_ticks, founder.age_ticks + t as u32);
+        }
+    }
+    panic!("founder outlived its next mortality check");
+}
+
+#[test]
+fn terminal_deadline_accounts_once_without_overflow() {
+    let mut app = garden(EcologyConfig {
+        initial_plants: 1,
+        ..Default::default()
+    });
+    let before = u64::MAX - 1;
+    app.insert_resource(noumena_core::SimTick(before));
+    seed(&mut app, before).unwrap();
+    let age = app.world().resource::<EcologyState>().plants()[&1].age_ticks;
+    assert!(noumena_sim::run_tick(app.world_mut()));
+    let plant = app.world().resource::<EcologyState>().plants()[&1];
+    assert_eq!(
+        (plant.last_accounted, plant.next_update, plant.age_ticks),
+        (u64::MAX, u64::MAX, age + 1)
+    );
+    assert!(!noumena_sim::run_tick(app.world_mut()));
+    assert_eq!(app.world().resource::<EcologyState>().plants()[&1], plant);
+}

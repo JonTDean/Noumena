@@ -37,6 +37,7 @@ pub struct EcologyState {
     last_id: LifeId,
     habitat: Option<Habitat>,
     pub(super) plants: BTreeMap<LifeId, Plant>,
+    pub(super) batches: BTreeMap<(u64, ChunkCoord), Vec<LifeId>>,
     pub(super) edible: SpatialIndex<LifeId>,
 }
 
@@ -65,6 +66,10 @@ impl EcologyState {
         if plant.biomass > 0 {
             self.edible.insert(id, plant.position);
         }
+        self.batches
+            .entry((plant.next_update, ChunkCoord::of(plant.position)))
+            .or_default()
+            .push(id);
         self.plants.insert(id, plant);
         Ok(id)
     }

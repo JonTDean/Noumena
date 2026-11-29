@@ -22,6 +22,8 @@ serde.workspace = true
 workspace = true
 
 [dev-dependencies]
+tempfile.workspace = true
+noumena_save = { path = "../noumena_save" }
 bevy_math.workspace = true
 criterion.workspace = true
 
