@@ -21,7 +21,7 @@ Every version advances at least one of the reasons Noumena exists:
 
 | Version | Theme | Pillars | Status |
 |---|---|---|---|
-| [v0.0](versions/v0.0.md) | Foundation: repo, build flow, CI, releases, tests, licensing | all | in progress |
+| [v0.0](versions/v0.0.md) | Foundation: repo, build flow, CI, releases, tests, licensing | all | released 2026-11-29 (`v0.0.1`) |
 | [v0.1](versions/v0.1.md) | World and simulation core: chunked world with height levels, saves | 1, 2, 4 | planned |
 | [v0.2](versions/v0.2.md) | Life at scale: plants, animals, pathfinding, detail tiers | 1 | planned |
 | [v0.3](versions/v0.3.md) | Mod API foundations: data packages, WASM host, SDK and tools | 3 | planned |
