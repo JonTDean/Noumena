@@ -34,8 +34,8 @@ pub struct Plant {
 #[derive(Resource, Debug, Default)]
 pub struct EcologyState {
     pub(super) herd: super::animals::Herd,
-    last_id: LifeId,
-    habitat: Option<Habitat>,
+    pub(super) last_id: LifeId,
+    pub(super) habitat: Option<Habitat>,
     pub(super) plants: BTreeMap<LifeId, Plant>,
     pub(super) occupied: BTreeMap<ChunkCoord, BTreeMap<usize, LifeId>>,
     pub(super) batches: BTreeMap<(u64, ChunkCoord), Vec<LifeId>>,
@@ -64,6 +64,11 @@ impl EcologyState {
 
     pub(super) fn add_plant(&mut self, plant: Plant) -> Result<LifeId, &'static str> {
         let id = self.allocate()?;
+        self.insert_plant(id, plant);
+        Ok(id)
+    }
+
+    pub(super) fn insert_plant(&mut self, id: LifeId, plant: Plant) {
         if plant.biomass > 0 {
             self.edible.insert(id, plant.position);
         }
@@ -76,7 +81,6 @@ impl EcologyState {
             .or_default()
             .insert(ChunkCoord::local_index(plant.position), id);
         self.plants.insert(id, plant);
-        Ok(id)
     }
 
     pub(super) fn establish(

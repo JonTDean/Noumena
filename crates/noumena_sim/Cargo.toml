@@ -9,6 +9,7 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+noumena_save = { path = "../noumena_save" }
 noumena_navigation = { path = "../noumena_navigation" }
 noumena_core = { path = "../noumena_core" }
 noumena_world = { path = "../noumena_world" }
@@ -23,7 +24,6 @@ workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
-noumena_save = { path = "../noumena_save" }
 bevy_math.workspace = true
 criterion.workspace = true
 

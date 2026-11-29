@@ -1,0 +1,30 @@
+use crate::plants::{garden, seed};
+use noumena_sim::ecology::{
+    EcologyConfig, EcologyState, RequestedView,
+    persistence::{restore, snapshot},
+};
+use noumena_world::WorldGen;
+
+#[test]
+fn restore_rebuilds_food_and_batch_indexes_and_rejects_duplicate_roots() {
+    let config = EcologyConfig {
+        initial_plants: 2,
+        ..Default::default()
+    };
+    let mut app = garden(config.clone());
+    seed(&mut app, 0).unwrap();
+    let original = app.world().resource::<EcologyState>();
+    let generator = app.world().resource::<WorldGen>();
+    let mut data = snapshot(original, &config, RequestedView::default());
+    let (state, cfg, view) = restore(data.clone(), generator, 0).unwrap();
+    assert_eq!(snapshot(&state, &cfg, view), data);
+    for (&id, p) in state.plants() {
+        assert_eq!(state.nearby_edible(p.position, 0), [id]);
+        assert_eq!(
+            state.plant_required_chunks(p.next_update, &cfg),
+            original.plant_required_chunks(p.next_update, &config)
+        );
+    }
+    data.plants[1].position = data.plants[0].position;
+    assert!(restore(data, generator, 0).is_err());
+}

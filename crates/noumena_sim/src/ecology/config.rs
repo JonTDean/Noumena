@@ -25,17 +25,9 @@ pub struct EcologyConfig {
 
 impl Default for EcologyConfig {
     fn default() -> Self {
-        Self {
-            habitat_side: 32,
-            initial_animals: 16,
-            animals_per_chunk: 32,
-            initial_plants: 96,
-            plants_per_chunk: 256,
-            plant_interval: NonZeroU16::new(64).unwrap(),
-            growth_ticks: NonZeroU16::new(4).unwrap(),
-            mature_biomass: NonZeroU16::new(32).unwrap(),
-            lifespan: NonZeroU32::new(6144).unwrap(),
-        }
+        noumena_save::ecology::Config::default()
+            .try_into()
+            .expect("valid format-2 defaults")
     }
 }
 

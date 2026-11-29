@@ -1,3 +1,4 @@
+mod restore;
 use super::plants::garden;
 use bevy_math::IVec3;
 use noumena_sim::ecology::{EcologyConfig, RequestedView};

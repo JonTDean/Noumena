@@ -1,0 +1,115 @@
+use super::*;
+use crate::ecology::{Animal, AnimalActivity, AnimalSpecies, Plant, PlantSpecies, state::deadline};
+
+fn position(
+    state: &EcologyState,
+    id: u64,
+    pos: [i32; 3],
+    world: &WorldConfig,
+) -> Result<IVec3, &'static str> {
+    if id == 0
+        || id > state.last_id()
+        || state.plants().contains_key(&id)
+        || state.animals().contains_key(&id)
+    {
+        return Err("duplicate or unissued ecology ID");
+    }
+    let p = IVec3::from_array(pos);
+    if !(0..world.levels as i32).contains(&p.z)
+        || !state.habitat().is_some_and(|b| b.contains(p.truncate()))
+    {
+        return Err("inhabitant outside world's habitat");
+    }
+    Ok(p)
+}
+
+fn timely(last: u64, next: u64, tick: u64) -> bool {
+    last <= tick && next >= tick.saturating_add(1)
+}
+
+pub(super) fn plant(
+    state: &mut EcologyState,
+    p: disk::Plant,
+    c: &EcologyConfig,
+    g: &WorldGen,
+    tick: u64,
+) -> Result<(), &'static str> {
+    let pos = position(state, p.id, p.position, &g.config)?;
+    if p.species != 0
+        || p.biomass > c.mature_biomass.get()
+        || p.growth_remainder >= c.growth_ticks.get()
+        || (p.biomass == c.mature_biomass.get() && p.growth_remainder != 0)
+        || !timely(p.last_accounted, p.next_update, tick)
+        || p.next_update != deadline(pos, g.seed, c, p.last_accounted)
+    {
+        return Err("invalid plant species, biomass, growth or deadline");
+    }
+    let sites = state.occupied.get(&ChunkCoord::of(pos));
+    if sites.map_or(0, |sites| sites.len()) >= usize::from(c.plants_per_chunk)
+        || sites.is_some_and(|sites| sites.contains_key(&ChunkCoord::local_index(pos)))
+    {
+        return Err("plant occupancy or capacity exceeded");
+    }
+    state.insert_plant(
+        p.id,
+        Plant {
+            species: PlantSpecies::MeadowGrass,
+            position: pos,
+            biomass: p.biomass,
+            growth_remainder: p.growth_remainder,
+            age_ticks: p.age_ticks,
+            last_accounted: p.last_accounted,
+            next_update: p.next_update,
+        },
+    );
+    Ok(())
+}
+
+pub(super) fn animal(
+    state: &mut EcologyState,
+    a: disk::Animal,
+    c: &EcologyConfig,
+    world: &WorldConfig,
+    tick: u64,
+) -> Result<(), &'static str> {
+    let pos = position(state, a.id, a.position, world)?;
+    if a.species != 0
+        || a.age_ticks >= 4608
+        || a.hunger >= 1536
+        || a.fatigue >= 384 + 64
+        || !timely(a.last_accounted, a.next_update, tick)
+        || a.next_update > a.last_accounted.saturating_add(64)
+        || a.reproduce_after > a.last_accounted.saturating_add(1023)
+    {
+        return Err("invalid grazer species, needs or deadline");
+    }
+    if state
+        .herd
+        .density
+        .get(&ChunkCoord::of(pos))
+        .copied()
+        .unwrap_or(0)
+        >= usize::from(c.animals_per_chunk)
+    {
+        return Err("animal chunk capacity exceeded");
+    }
+    state.herd.insert(
+        a.id,
+        Animal {
+            species: AnimalSpecies::MeadowGrazer,
+            position: pos,
+            age_ticks: a.age_ticks,
+            hunger: a.hunger,
+            fatigue: a.fatigue,
+            reproduce_after: a.reproduce_after,
+            last_accounted: a.last_accounted,
+            next_update: a.next_update,
+            activity: match a.activity {
+                disk::Activity::Wandering => AnimalActivity::Wandering,
+                disk::Activity::Seeking(id) => AnimalActivity::Seeking(id),
+                disk::Activity::Resting => AnimalActivity::Resting,
+            },
+        },
+    );
+    Ok(())
+}

@@ -5,6 +5,7 @@ pub(crate) use animals::tiers;
 pub use config::EcologyConfig;
 pub use tiers::RequestedView;
 pub use tiers::terrain::AnimalNavigation;
+pub mod persistence;
 mod plants;
 pub use animals::{Animal, AnimalActivity, AnimalSpecies, seed_animals};
 mod seed;
