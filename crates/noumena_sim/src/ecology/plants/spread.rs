@@ -53,6 +53,7 @@ pub(super) fn disperse(
                     next_update: deadline(position, generator.seed, config, t),
                 })
                 .expect("ID availability checked before birth");
+            state.changed_at(parent.position);
             let parent = state.plants.get_mut(&id).expect("living parent");
             parent.biomass -= config.mature_biomass.get().div_ceil(2);
             if parent.biomass == 0 {

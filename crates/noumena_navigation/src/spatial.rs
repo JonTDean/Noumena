@@ -60,6 +60,11 @@ impl<Id: Copy + Ord> SpatialIndex<Id> {
         }
     }
 
+    /// Stable ID order within a single chunk, including co-located objects.
+    pub fn in_chunk(&self, coord: ChunkCoord) -> impl Iterator<Item = Id> + '_ {
+        self.buckets.get(&coord).into_iter().flatten().copied()
+    }
+
     /// All IDs inside the closed 3D sphere. For large radii scan occupied buckets only.
     pub fn near(&self, position: IVec3, radius: u32) -> Vec<Id> {
         let bound = |delta: i64| {

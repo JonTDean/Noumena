@@ -33,6 +33,8 @@ pub struct Plant {
 
 #[derive(Resource, Debug, Default)]
 pub struct EcologyState {
+    // Optional derived transport invalidations, excluded from snapshots and simulation hashes.
+    pub(super) changes: Option<BTreeMap<ChunkCoord, u16>>,
     pub(super) herd: super::animals::Herd,
     pub(super) last_id: LifeId,
     pub(super) habitat: Option<Habitat>,
@@ -43,6 +45,49 @@ pub struct EcologyState {
 }
 
 impl EcologyState {
+    /// Start observing projected changes or drain changes since the previous poll.
+    pub fn take_visible_changes(&mut self) -> BTreeMap<ChunkCoord, u16> {
+        std::mem::take(self.changes.get_or_insert_with(BTreeMap::new))
+    }
+
+    pub(super) fn changed_at(&mut self, p: IVec3) {
+        if let Some(changes) = &mut self.changes {
+            *changes.entry(ChunkCoord::of(p)).or_default() |=
+                1 << p.z.rem_euclid(noumena_world::CHUNK_SIZE_Z);
+        }
+    }
+
+    pub fn chunk_inhabited(&self, coord: ChunkCoord) -> bool {
+        self.occupied.contains_key(&coord) || self.herd.density.contains_key(&coord)
+    }
+
+    pub fn plants_on(
+        &self,
+        coord: ChunkCoord,
+        level: i32,
+    ) -> impl Iterator<Item = (LifeId, &Plant)> {
+        let side = noumena_world::CHUNK_SIZE_XY as usize;
+        let start = level.rem_euclid(noumena_world::CHUNK_SIZE_Z) as usize * side * side;
+        self.occupied
+            .get(&coord)
+            .into_iter()
+            .flat_map(move |tiles| tiles.range(start..start + side * side))
+            .map(|(_, &id)| (id, &self.plants[&id]))
+            .filter(move |(_, p)| p.position.z == level)
+    }
+
+    pub fn animals_on(
+        &self,
+        coord: ChunkCoord,
+        level: i32,
+    ) -> impl Iterator<Item = (LifeId, &super::Animal)> {
+        self.herd
+            .index
+            .in_chunk(coord)
+            .map(|id| (id, &self.herd.records[&id]))
+            .filter(move |(_, a)| a.position.z == level)
+    }
+
     pub fn last_id(&self) -> LifeId {
         self.last_id
     }
@@ -69,6 +114,7 @@ impl EcologyState {
     }
 
     pub(super) fn insert_plant(&mut self, id: LifeId, plant: Plant) {
+        self.changed_at(plant.position);
         if plant.biomass > 0 {
             self.edible.insert(id, plant.position);
         }

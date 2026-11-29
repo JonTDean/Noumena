@@ -161,6 +161,7 @@ pub fn seed_animals(
         .ok_or("ecology IDs exhausted")?;
     for position in sites {
         let id = state.allocate()?;
+        state.changed_at(position);
         state
             .herd
             .insert(id, Animal::founder(generator.seed, position, t));

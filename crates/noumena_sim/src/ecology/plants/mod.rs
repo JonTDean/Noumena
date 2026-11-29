@@ -65,11 +65,14 @@ impl EcologyState {
         if p.biomass == 0 {
             self.edible.remove(id);
         }
+        let at = p.position;
+        self.changed_at(at);
         eaten
     }
 
     fn remove_plant(&mut self, id: LifeId, chunk: ChunkCoord) {
         let plant = self.plants.remove(&id).expect("due plant");
+        self.changed_at(plant.position);
         self.edible.remove(id);
         let sites = self.occupied.get_mut(&chunk).expect("inhabited chunk");
         sites.remove(&ChunkCoord::local_index(plant.position));
@@ -119,6 +122,9 @@ pub(super) fn update_plants(
             }
             if plant.biomass == config.mature_biomass.get() {
                 parents.push(id);
+            }
+            if plant.biomass != state.plants[&id].biomass {
+                state.changed_at(plant.position);
             }
             plant.next_update = next;
             state.plants.insert(id, plant);
