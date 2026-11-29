@@ -65,6 +65,14 @@ fn noise_in_range() {
 }
 
 #[test]
+fn same_seed_same_map() {
+    let a = ContinentMap::generate(11, &small());
+    let b = ContinentMap::generate(11, &small());
+    assert_eq!((a.cell, a.cells_x, a.cells_y), (8, 256, 256));
+    assert_eq!(a.to_bytes(), b.to_bytes());
+}
+
+#[test]
 fn different_seed_different_map() {
     let a = ContinentMap::generate(11, &small());
     let b = ContinentMap::generate(12, &small());
@@ -157,6 +165,19 @@ fn rivers_reach_the_sea() {
         stuck, 0,
         "{stuck} river cells have no downhill path to the sea"
     );
+}
+
+#[test]
+fn bytes_round_trip() {
+    let map = ContinentMap::generate(5, &small());
+    let bytes = map.to_bytes();
+    assert_eq!(ContinentMap::from_bytes(&bytes).unwrap(), map);
+    assert!(ContinentMap::from_bytes(&bytes[..bytes.len() - 1]).is_err());
+    assert!(ContinentMap::from_bytes(b"not a continent").is_err());
+    let mut bad_biome = bytes.clone();
+    let biome_start = bytes.len() - 2 * map.biome.len();
+    bad_biome[biome_start] = 200;
+    assert!(ContinentMap::from_bytes(&bad_biome).is_err());
 }
 
 #[test]

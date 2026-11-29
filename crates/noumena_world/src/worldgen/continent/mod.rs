@@ -1,6 +1,7 @@
 //! The continent map: coarse elevation, climate, biomes and rivers at one sample per 8 × 8 tiles,
 //! generated once per world and saved with it. Chunk generation reads it through [`ContinentMap::sample`].
 
+mod bytes;
 mod rivers;
 
 use xxhash_rust::xxh3::xxh3_64_with_seed;
@@ -28,6 +29,16 @@ pub enum Biome {
     Tundra,
     Mountain,
 }
+
+const BIOMES: [Biome; 7] = [
+    Biome::Ocean,
+    Biome::Beach,
+    Biome::Grassland,
+    Biome::Forest,
+    Biome::Desert,
+    Biome::Tundra,
+    Biome::Mountain,
+];
 
 /// The continent at one tile position.
 #[derive(Clone, Copy, Debug, PartialEq)]
