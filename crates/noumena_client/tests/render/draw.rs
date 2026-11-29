@@ -79,7 +79,7 @@ fn level_changes_fade_by_material_and_keep_tile_meshes() {
 }
 
 #[test]
-fn malformed_reset_keeps_drawables_and_a_valid_reset_retires_them() {
+fn rejected_reset_suspends_slice_packets_until_a_valid_reset() {
     let mut app = view_app(2, [0, 0], [32, 32]);
     let key = coord(0, 2);
     deliver(&mut app, vec![full(key, 2, floor())]);
@@ -89,25 +89,30 @@ fn malformed_reset_keeps_drawables_and_a_valid_reset_retires_them() {
         config: WorldConfig::default(),
         materials: ids.map(str::to_owned).to_vec(),
     };
+    let basalt = Tile::new(MaterialIndex(0), Shape::Floor);
     for invalid in [
-        ["noumena.base:air", "noumena.test:unknown"],
+        ["noumena.base:basalt", "noumena.test:unknown"],
         ["noumena.base:air", "noumena.base:air"],
     ] {
-        deliver(&mut app, vec![reset(invalid)]);
-        assert_eq!(
-            app.world().resource::<SliceStore>().tiles(key, 2).unwrap()[0],
-            floor()
-        );
-        assert_eq!(layer(app.world_mut(), Vec3::ZERO), original);
-        assert!(app.world().resource::<Assets<Mesh>>().contains(original.1));
-        assert!(
-            app.world()
-                .resource::<Assets<ColorMaterial>>()
-                .contains(original.2)
-        );
+        for batch in [
+            vec![reset(invalid), full(key, 2, basalt)],
+            vec![delta(key, 2, vec![(0, open().bits())])],
+        ] {
+            deliver(&mut app, batch);
+            assert_eq!(
+                app.world().resource::<SliceStore>().tiles(key, 2).unwrap()[0],
+                floor()
+            );
+            assert_eq!(layer(app.world_mut(), Vec3::ZERO), original);
+            assert!(app.world().resource::<Assets<Mesh>>().contains(original.1));
+            assert!(
+                app.world()
+                    .resource::<Assets<ColorMaterial>>()
+                    .contains(original.2)
+            );
+        }
     }
 
-    let basalt = Tile::new(MaterialIndex(0), Shape::Floor);
     deliver(
         &mut app,
         vec![
@@ -131,6 +136,13 @@ fn malformed_reset_keeps_drawables_and_a_valid_reset_retires_them() {
         .unwrap();
     let color = Color::srgb_u8(70, 72, 78).to_linear().to_f32_array();
     assert_eq!(colors(mesh)[0], color);
+
+    let air = Tile::new(MaterialIndex(1), Shape::Open);
+    deliver(&mut app, vec![delta(key, 2, vec![(0, air.bits())])]);
+    assert_eq!(
+        app.world().resource::<SliceStore>().tiles(key, 2).unwrap()[0],
+        air
+    );
 }
 
 fn layer(world: &mut World, at: Vec3) -> (Entity, AssetId<Mesh>, AssetId<ColorMaterial>) {

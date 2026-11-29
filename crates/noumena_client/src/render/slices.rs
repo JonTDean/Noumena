@@ -27,6 +27,7 @@ pub struct SliceStore {
     slices: HashMap<SliceKey, ReceivedSlice>,
     generation: u64,
     colors: Vec<[u8; 3]>,
+    accept_slices: bool,
 }
 
 impl Default for SliceStore {
@@ -35,6 +36,7 @@ impl Default for SliceStore {
             slices: HashMap::new(),
             generation: 0,
             colors: base_materials().into_iter().map(|def| def.color).collect(),
+            accept_slices: true,
         }
     }
 }
@@ -58,6 +60,8 @@ impl SliceStore {
     }
 
     fn reset(&mut self, materials: &[String]) {
+        // Material indices after this reset belong to its palette, even if we reject it.
+        self.accept_slices = false;
         let registry = match MaterialRegistry::rebuild(materials, &base_materials()) {
             Ok(registry) if registry.ids().len() == materials.len() => registry,
             Ok(_) => {
@@ -75,6 +79,7 @@ impl SliceStore {
         self.slices.clear();
         self.generation = self.generation.wrapping_add(1);
         self.colors = colors;
+        self.accept_slices = true;
     }
 
     fn replace(&mut self, key: SliceKey, packed: &[u32]) {
@@ -146,14 +151,14 @@ pub(super) fn receive_slices(
                 coord,
                 level,
                 tiles,
-            } if view.contains(*coord, *level) => {
+            } if store.accept_slices && view.contains(*coord, *level) => {
                 store.replace((*coord, *level), tiles);
             }
             ServerMessage::SliceDelta {
                 coord,
                 level,
                 changes,
-            } if view.contains(*coord, *level) => {
+            } if store.accept_slices && view.contains(*coord, *level) => {
                 store.patch((*coord, *level), changes);
             }
             _ => {}
