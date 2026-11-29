@@ -88,3 +88,27 @@ fn cache_and_rebuild_preserve_logical_budget_and_deterministic_ties() {
         assert_eq!(warm.find_path(*p, goal).unwrap(), full[i..]);
     }
 }
+
+#[test]
+fn disconnected_pockets_of_one_slice_can_route_through_a_neighbor_chunk() {
+    let a = IVec3::new(30, 2, 4);
+    let goal = a + IVec3::Y * 2;
+    let mut world = Terrain::new(a, goal + IVec3::X * 2);
+    for x in 0..=2 {
+        world.set(a + IVec3::X * x, Shape::Floor);
+        world.set(goal + IVec3::X * x, Shape::Floor);
+    }
+    let bridge = a + IVec3::new(2, 1, 0);
+    world.set(bridge, Shape::Floor);
+    let mut map = world.map();
+    let path = map.find_path(a, goal).unwrap();
+    assert!(path.contains(&bridge));
+    assert!(path.windows(2).all(|w| map.can_step(w[0], w[1])));
+    world.set(bridge, Shape::Solid);
+    map.refresh(&world.generator, &mut world.store).unwrap();
+    assert_eq!(map.find_path(a, goal), Err(PathError::NoRoute));
+    for budget in 0..=3 {
+        let cached = map.find_path_with_budget(a, goal, budget);
+        assert_eq!(cached, world.map().find_path_with_budget(a, goal, budget));
+    }
+}

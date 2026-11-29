@@ -4202,7 +4202,9 @@ name = "noumena_navigation"
 version = "0.0.1"
 dependencies = [
  "bevy_math",
+ "noumena_save",
  "noumena_world",
+ "tempfile",
 ]
 
 [[package]]

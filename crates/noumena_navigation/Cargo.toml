@@ -12,5 +12,9 @@ publish.workspace = true
 bevy_math.workspace = true
 noumena_world = { path = "../noumena_world" }
 
+[dev-dependencies]
+noumena_save = { path = "../noumena_save" }
+tempfile.workspace = true
+
 [lints]
 workspace = true
