@@ -12,5 +12,5 @@ labels:
       app.kubernetes.io/part-of: noumena
     includeSelectors: true
 images:
-  - name: ghcr.io/jontdean/noumena-server
+  - name: registry.internal.obaven.org/noumena/noumena-server
     newTag: latest

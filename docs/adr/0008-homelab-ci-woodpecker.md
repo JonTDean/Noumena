@@ -1,26 +1,29 @@
-# 0008 — Homelab CI runs on Woodpecker; images go to the homelab registry
+# 0008 — Linux CI runs in the homelab and publishes images to Harbor
 
 - **Status:** Accepted
 - **Date:** 2026-11-28
+- **Updated:** 2026-11-29
 
 ## Context
 
 The owner's Gitea has Gitea Actions turned off; the homelab already runs Woodpecker CI on Kubernetes and
-a private Harbor registry. GitHub's runners can't reach the homelab over SSH, but its forge and CI are
-reachable over HTTPS.
+a private Harbor registry. GitHub remains the primary forge and binary release host. A
+repository-scoped ARC pool can run GitHub's Linux checks in the homelab alongside Woodpecker.
 
 ## Decision
 
-- `.woodpecker/` holds the homelab pipelines: `ci.yaml` (`moon run :ci` on pushes to `main` and manual
-  runs on `main`; pull requests and feature branches are checked on GitHub), `release.yaml`
-  (release gate, then the amd64 server image to Harbor on tags), `nightly.yaml` (benchmarks on the
-  reference machine, compared with the previous night's results kept in the registry) and
-  `ci-image.yaml` (builds the rootless CI image).
-- Pipelines run on a rootless CI image with every tool baked in, and follow the cluster's admission
-  policy (`allowPrivilegeEscalation: false` on every step).
-- Internal values (registry host, credentials, CA, cache) come from Woodpecker secrets, so the public
-  repository carries no internal topology. The one exception is the CI image reference in `image:`
-  fields, which Woodpecker can't read from a secret.
+- GitHub routes Linux CI, DCO, coverage, image and release jobs to the ephemeral
+  `noumena-linux` pool, with one runner at a time. Windows and macOS builds run on release tags
+  and by manual dispatch.
+- GitHub's Linux jobs build and smoke-test server images on Kubernetes. GitHub release workflows
+  own Harbor release tags for amd64 and arm64 and update `latest` on stable releases. GitHub
+  continues to publish the binary archives. Existing GHCR images are preserved.
+- Woodpecker runs `moon run :ci` on mirrored main pushes and manual main runs, builds the shared
+  rootless CI image, and benchmarks on the reference machine. Its pipeline steps follow the
+  cluster's admission policy and use secrets for registry authentication and CA trust.
+- The runner is scoped to the private repository and its trusted writers. Disable private-fork
+  workflows before activation. See [Continuous integration](../ci.md) for setup requirements,
+  coverage artifacts and image consumers.
 - Shell variables in pipeline files are written `$$VAR`, because Woodpecker substitutes `$VAR` itself;
   `moon run root:lint-infra` checks this.
 - Gitea gets commits as a pull mirror of GitHub, syncing every 10 minutes. Mirror syncs do fire the push

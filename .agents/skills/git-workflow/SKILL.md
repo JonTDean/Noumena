@@ -59,6 +59,14 @@ Substitute the verified fetched base for `origin/main`. The helper requires Pyth
 5. Create or update the PR with correct head/base, current scope, actual test evidence, issue links, and any size exception. Use draft status for unfinished work or unmet readiness requirements.
 6. Address review, verify CI for the current head or its verified merge candidate, and merge only within the authorized scope and repository policy. Verify completion remotely, then close satisfied issues and clean up eligible task branches/worktrees.
 
+## Noumena CI policy
+
+For this repository, run Linux CI, coverage, image builds and Linux release work on the homelab. Windows/macOS jobs run only for releases or explicit manual requests. New server images are published to Harbor; GitHub remains the source, PR-check and binary-release host. See [the CI guide](../../../docs/ci.md) for runner and bootstrap requirements.
+
+When a job is blocked by billing or runner availability, inspect its annotations and actual runner assignment. Do not repeatedly rerun it, raise a spending limit, substitute a paid runner, or bypass required checks. Preserve the `ci` and `dco` check identities. A workflow migration needs a fresh run containing the new workflow; rerunning an old run does not change its configuration.
+
+Batch coherent work and validate locally before pushing, while retaining the commit/PR size policy above. Report queued, infrastructure-blocked and code-failing checks separately. Claim success only for the relevant revision after the actual jobs finish; running runner/controller pods are not CI success.
+
 ## Completion evidence
 
 Report the branch and commit, issue/PR URLs when applicable, validation actually completed, size exceptions, and the confirmed remote state. Distinguish local commit, successful push, open PR, queued merge, completed merge, and deployment. Name outstanding blockers precisely.
