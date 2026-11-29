@@ -187,3 +187,24 @@ fn viewing_a_neighbour_does_not_change_liquid_wakeup() {
 
 #[path = "scenarios/stream_budget.rs"]
 mod stream_budget;
+
+#[cfg(feature = "dev")]
+#[test]
+fn paused_breach_delivers_updated_hash_at_the_same_tick() {
+    let mut server = Server::new(&config());
+    let at = IVec3::new(160, 160, 2);
+    let before = server
+        .send(view_at(at))
+        .into_iter()
+        .find_map(|m| match m {
+            ServerMessage::Status(status) => Some(status),
+            _ => None,
+        })
+        .unwrap();
+    let messages = server.send(ClientMessage::DebugBreach(at));
+    let expected = noumena_server::status(&mut server.app);
+    assert_eq!(expected.tick, before.tick);
+    assert_eq!(expected.speed, SimSpeed::Paused);
+    assert_ne!(expected.state_hash, before.state_hash);
+    assert!(messages.contains(&ServerMessage::Status(expected)));
+}
