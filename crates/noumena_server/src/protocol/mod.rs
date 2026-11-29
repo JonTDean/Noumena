@@ -69,6 +69,12 @@ pub enum ServerMessage {
     CommandRejected(String),
 }
 
+pub(crate) fn reset_stream(world: &mut World, view: IVec3) {
+    if let Some(mut stream) = world.get_resource_mut::<Stream>() {
+        stream.reset(view);
+    }
+}
+
 const STATUS_EVERY_N_TICKS: u64 = 6;
 
 /// Handles commands before simulation, then streams visible slices and status after simulation.

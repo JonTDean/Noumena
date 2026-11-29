@@ -30,13 +30,13 @@ pub(super) fn handle(world: &mut World, tx: &Sender<ServerMessage>, message: Cli
                 let _ = tx.send(ServerMessage::LoadProgress { loaded, total });
             });
             if let Ok((view, loaded, total)) = result {
-                reset(world, tx, Some(view));
+                announce_world(world, tx, Some(view));
                 let _ = tx.send(ServerMessage::LoadProgress { loaded, total });
             }
             let _ = tx.send(ServerMessage::LoadResult(result.map(|_| ())));
         }
         ClientMessage::NewWorld { seed, config } => match new_world(world, seed, config) {
-            Ok(()) => reset(world, tx, None),
+            Ok(()) => announce_world(world, tx, None),
             Err(error) => {
                 let _ = tx.send(ServerMessage::CommandRejected(error));
             }
@@ -49,13 +49,6 @@ pub(super) fn handle(world: &mut World, tx: &Sender<ServerMessage>, message: Cli
             Err(_) => {}
         },
     }
-}
-
-fn reset(world: &mut World, tx: &Sender<ServerMessage>, view: Option<bevy_math::IVec3>) {
-    world
-        .resource_mut::<Stream>()
-        .reset(view.unwrap_or_default());
-    announce_world(world, tx, view);
 }
 
 pub(super) fn announce_world(

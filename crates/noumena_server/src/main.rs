@@ -12,8 +12,8 @@ use clap::{Parser, Subcommand};
 use noumena_core::DEFAULT_TICKS_PER_SECOND;
 use noumena_server::health::{probe_health, spawn_health_server};
 use noumena_server::{
-    ServerConfig, add_tick_mirror, build_server_app, frame_duration, load_world,
-    run_until_exit_or_error, save_world, status,
+    ServerConfig, add_tick_mirror, build_fresh_server_app, build_server_app, frame_duration,
+    load_world, run_until_exit_or_error, save_world, status,
 };
 use noumena_sim::{SimSpeed, TickPacing};
 use noumena_world::WorldConfig;
@@ -95,7 +95,17 @@ fn main() -> ExitCode {
         eprintln!("noumena-server: cannot install signal handler: {e}");
         return ExitCode::from(2);
     }
-    let mut app = build_server_app(&config);
+    let mut app = if cli.load.is_some() {
+        build_server_app(&config)
+    } else {
+        match build_fresh_server_app(&config) {
+            Ok(app) => app,
+            Err(error) => {
+                eprintln!("noumena-server: cannot initialize habitat: {error}");
+                return ExitCode::from(2);
+            }
+        }
+    };
     let view = if let Some(path) = cli.load {
         match load_world(app.world_mut(), &path) {
             Ok(view) => {

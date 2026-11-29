@@ -15,10 +15,18 @@ pub(crate) type Domains = BTreeMap<ChunkCoord, NavigationBounds>;
 
 /// Origin chunk and a halo wide enough for nearby food and every legal drop/landing.
 pub(crate) fn domains(world: &World, t: u64) -> Result<Domains, String> {
-    let mut domains = Domains::new();
     let Some(state) = world.get_resource::<EcologyState>() else {
-        return Ok(domains);
+        return Ok(Domains::new());
     };
+    due_domains(state, world.resource::<WorldGen>(), t)
+}
+
+pub(in crate::ecology) fn due_domains(
+    state: &EcologyState,
+    generator: &WorldGen,
+    t: u64,
+) -> Result<Domains, String> {
+    let mut domains = Domains::new();
     let Some(habitat) = state.habitat() else {
         return Ok(domains);
     };
@@ -30,8 +38,8 @@ pub(crate) fn domains(world: &World, t: u64) -> Result<Domains, String> {
             let size = IVec3::new(CHUNK_SIZE_XY, CHUNK_SIZE_XY, CHUNK_SIZE_Z);
             let min = (origin - halo).max(habitat.min.extend(0));
             let max = (origin + size - IVec3::ONE + halo).min(habitat.max.extend(i32::MAX));
-            let bounds = NavigationBounds::clipped(world.resource::<WorldGen>(), min, max)
-                .map_err(|e| e.to_string())?;
+            let bounds =
+                NavigationBounds::clipped(generator, min, max).map_err(|e| e.to_string())?;
             slot.insert(bounds);
         }
     }

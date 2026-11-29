@@ -192,3 +192,6 @@ fn saving_to_a_directory_reports_failure_without_changing_state() {
 
 #[path = "deferred/mod.rs"]
 mod deferred;
+
+#[path = "scenarios/ecology/save.rs"]
+mod ecology;

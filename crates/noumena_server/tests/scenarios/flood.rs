@@ -58,7 +58,7 @@ fn mid_flood_save_load_matches_uninterrupted() {
                     .any(|m| matches!(m, ServerMessage::SaveResult(Ok(()))))
             );
             if save_tick == 300 {
-                // Keep one branch on the actual original v1 index/header bytes with sleep
+                // Keep one branch on the eager nonindexed reader with sleep
                 // counters; the307 branch exercises new deferred-index admission.
                 let mut reader = noumena_save::SaveReader::open(&path).unwrap();
                 assert!(reader.chunk_hashes().is_some());

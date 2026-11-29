@@ -2,6 +2,9 @@
 
 #[cfg(feature = "dev")]
 mod breach;
+mod fresh;
+pub use fresh::build_fresh_server_app;
+pub(crate) use fresh::new_world;
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -10,10 +13,14 @@ use bevy_ecs::prelude::*;
 use bevy_math::IVec3;
 use noumena_core::SimTick;
 use noumena_liquid::{LiquidState, SETTLE_AFTER};
-use noumena_save::{SaveReader, write_save_indexed};
+use noumena_save::{SaveReader, write_save_ecology};
+use noumena_sim::ecology::{
+    AnimalNavigation,
+    persistence::{prepare_resume, restore, snapshot},
+};
 use noumena_sim::{SimSpeed, ViewChunks, reset_clock};
 use noumena_world::{
-    ChunkCoord, ChunkStore, MaterialRegistry, WorldConfig, WorldGen, base_materials,
+    ChunkCoord, ChunkStore, MaterialRegistry, WorldGen, base_materials,
     from_save_indexed_with_progress, to_save,
 };
 
@@ -61,7 +68,9 @@ pub fn save_world(world: &mut World, path: &Path, view: IVec3) -> Result<(), Str
         .filter(|(coord, _)| awake.contains(coord))
         .map(|(coord, &count)| (coord.0.to_array(), count))
         .collect();
-    write_save_indexed(path, &data, &sleep, &store.chunk_hashes()).map_err(|e| e.to_string())
+    let ecology = snapshot(world.resource(), world.resource(), *world.resource());
+    write_save_ecology(path, &data, &sleep, &store.chunk_hashes(), &ecology)
+        .map_err(|e| e.to_string())
 }
 
 /// Loads a save and returns its saved viewpoint. Failure leaves the current world in place.
@@ -74,20 +83,30 @@ pub(crate) fn load(
     path: &Path,
     mut progress: impl FnMut(u32, u32),
 ) -> Result<(IVec3, u32, u32), String> {
-    let reader = SaveReader::open(path).map_err(|e| e.to_string())?;
+    let mut reader = SaveReader::open(path).map_err(|e| e.to_string())?;
+    let ecology = reader.take_ecology();
     let saved_speed = reader.header().speed;
     let speed = SimSpeed::from_u8(saved_speed)
         .ok_or_else(|| format!("invalid saved speed {saved_speed}"))?;
     let sleep = reader.liquid_sleep().to_vec();
     let mut last = None;
-    let loaded = from_save_indexed_with_progress(reader, &base_materials(), |done, total| {
+    let mut loaded = from_save_indexed_with_progress(reader, &base_materials(), |done, total| {
         if let Some((previous, count)) = last.replace((done, total)) {
             progress(previous, count);
         }
     })
     .map_err(|e| e.to_string())?;
-    let (checked, total) = last.unwrap_or((0, 0));
+    let (_, total) = last.unwrap_or((0, 0));
     let liquid = read_sleep(&sleep, &loaded.store)?;
+    let (state, config, tier) = restore(ecology, &loaded.world_gen, loaded.tick)?;
+    prepare_resume(
+        &state,
+        &config,
+        &loaded.world_gen,
+        &mut loaded.store,
+        loaded.tick,
+    )?;
+    let checked = loaded.store.payload_reads() as u32;
     let view = loaded.view;
     reset_clock(world, loaded.world_gen.seed, loaded.tick, speed);
     replace_world(
@@ -97,6 +116,10 @@ pub(crate) fn load(
         loaded.store,
         liquid,
     );
+    world.insert_resource(state);
+    world.insert_resource(config);
+    world.insert_resource(tier);
+    crate::protocol::reset_stream(world, view);
     Ok((view, checked, total))
 }
 
@@ -115,21 +138,6 @@ fn read_sleep(counters: &[([i32; 3], u16)], store: &ChunkStore) -> Result<Liquid
     Ok(LiquidState { quiet_ticks })
 }
 
-pub(crate) fn new_world(world: &mut World, seed: u64, config: WorldConfig) -> Result<(), String> {
-    let mut registry = MaterialRegistry::default();
-    let generator = WorldGen::new(seed, config, &mut registry).map_err(|e| e.to_string())?;
-    let speed = *world.resource::<SimSpeed>();
-    reset_clock(world, seed, 0, speed);
-    replace_world(
-        world,
-        generator,
-        registry,
-        ChunkStore::default(),
-        LiquidState::default(),
-    );
-    Ok(())
-}
-
 fn replace_world(
     world: &mut World,
     generator: WorldGen,
@@ -138,6 +146,7 @@ fn replace_world(
     liquid: LiquidState,
 ) {
     world.remove_resource::<noumena_sim::WorldReadError>();
+    world.insert_resource(AnimalNavigation::default());
     world.insert_resource(generator);
     world.insert_resource(registry);
     world.insert_resource(store);

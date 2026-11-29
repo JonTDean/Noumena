@@ -18,7 +18,7 @@ use noumena_world::WorldConfig;
 
 #[cfg(feature = "dev")]
 pub use persistence::debug_breach;
-pub use persistence::{load_world, save_world};
+pub use persistence::{build_fresh_server_app, load_world, save_world};
 pub use protocol::{ClientMessage, ServerMessage, add_protocol};
 pub use status::{ServerStatus, add_status_sender, add_tick_mirror, status};
 
@@ -47,7 +47,7 @@ impl Default for ServerConfig {
     }
 }
 
-/// Builds the headless server app: time, the simulation, its world and liquids. No rendering.
+/// Builds an unseeded simulation for loading a save or explicitly initialized test scenarios.
 ///
 /// # Panics
 /// If `config.world` is invalid; validate it first.
@@ -65,6 +65,7 @@ pub fn build_server_app(config: &ServerConfig) -> App {
             config: config.world.clone(),
         },
         LiquidPlugin,
+        noumena_sim::ecology::EcologyPlugin,
     ))
     .insert_resource(config.speed);
     app

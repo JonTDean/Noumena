@@ -82,3 +82,21 @@ pub fn restore(
     }
     Ok((state, cfg, view))
 }
+
+/// Fallible, bounded terrain admission for the next ecology decision. Unrelated deferred chunks
+/// remain cold. The regular tick barrier handles later dependencies and new external inputs.
+pub fn prepare_resume(
+    state: &EcologyState,
+    cfg: &EcologyConfig,
+    generator: &WorldGen,
+    store: &mut noumena_world::ChunkStore,
+    completed: u64,
+) -> Result<(), String> {
+    let Some(next) = completed.checked_add(1) else {
+        return Ok(());
+    };
+    let domains = super::tiers::terrain::due_domains(state, generator, next)?;
+    let mut chunks = state.plant_required_chunks(next, cfg);
+    chunks.extend(domains.values().flat_map(|b| b.required_chunks()));
+    store.prepare_chunks(chunks).map_err(|e| e.to_string())
+}
