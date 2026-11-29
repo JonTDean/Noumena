@@ -24,6 +24,7 @@ noumena_world = { path = "../noumena_world" }
 bevy.workspace = true
 clap.workspace = true
 directories = "4.0.1"
+serde_json.workspace = true
 xxhash-rust.workspace = true
 
 [dev-dependencies]

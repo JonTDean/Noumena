@@ -4158,6 +4158,7 @@ dependencies = [
  "noumena_server",
  "noumena_sim",
  "noumena_world",
+ "serde_json",
  "tempfile",
  "xxhash-rust",
 ]

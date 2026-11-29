@@ -77,7 +77,7 @@ fn save_path_rejects_traversal_and_absolute_paths() {
 }
 
 #[test]
-fn cli_exposes_seed_and_keeps_breach_dev_only() {
+fn cli_exposes_benchmark_and_keeps_breach_dev_only() {
     let output = std::process::Command::new(env!("CARGO_BIN_EXE_noumena-client"))
         .arg("--help")
         .env_remove("DISPLAY")
@@ -86,7 +86,9 @@ fn cli_exposes_seed_and_keeps_breach_dev_only() {
         .unwrap();
     assert!(output.status.success());
     let help = String::from_utf8(output.stdout).unwrap();
-    assert!(help.contains("--seed"));
+    for flag in ["--seed", "--bench-view", "--bench-out"] {
+        assert!(help.contains(flag), "{flag} missing from {help}");
+    }
     assert_eq!(help.contains("--breach"), cfg!(feature = "dev"));
 }
 
@@ -162,4 +164,21 @@ fn startup_subscribes_to_default_view_and_resends_it_on_reset() {
         sleep(Duration::from_millis(5));
     }
     assert_eq!(*app.world().resource::<RenderView>(), view);
+}
+
+#[test]
+fn benchmark_cli_rejects_invalid_requests_without_opening_a_window() {
+    for (args, expected) in [
+        (vec!["--bench-view", "0"], "0"),
+        (vec!["--bench-out", "result.json"], "--bench-view"),
+    ] {
+        let output = std::process::Command::new(env!("CARGO_BIN_EXE_noumena-client"))
+            .args(args)
+            .env_remove("DISPLAY")
+            .env_remove("WAYLAND_DISPLAY")
+            .output()
+            .unwrap();
+        assert!(!output.status.success());
+        assert!(String::from_utf8_lossy(&output.stderr).contains(expected));
+    }
 }

@@ -18,11 +18,14 @@ const PAN_TILES_PER_SECOND: f32 = 32.0;
 pub(super) struct Controls<'w> {
     keys: Res<'w, ButtonInput<KeyCode>>,
     menu: Option<Res<'w, crate::menu::MenuState>>,
+    benchmark: Option<Res<'w, super::ViewBenchmark>>,
 }
 
 impl Controls<'_> {
     fn allowed(&self, state: &CameraState) -> bool {
-        state.seed.is_some() && !self.menu.as_ref().is_some_and(|menu| menu.captures_input())
+        state.seed.is_some()
+            && self.benchmark.is_none()
+            && !self.menu.as_ref().is_some_and(|menu| menu.captures_input())
     }
 }
 

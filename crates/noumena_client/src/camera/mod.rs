@@ -1,7 +1,10 @@
 //! Tile-space camera and view subscription.
 
+pub(crate) mod benchmark;
 mod input;
 pub mod view;
+
+pub use benchmark::ViewBenchmark;
 
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;

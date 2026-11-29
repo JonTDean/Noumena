@@ -1,9 +1,11 @@
 //! `noumena-client`: opens the game window and runs a local server in-process.
 
+use std::path::PathBuf;
 use std::process::ExitCode;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use clap::Parser;
+use noumena_client::camera::ViewBenchmark;
 use noumena_client::menu::actions::seed_from_text;
 use noumena_client::{WindowedOptions, build_windowed_app};
 use noumena_server::ServerConfig;
@@ -14,9 +16,15 @@ struct Cli {
     /// Numeric world seed or text to hash into a seed.
     #[arg(long)]
     seed: Option<String>,
+    /// Measure the steady default view at 1920×1080 for this many seconds.
+    #[arg(long, value_parser = clap::value_parser!(u64).range(1..), value_name = "SECONDS")]
+    bench_view: Option<u64>,
+    /// Write benchmark JSON to this file. Defaults to standard output.
+    #[arg(long, requires = "bench_view", value_name = "PATH")]
+    bench_out: Option<PathBuf>,
     /// Developer tool: open a 3 × 3 shaft at x,y,z and one level down.
     #[cfg(feature = "dev")]
-    #[arg(long, value_parser = parse_breach, value_name = "X,Y,Z")]
+    #[arg(long, value_parser = parse_breach, conflicts_with = "bench_view", value_name = "X,Y,Z")]
     breach: Option<bevy::math::IVec3>,
 }
 
@@ -24,11 +32,16 @@ fn main() -> ExitCode {
     let cli = Cli::parse();
     let seed = match cli.seed {
         Some(seed) => seed_from_text(&seed),
+        None if cli.bench_view.is_some() => seed_from_text("noumena"),
         None => SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_or(0, |d| d.as_secs()),
     };
     let options = WindowedOptions {
+        benchmark: cli.bench_view.map(|seconds| ViewBenchmark {
+            duration: Duration::from_secs(seconds),
+            output: cli.bench_out,
+        }),
         #[cfg(feature = "dev")]
         breach: cli.breach,
     };
