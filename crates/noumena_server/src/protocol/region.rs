@@ -1,14 +1,16 @@
 //! A clipped view and a lazy, nearest-first traversal of its unsent slices.
 
 mod bounds;
-
-use std::cmp::Reverse;
-use std::collections::BinaryHeap;
+mod coverage;
+#[cfg(test)]
+#[path = "../../tests/scenarios/frontier_work.rs"]
+mod tests;
 
 use bevy_math::IVec3;
 use noumena_world::{CHUNK_SIZE_XY, CHUNK_SIZE_Z, ChunkCoord, WorldConfig};
 
 use self::bounds::Bounds;
+use self::coverage::Coverage;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) struct Slice {
@@ -46,6 +48,7 @@ impl From<[i32; 3]> for Slice {
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) struct Region {
     bounds: Bounds,
+    extent: Bounds,
     centre: Slice,
     tile_centre_twice: [i64; 3],
 }
@@ -67,9 +70,13 @@ impl Region {
         Some((
             Self {
                 bounds: Bounds::new(Slice::from_tile(low), Slice::from_tile(high)),
+                extent: Bounds::new(
+                    Slice::from_tile(IVec3::ZERO),
+                    Slice::from_tile(extent - IVec3::ONE),
+                ),
                 centre: Slice::from_tile(centre),
                 tile_centre_twice: std::array::from_fn(|axis| {
-                    i64::from(low[axis]) + i64::from(high[axis])
+                    i64::from(low[2 - axis]) + i64::from(high[2 - axis])
                 }),
             },
             centre,
@@ -77,74 +84,49 @@ impl Region {
     }
 
     pub fn contains(self, slice: Slice) -> bool {
-        self.bounds
-            .intersection(Bounds::new(slice, slice))
-            .is_some()
-    }
-
-    fn distance_squared(self, slice: Slice) -> i128 {
-        let xy_centre = |at| i64::from(CHUNK_SIZE_XY) * (2 * i64::from(at) + 1) - 1;
-        let at = [
-            xy_centre(slice.x),
-            xy_centre(slice.y),
-            i64::from(slice.level) * 2,
-        ];
-        at.into_iter()
-            .zip(self.tile_centre_twice)
-            .map(|(a, b)| i128::from(a - b).pow(2))
-            .sum()
+        self.bounds.contains(slice)
     }
 }
 
-/// A disjoint partition of the unsent slices. Each box is queued by its nearest slice.
 #[derive(Default)]
 pub(super) struct Frontier {
     region: Option<Region>,
-    queue: BinaryHeap<Reverse<(i128, Slice, Bounds)>>,
+    delivered: Coverage,
+    exhausted: bool,
 }
 
 impl Frontier {
-    /// Reprioritizes outstanding boxes. Returns whether the subscribed slice bounds changed.
+    /// Returns whether the subscribed slice bounds changed.
     pub fn set_region(&mut self, region: Option<Region>) -> bool {
         let previous = std::mem::replace(&mut self.region, region);
-        let changed = previous.map(|region| region.bounds) != region.map(|region| region.bounds);
-        if previous == region {
+        if previous.map(|r| (r.bounds, r.extent)) == region.map(|r| (r.bounds, r.extent)) {
             return false;
         }
-        if let Some(region) = region {
-            let prior_bounds = previous.map(|prior| prior.bounds);
-            let retained = std::mem::take(&mut self.queue)
-                .into_iter()
-                .filter_map(|Reverse((_, _, pending))| pending.intersection(region.bounds));
-            let priorities = retained
-                .chain(region.bounds.without(prior_bounds))
-                .map(|pending| priority(region, pending))
-                .collect::<Vec<_>>();
-            self.queue = BinaryHeap::from(priorities);
+        if let Some(region) = region
+            && previous.is_some_and(|previous| previous.extent == region.extent)
+        {
+            self.delivered.retain_inside(region.extent, region.bounds);
         } else {
-            self.queue.clear();
+            self.delivered = Coverage::Empty;
         }
-        changed
+        self.exhausted = false;
+        true
     }
 
     pub fn is_empty(&self) -> bool {
-        self.queue.is_empty()
+        self.exhausted || self.region.is_none()
     }
 
     pub fn next(&mut self) -> Option<Slice> {
-        let region = self.region?;
-        let Reverse((_, slice, pending)) = self.queue.pop()?;
-        let sent = Bounds::new(slice, slice);
-        self.queue.extend(
-            pending
-                .without(Some(sent))
-                .map(|part| priority(region, part)),
-        );
+        let region = self.region.filter(|_| !self.exhausted)?;
+        let Some(pending) = self.delivered.nearest_pending_box(region) else {
+            self.exhausted = true;
+            return None;
+        };
+        #[cfg(test)]
+        tests::record_candidate();
+        let slice = pending.nearest(region.centre);
+        self.delivered.mark(region.extent, slice);
         Some(slice)
     }
-}
-
-fn priority(region: Region, pending: Bounds) -> Reverse<(i128, Slice, Bounds)> {
-    let slice = pending.nearest(region.centre);
-    Reverse((region.distance_squared(slice), slice, pending))
 }

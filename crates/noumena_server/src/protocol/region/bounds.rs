@@ -1,5 +1,7 @@
 //! Inclusive bounds in (level, y, x) slice coordinates.
 
+use noumena_world::CHUNK_SIZE_XY;
+
 use super::Slice;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -29,28 +31,46 @@ impl Bounds {
             .then_some(Self { low, high })
     }
 
-    /// Disjoint boxes covering the part of this box outside `other`.
-    pub fn without(self, other: Option<Self>) -> impl Iterator<Item = Self> {
-        let mut parts = [None; 6];
-        if let Some(overlap) = other.and_then(|other| self.intersection(other)) {
-            let mut core = self;
-            for axis in 0..3 {
-                if core.low[axis] < overlap.low[axis] {
-                    let mut slab = core;
-                    slab.high[axis] = overlap.low[axis] - 1;
-                    parts[2 * axis] = Some(slab);
-                    core.low[axis] = overlap.low[axis];
-                }
-                if core.high[axis] > overlap.high[axis] {
-                    let mut slab = core;
-                    slab.low[axis] = overlap.high[axis] + 1;
-                    parts[2 * axis + 1] = Some(slab);
-                    core.high[axis] = overlap.high[axis];
-                }
-            }
-        } else {
-            parts[0] = Some(self);
+    pub fn contains(self, at: Slice) -> bool {
+        let at: [i32; 3] = at.into();
+        (0..3).all(|axis| (self.low[axis]..=self.high[axis]).contains(&at[axis]))
+    }
+
+    /// Divides a nontrivial box around its longest axis midpoint.
+    pub fn bisect(self) -> Option<[Self; 2]> {
+        let axis = (0..3).max_by_key(|&axis| self.high[axis] - self.low[axis])?;
+        let width = self.high[axis] - self.low[axis];
+        if width == 0 {
+            return None;
         }
-        parts.into_iter().flatten()
+        let middle = self.low[axis] + width / 2;
+        let mut left = self;
+        left.high[axis] = middle;
+        let mut right = self;
+        right.low[axis] = middle + 1;
+        Some([left, right])
+    }
+
+    /// The exact discrete distance bound, without materializing a slice candidate.
+    pub fn min_distance_squared(self, centre_twice: [i64; 3]) -> i128 {
+        let units = [1, i64::from(CHUNK_SIZE_XY), i64::from(CHUNK_SIZE_XY)];
+        (0..3)
+            .map(|axis| {
+                let spacing = 2 * units[axis];
+                let offset = units[axis] - 1;
+                let low = i64::from(self.low[axis]) * spacing + offset;
+                let high = i64::from(self.high[axis]) * spacing + offset;
+                let centre = centre_twice[axis];
+                let gap = if centre < low {
+                    low - centre
+                } else if centre > high {
+                    centre - high
+                } else {
+                    let remainder = (centre - low) % spacing;
+                    remainder.min(spacing - remainder)
+                };
+                i128::from(gap).pow(2)
+            })
+            .sum()
     }
 }
