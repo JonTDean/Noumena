@@ -41,14 +41,17 @@ pub(crate) fn breach(world: &mut World, pos: IVec3) -> Result<(), String> {
 
 /// Saves the active world at its current tick.
 pub fn save_world(world: &mut World, path: &Path, view: IVec3) -> Result<(), String> {
+    if let Some(error) = world.get_resource::<noumena_sim::WorldReadError>() {
+        return Err(error.0.clone());
+    }
     let result = {
         let mut store = world.resource_mut::<ChunkStore>();
         let coords: Vec<_> = store.modified().map(|(coord, _)| coord).collect();
-        store.prepare_chunks(coords)
+        store.prepare_readable_chunks(coords)
     };
     if let Err(error) = result {
         noumena_sim::record_read_error(world, &error);
-        return Err(error.to_string());
+        return Err(error);
     }
     let store = world.resource::<ChunkStore>();
     let data = to_save(

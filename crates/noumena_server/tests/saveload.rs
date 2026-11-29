@@ -3,10 +3,14 @@ mod support;
 use bevy_ecs::prelude::Mut;
 use bevy_math::IVec3;
 use noumena_core::SimSeed;
-use noumena_server::{ClientMessage, ServerMessage, status};
+use noumena_server::{ClientMessage, ServerMessage};
 use noumena_sim::SimSpeed;
 use noumena_world::{ChunkStore, Shape, Tile, WorldGen};
 use support::{Server, config};
+
+fn status(app: &mut bevy_app::App) -> noumena_server::ServerStatus {
+    noumena_server::status(app).unwrap()
+}
 
 fn edit(server: &mut Server, pos: IVec3) {
     server

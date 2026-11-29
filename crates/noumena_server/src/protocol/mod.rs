@@ -110,7 +110,14 @@ pub fn add_protocol(app: &mut App, rx: Receiver<ClientMessage>, tx: Sender<Serve
         let current = (tick_bucket, *world.resource::<SimSpeed>());
         if reset || last_status != Some(current) {
             last_status = Some(current);
-            let _ = tx.send(ServerMessage::Status(status_of(world)));
+            match status_of(world) {
+                Ok(status) => {
+                    let _ = tx.send(ServerMessage::Status(status));
+                }
+                Err(_) => world.resource_scope(|world, mut stream: Mut<Stream>| {
+                    stream.report_error(world, &tx);
+                }),
+            }
         }
     });
 }

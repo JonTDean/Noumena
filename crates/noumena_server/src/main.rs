@@ -151,7 +151,13 @@ fn main() -> ExitCode {
         eprintln!("noumena-server: cannot save {}: {error}", path.display());
         return ExitCode::from(2);
     }
-    println!("{}", status(&mut app));
+    match status(&mut app) {
+        Ok(status) => println!("{status}"),
+        Err(error) => {
+            eprintln!("noumena-server: {error}");
+            return ExitCode::FAILURE;
+        }
+    }
     ExitCode::SUCCESS
 }
 

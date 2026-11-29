@@ -28,22 +28,29 @@ impl fmt::Display for ServerStatus {
     }
 }
 
-pub(crate) fn status_of(world: &mut World) -> ServerStatus {
+pub(crate) fn status_of(world: &mut World) -> Result<ServerStatus, String> {
+    if let Err(error) = world
+        .resource_mut::<noumena_world::ChunkStore>()
+        .validate_hash_inputs()
+    {
+        noumena_sim::record_read_error(world, error);
+        return Err(world.resource::<noumena_sim::WorldReadError>().0.clone());
+    }
     let tick = world.resource::<SimTick>().get();
     let (plants, grazers) = world
         .resource::<noumena_sim::ecology::EcologyState>()
         .population_counts();
-    ServerStatus {
+    Ok(ServerStatus {
         plants: plants as u64,
         grazers: grazers as u64,
         tick,
         state_hash: world_state_hash(world),
         speed: *world.resource::<SimSpeed>(),
-    }
+    })
 }
 
 /// The server's current status.
-pub fn status(app: &mut App) -> ServerStatus {
+pub fn status(app: &mut App) -> Result<ServerStatus, String> {
     status_of(app.world_mut())
 }
 
@@ -55,7 +62,9 @@ pub fn add_status_sender(app: &mut App, tx: Sender<ServerStatus>, every_n_ticks:
         let tick = world.resource::<SimTick>().get();
         if tick.is_multiple_of(every) && last_sent != Some(tick) {
             last_sent = Some(tick);
-            let _ = tx.send(status_of(world));
+            if let Ok(status) = status_of(world) {
+                let _ = tx.send(status);
+            }
         }
     });
 }

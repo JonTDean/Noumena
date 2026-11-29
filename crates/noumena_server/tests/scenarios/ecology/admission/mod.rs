@@ -2,12 +2,13 @@ mod cold;
 mod decisions;
 mod transient;
 use super::{replay::scenario, *};
+use crate::status;
 use noumena_save::{
     SaveData,
     ecology::{Activity, EcologyData},
     write_save_ecology,
 };
-use noumena_server::{ServerMessage, status};
+use noumena_server::ServerMessage;
 use noumena_sim::{WorldReadError, ecology::persistence::snapshot};
 use noumena_world::{ChunkStore, to_save};
 use std::path::Path;

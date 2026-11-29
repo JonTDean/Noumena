@@ -125,6 +125,32 @@ impl ChunkStore {
         Ok(())
     }
 
+    /// Verify all external bytes before hashing. Indexed commitments stay cold.
+    pub fn validate_hash_inputs(&mut self) -> Result<(), String> {
+        if self.unchecked.is_empty() {
+            return Ok(());
+        }
+        self.check_external(&self.unchecked.clone())
+    }
+
+    /// Admit all representations required by a multi-chunk read or edit before it starts.
+    pub fn prepare_readable_chunks(
+        &mut self,
+        coords: impl IntoIterator<Item = ChunkCoord>,
+    ) -> Result<(), String> {
+        if self.unchecked.is_empty() {
+            return self.prepare_chunks(coords).map_err(|e| e.to_string());
+        }
+        let needed = coords.into_iter().collect();
+        self.check_external(&needed)?;
+        self.prepare_chunks(needed).map_err(|e| e.to_string())
+    }
+
+    fn check_external(&mut self, coords: &BTreeSet<ChunkCoord>) -> Result<(), String> {
+        self.validate_compressed(coords)
+            .map_err(|(c, e)| format!("chunk {c:?}: {e}"))
+    }
+
     /// Actual indexed payload read attempts on the owned source file.
     pub fn payload_reads(&self) -> usize {
         self.source.as_ref().map_or(0, |reader| {

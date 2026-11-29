@@ -29,7 +29,7 @@ pub fn debug_breach(world: &mut World, centre: IVec3) -> Result<(), String> {
                 (-1..=1).map(move |x| noumena_world::ChunkCoord::of(centre + IVec3::new(x, y, z)))
             })
         });
-        store.prepare_chunks(needed).map_err(|e| e.to_string())?;
+        store.prepare_readable_chunks(needed)?;
         let generator = world.resource::<WorldGen>();
         for dz in [-1, 0] {
             for dy in -1..=1 {

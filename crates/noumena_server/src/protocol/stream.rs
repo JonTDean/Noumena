@@ -129,7 +129,7 @@ impl Stream {
         }
     }
 
-    fn report_error(&mut self, world: &World, tx: &Sender<ServerMessage>) -> bool {
+    pub(super) fn report_error(&mut self, world: &World, tx: &Sender<ServerMessage>) -> bool {
         if let Some(error) = world.get_resource::<noumena_sim::WorldReadError>() {
             if !self.error_reported {
                 let _ = tx.send(ServerMessage::CommandRejected(error.0.clone()));

@@ -135,14 +135,14 @@ fn slice_rate_is_bounded() {
 #[test]
 fn production_rejects_debug_breach() {
     let mut server = Server::new(&config());
-    let before = noumena_server::status(&mut server.app);
+    let before = noumena_server::status(&mut server.app).unwrap();
     let messages = server.send(ClientMessage::DebugBreach(IVec3::new(160, 160, 20)));
     assert!(
         messages
             .iter()
             .any(|m| matches!(m, ServerMessage::CommandRejected(_)))
     );
-    assert_eq!(noumena_server::status(&mut server.app), before);
+    assert_eq!(noumena_server::status(&mut server.app).unwrap(), before);
 }
 
 fn slice_key(message: &ServerMessage) -> Option<(ChunkCoord, i32)> {
@@ -204,7 +204,7 @@ fn paused_breach_delivers_updated_hash_at_the_same_tick() {
         })
         .unwrap();
     let messages = server.send(ClientMessage::DebugBreach(at));
-    let expected = noumena_server::status(&mut server.app);
+    let expected = noumena_server::status(&mut server.app).unwrap();
     assert_eq!(expected.tick, before.tick);
     assert_eq!(expected.speed, SimSpeed::Paused);
     assert_ne!(expected.state_hash, before.state_hash);
