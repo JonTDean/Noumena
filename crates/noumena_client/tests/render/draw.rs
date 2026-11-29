@@ -1,0 +1,108 @@
+use bevy::prelude::*;
+use noumena_client::render::RenderView;
+use noumena_server::ServerMessage;
+use noumena_world::{LiquidKind, MaterialIndex, Shape, Tile, WorldConfig};
+
+use super::fixtures::*;
+
+#[test]
+fn slice_update_rebuilds_only_its_slice() {
+    let mut app = view_app(2, [0, 0], [64, 32]);
+    let left = coord(0, 2);
+    let right = coord(1, 2);
+    let wet = floor().with_liquid(LiquidKind::Water, 1);
+    let terrain_at = Vec3::ZERO;
+    let water_at = Vec3::Z;
+    let other_at = Vec3::new(32.0, 0.0, 0.0);
+    deliver(
+        &mut app,
+        vec![sparse(left, 2, 0, wet), full(right, 2, floor())],
+    );
+    let (_, ground, _) = layer(app.world_mut(), terrain_at);
+    let (_, water, _) = layer(app.world_mut(), water_at);
+    let (_, other, _) = layer(app.world_mut(), other_at);
+
+    deliver(
+        &mut app,
+        vec![delta(
+            left,
+            2,
+            vec![(0, wet.with_liquid(LiquidKind::Water, 3).bits())],
+        )],
+    );
+    let (_, new_water, _) = layer(app.world_mut(), water_at);
+    assert_ne!(new_water, water);
+    assert_eq!(layer(app.world_mut(), terrain_at).1, ground);
+    assert_eq!(layer(app.world_mut(), other_at).1, other);
+
+    let basalt = Tile::new(MaterialIndex(2), Shape::Floor);
+    deliver(&mut app, vec![delta(left, 2, vec![(33, basalt.bits())])]);
+    assert_ne!(layer(app.world_mut(), terrain_at).1, ground);
+    assert_eq!(layer(app.world_mut(), water_at).1, new_water);
+    assert_eq!(layer(app.world_mut(), other_at).1, other);
+    assert!(!app.world().resource::<Assets<Mesh>>().contains(ground));
+}
+
+#[test]
+fn level_changes_fade_by_material_and_keep_tile_meshes() {
+    let mut app = view_app(2, [0, 32], [32, 64]);
+    let key = noumena_world::ChunkCoord(IVec3::new(0, 1, 0));
+    deliver(
+        &mut app,
+        vec![full(key, 2, floor().with_liquid(LiquidKind::Water, 1))],
+    );
+    let terrain = layer(app.world_mut(), Vec3::new(0.0, -32.0, 0.0));
+    let water = layer(app.world_mut(), Vec3::new(0.0, -32.0, 1.0));
+
+    app.world_mut().resource_mut::<RenderView>().level = 3;
+    app.update();
+    assert_eq!(layer(app.world_mut(), Vec3::new(0.0, -32.0, -2.0)), terrain);
+    assert_eq!(layer(app.world_mut(), Vec3::new(0.0, -32.0, -1.0)), water);
+    let materials = app.world().resource::<Assets<ColorMaterial>>();
+    for id in [terrain.2, water.2] {
+        assert_eq!(materials.get(id).unwrap().color.alpha(), 0.75);
+    }
+
+    app.world_mut().resource_mut::<RenderView>().level = 7;
+    app.update();
+    assert!(app.world().get_entity(terrain.0).is_err());
+    assert!(app.world().get_entity(water.0).is_err());
+    assert!(!app.world().resource::<Assets<Mesh>>().contains(water.1));
+    assert!(
+        !app.world()
+            .resource::<Assets<ColorMaterial>>()
+            .contains(terrain.2)
+    );
+}
+
+#[test]
+fn reset_removes_old_drawables_even_when_the_same_slice_is_reused() {
+    let mut app = view_app(2, [0, 0], [32, 32]);
+    let key = coord(0, 2);
+    deliver(&mut app, vec![full(key, 2, floor())]);
+    let (old_entity, old_mesh, old_material) = layer(app.world_mut(), Vec3::ZERO);
+    let reset = ServerMessage::WorldReset {
+        seed: 20,
+        config: WorldConfig::default(),
+        materials: vec!["noumena.base:air".into(), "noumena.base:granite".into()],
+    };
+    deliver(&mut app, vec![reset, full(key, 2, floor())]);
+    assert!(app.world().get_entity(old_entity).is_err());
+    assert!(!app.world().resource::<Assets<Mesh>>().contains(old_mesh));
+    assert!(
+        !app.world()
+            .resource::<Assets<ColorMaterial>>()
+            .contains(old_material)
+    );
+    assert_ne!(layer(app.world_mut(), Vec3::ZERO).0, old_entity);
+}
+
+fn layer(world: &mut World, at: Vec3) -> (Entity, AssetId<Mesh>, AssetId<ColorMaterial>) {
+    world
+        .query::<(Entity, &Transform, &Mesh2d, &MeshMaterial2d<ColorMaterial>)>()
+        .iter(world)
+        .find_map(|(entity, transform, mesh, material)| {
+            (transform.translation == at).then_some((entity, mesh.0.id(), material.0.id()))
+        })
+        .unwrap_or_else(|| panic!("missing mesh at {at}"))
+}

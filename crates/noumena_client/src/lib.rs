@@ -60,7 +60,11 @@ pub fn build_client_app(mode: ClientMode, server: ServerConfig) -> App {
                 primary_window: Some(window),
                 ..default()
             };
-            app.add_plugins((DefaultPlugins.set(window_plugin), HudPlugin));
+            app.add_plugins((
+                DefaultPlugins.set(window_plugin),
+                HudPlugin,
+                render::RenderPlugin,
+            ));
         }
         ClientMode::Headless => {
             app.add_plugins(MinimalPlugins);

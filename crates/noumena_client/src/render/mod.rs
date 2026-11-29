@@ -8,8 +8,8 @@ use bevy::prelude::*;
 use noumena_world::{CHUNK_SIZE_XY, CHUNK_SIZE_Z, ChunkCoord};
 
 use crate::{LocalServerPoll, ServerMessages};
-use fade::FADE_LEVELS;
-use slices::{SliceStore, receive_slices};
+use fade::{FADE_LEVELS, apply_fade};
+use slices::{RenderedSlices, SliceStore, receive_slices, spawn_or_update};
 
 /// Visible tile bounds. The minimum is inclusive and the maximum is exclusive.
 /// Keep these bounds in sync with the server's ViewRegion subscription.
@@ -34,6 +34,10 @@ impl RenderView {
     }
 }
 
+/// Schedule camera view changes before this set so rendering uses the new subscription bounds.
+#[derive(SystemSet, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct RenderUpdate;
+
 pub struct RenderPlugin;
 
 impl Plugin for RenderPlugin {
@@ -41,7 +45,16 @@ impl Plugin for RenderPlugin {
         app.init_resource::<ServerMessages>()
             .init_resource::<RenderView>()
             .init_resource::<SliceStore>()
-            .add_systems(Update, receive_slices.after(LocalServerPoll));
+            .init_resource::<RenderedSlices>()
+            .init_resource::<Assets<Mesh>>()
+            .init_resource::<Assets<ColorMaterial>>()
+            .add_systems(
+                Update,
+                (receive_slices, spawn_or_update, apply_fade)
+                    .chain()
+                    .after(LocalServerPoll)
+                    .in_set(RenderUpdate),
+            );
     }
 }
 

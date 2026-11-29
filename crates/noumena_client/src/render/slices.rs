@@ -1,6 +1,9 @@
 //! Received slice data, indexed by chunk coordinate and absolute world level.
 
+mod entities;
 mod mesh;
+
+pub(super) use entities::{RenderedSlices, spawn_or_update};
 
 pub use mesh::{liquid_mesh, terrain_mesh};
 use std::collections::HashMap;
@@ -18,9 +21,31 @@ const TILES_PER_SLICE: usize = (CHUNK_SIZE_XY * CHUNK_SIZE_XY) as usize;
 
 type SliceKey = (ChunkCoord, i32);
 
+#[derive(Default)]
+struct LayerChanges {
+    terrain: bool,
+    liquid: bool,
+}
+
+struct ReceivedSlice {
+    tiles: Vec<Tile>,
+    changes: LayerChanges,
+}
+
+impl ReceivedSlice {
+    fn set(&mut self, index: usize, tile: Tile) {
+        let previous = std::mem::replace(&mut self.tiles[index], tile);
+        self.changes.terrain |=
+            previous.shape() != tile.shape() || previous.material() != tile.material();
+        self.changes.liquid |= previous.liquid_kind() != tile.liquid_kind()
+            || previous.liquid_depth() != tile.liquid_depth();
+    }
+}
+
 #[derive(Resource)]
 pub struct SliceStore {
-    slices: HashMap<SliceKey, Vec<Tile>>,
+    slices: HashMap<SliceKey, ReceivedSlice>,
+    generation: u64,
     colors: Vec<[u8; 3]>,
 }
 
@@ -28,6 +53,7 @@ impl Default for SliceStore {
     fn default() -> Self {
         Self {
             slices: HashMap::new(),
+            generation: 0,
             colors: base_materials().into_iter().map(|def| def.color).collect(),
         }
     }
@@ -36,7 +62,9 @@ impl Default for SliceStore {
 impl SliceStore {
     #[must_use]
     pub fn tiles(&self, coord: ChunkCoord, level: i32) -> Option<&[Tile]> {
-        self.slices.get(&(coord, level)).map(Vec::as_slice)
+        self.slices
+            .get(&(coord, level))
+            .map(|slice| slice.tiles.as_slice())
     }
 
     #[must_use]
@@ -51,6 +79,7 @@ impl SliceStore {
 
     fn reset(&mut self, materials: &[String]) {
         self.slices.clear();
+        self.generation = self.generation.wrapping_add(1);
         self.colors.clear();
         match MaterialRegistry::rebuild(materials, &base_materials()) {
             Ok(registry) if registry.ids().len() == materials.len() => {
@@ -64,10 +93,31 @@ impl SliceStore {
     }
 
     fn replace(&mut self, key: SliceKey, packed: &[u32]) {
-        if packed.len() == TILES_PER_SLICE
-            && let Some(tiles) = packed.iter().map(|&bits| self.decode(bits)).collect()
-        {
-            self.slices.insert(key, tiles);
+        if packed.len() != TILES_PER_SLICE {
+            return;
+        }
+        let Some(tiles) = packed
+            .iter()
+            .map(|&bits| self.decode(bits))
+            .collect::<Option<Vec<_>>>()
+        else {
+            return;
+        };
+        if let Some(slice) = self.slices.get_mut(&key) {
+            for (index, tile) in tiles.into_iter().enumerate() {
+                slice.set(index, tile);
+            }
+        } else {
+            self.slices.insert(
+                key,
+                ReceivedSlice {
+                    tiles,
+                    changes: LayerChanges {
+                        terrain: true,
+                        liquid: true,
+                    },
+                },
+            );
         }
     }
 
@@ -80,10 +130,10 @@ impl SliceStore {
             self.decode(bits).map(|tile| (index, tile))
         });
         if let Some(changes) = changes.collect::<Option<Vec<_>>>()
-            && let Some(tiles) = self.slices.get_mut(&key)
+            && let Some(slice) = self.slices.get_mut(&key)
         {
             for (index, tile) in changes {
-                tiles[index] = tile;
+                slice.set(index, tile);
             }
         }
     }
