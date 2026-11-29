@@ -40,6 +40,42 @@ impl Herd {
     }
 }
 
+impl EcologyState {
+    fn reproduce(&mut self, parent: &mut Animal, eaten: u16, cap: u16, next: u64, t: u64) {
+        if eaten < 4
+            || parent.age_ticks < 512
+            || parent.hunger > 64
+            || parent.fatigue > 256
+            || t < parent.reproduce_after
+        {
+            return;
+        }
+        let chunk = ChunkCoord::of(parent.position);
+        if self.herd.density[&chunk] >= usize::from(cap) {
+            return;
+        }
+        let Ok(id) = self.allocate() else {
+            return;
+        };
+        parent.hunger += 128;
+        parent.reproduce_after = t.saturating_add(768);
+        self.herd.insert(
+            id,
+            Animal {
+                species: parent.species,
+                position: parent.position,
+                hunger: 64,
+                fatigue: 0,
+                age_ticks: 0,
+                reproduce_after: t.saturating_add(768),
+                activity: AnimalActivity::Wandering,
+                last_accounted: t,
+                next_update: next,
+            },
+        );
+    }
+}
+
 pub(in crate::ecology) fn update(
     tick: Res<SimTick>,
     view: Res<RequestedView>,
@@ -64,15 +100,19 @@ pub(in crate::ecology) fn update(
             state.herd.records.remove(&id);
             continue;
         }
-        if !a.resting() {
+        let eaten = if !a.resting() {
             let map = maps.0.get_mut(&c).expect("due animal navigation prepared");
-            state.forage(map, &mut a, id, &config, generator.seed, t);
-        }
+            state.forage(map, &mut a, id, &config, generator.seed, t)
+        } else {
+            0
+        };
         a.next_update = t.saturating_add(if view.active(ChunkCoord::of(a.position)) {
             4
         } else {
             64
         });
+        let next = a.next_update;
+        state.reproduce(&mut a, eaten, config.animals_per_chunk, next, t);
         state.herd.due.insert((a.next_update, id));
         state.herd.records.insert(id, a);
     }
