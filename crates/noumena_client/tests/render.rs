@@ -76,3 +76,5 @@ fn fade_factor_decreases_and_stops_after_four_levels() {
 mod cache;
 #[path = "render/fixtures.rs"]
 mod fixtures;
+#[path = "render/geometry.rs"]
+mod geometry;

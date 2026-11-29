@@ -1,5 +1,8 @@
 //! Received slice data, indexed by chunk coordinate and absolute world level.
 
+mod mesh;
+
+pub use mesh::{liquid_mesh, terrain_mesh};
 use std::collections::HashMap;
 
 use bevy::prelude::*;

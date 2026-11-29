@@ -49,3 +49,13 @@ pub fn delta(coord: ChunkCoord, level: i32, changes: Vec<(u16, u32)>) -> ServerM
         changes,
     }
 }
+
+pub fn sparse(coord: ChunkCoord, level: i32, index: usize, tile: Tile) -> ServerMessage {
+    let mut tiles = vec![open().bits(); 1024];
+    tiles[index] = tile.bits();
+    ServerMessage::ChunkSlice {
+        coord,
+        level,
+        tiles,
+    }
+}

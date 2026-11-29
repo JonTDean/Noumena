@@ -44,3 +44,10 @@ impl Plugin for RenderPlugin {
             .add_systems(Update, receive_slices.after(LocalServerPoll));
     }
 }
+
+/// Converts between world coordinates (south-positive) and Bevy's 2D coordinates (north-positive).
+/// The same transform converts in both directions.
+#[must_use]
+pub fn world_to_render(position: Vec2) -> Vec2 {
+    Vec2::new(position.x, -position.y)
+}
