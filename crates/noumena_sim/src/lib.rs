@@ -14,7 +14,8 @@ use noumena_core::{RngStreams, SimSeed, SimTick};
 
 pub use hash::{StateHashAppExt, StateHashRegistry, world_state_hash};
 pub use tick::{
-    MAX_CATCHUP_TICKS, SimSpeed, SimTickSchedule, SimUpdateSet, TickPacing, reset_clock, run_tick,
+    CLOCK_EXHAUSTED, ClockExhausted, MAX_CATCHUP_TICKS, SimSpeed, SimTickSchedule, SimUpdateSet,
+    TickPacing, reset_clock, run_tick, simulation_error,
 };
 pub use world::{ViewChunks, WorldPlugin, WorldReadError, WorldSet, record_read_error};
 

@@ -75,3 +75,59 @@ fn a_cross_chunk_breach_is_atomic_when_a_cold_neighbor_is_damaged() {
         awake
     );
 }
+
+#[test]
+fn exhausted_clock_rejects_direct_and_driven_ticks_and_round_trips() {
+    use bevy_ecs::prelude::{IntoScheduleConfigs, ResMut, Resource};
+    use noumena_core::SimTick;
+    use noumena_sim::{SimTickSchedule, run_tick};
+    #[derive(Default, Resource)]
+    struct Steps(u32);
+    let mut server = Server::new(&config());
+    server
+        .app
+        .init_resource::<Steps>()
+        .add_systems(
+            SimTickSchedule,
+            (|mut steps: ResMut<Steps>| steps.0 += 1).after(noumena_sim::WorldSet::Lifecycle),
+        )
+        .insert_resource(SimTick(u64::MAX - 1));
+    assert!(run_tick(server.app.world_mut()));
+    let last = status(&mut server.app);
+    assert_eq!(last.tick, u64::MAX);
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("terminal.nsave");
+    noumena_server::save_world(server.app.world_mut(), &path, IVec3::ZERO).unwrap();
+    noumena_server::load_world(server.app.world_mut(), &path).unwrap();
+    assert_eq!(last, status(&mut server.app));
+    server.app.insert_resource(SimSpeed::X3);
+    assert!(!run_tick(server.app.world_mut()));
+    assert!(
+        server
+            .app
+            .world()
+            .contains_resource::<noumena_sim::ClockExhausted>()
+    );
+    assert_eq!(last, status(&mut server.app));
+    assert_eq!(server.app.world().resource::<Steps>().0, 1);
+    // Attempt pacing from a fresh terminal save, independently of the direct fault.
+    noumena_server::load_world(server.app.world_mut(), &path).unwrap();
+    let messages = server.send(ClientMessage::SetSpeed(SimSpeed::X1));
+    assert!(
+        messages.iter().any(
+            |m| matches!(m, ServerMessage::CommandRejected(e) if e.contains("clock exhausted"))
+        )
+    );
+    assert!(messages.contains(&ServerMessage::Status(last)));
+    assert_eq!(last, status(&mut server.app));
+    assert_eq!(server.app.world().resource::<Steps>().0, 1);
+    assert_cmd::Command::cargo_bin("noumena-server")
+        .unwrap()
+        .arg("--load")
+        .arg(path)
+        .args(["--speed", "1", "--unlimited"])
+        .timeout(std::time::Duration::from_secs(10))
+        .assert()
+        .failure()
+        .stderr(predicates::str::contains("clock exhausted"));
+}

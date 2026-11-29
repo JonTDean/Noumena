@@ -17,7 +17,7 @@ pub(super) fn handle(world: &mut World, tx: &Sender<ServerMessage>, message: Cli
             });
         }
         ClientMessage::SetSpeed(speed) => {
-            if !world.contains_resource::<noumena_sim::WorldReadError>() {
+            if noumena_sim::simulation_error(world).is_none() {
                 world.insert_resource::<SimSpeed>(speed);
             }
         }

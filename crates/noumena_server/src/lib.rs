@@ -85,17 +85,14 @@ pub fn run_until_exit(app: &mut App, frame: Duration, stop: &AtomicBool) -> AppE
     run_loop(app, frame, stop, false)
 }
 
-/// Standalone runs fail promptly on a late storage error instead of waiting for an unreachable tick.
-pub fn run_until_exit_or_read_error(app: &mut App, frame: Duration, stop: &AtomicBool) -> AppExit {
+/// Standalone runs fail promptly when a simulation fault prevents further ticks.
+pub fn run_until_exit_or_error(app: &mut App, frame: Duration, stop: &AtomicBool) -> AppExit {
     run_loop(app, frame, stop, true)
 }
 
-fn run_loop(
-    app: &mut App,
-    frame: Duration,
-    stop: &AtomicBool,
-    fail_on_read_error: bool,
-) -> AppExit {
+pub use run_until_exit_or_error as run_until_exit_or_read_error;
+
+fn run_loop(app: &mut App, frame: Duration, stop: &AtomicBool, fail_on_error: bool) -> AppExit {
     while app.plugins_state() == PluginsState::Adding {
         std::thread::yield_now();
     }
@@ -104,11 +101,7 @@ fn run_loop(
     loop {
         let started = Instant::now();
         app.update();
-        if fail_on_read_error
-            && app
-                .world()
-                .contains_resource::<noumena_sim::WorldReadError>()
-        {
+        if fail_on_error && noumena_sim::simulation_error(app.world()).is_some() {
             return AppExit::error();
         }
         if let Some(exit) = app.should_exit() {

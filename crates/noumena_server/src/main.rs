@@ -13,7 +13,7 @@ use noumena_core::DEFAULT_TICKS_PER_SECOND;
 use noumena_server::health::{probe_health, spawn_health_server};
 use noumena_server::{
     ServerConfig, add_tick_mirror, build_server_app, frame_duration, load_world,
-    run_until_exit_or_read_error, save_world, status,
+    run_until_exit_or_error, save_world, status,
 };
 use noumena_sim::{SimSpeed, TickPacing};
 use noumena_world::WorldConfig;
@@ -129,9 +129,9 @@ fn main() -> ExitCode {
             }
         }
     }
-    if run_until_exit_or_read_error(&mut app, frame_duration(pacing), &stop).is_error() {
-        if let Some(error) = app.world().get_resource::<noumena_sim::WorldReadError>() {
-            eprintln!("noumena-server: {}", error.0);
+    if run_until_exit_or_error(&mut app, frame_duration(pacing), &stop).is_error() {
+        if let Some(error) = noumena_sim::simulation_error(app.world()) {
+            eprintln!("noumena-server: {error}");
         }
         return ExitCode::FAILURE;
     }

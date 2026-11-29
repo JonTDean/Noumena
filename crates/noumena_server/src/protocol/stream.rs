@@ -21,6 +21,7 @@ pub(super) struct Stream {
     pub view: IVec3,
     pub reset_status: bool,
     error_reported: bool,
+    clock_error_reported: bool,
 }
 
 impl Stream {
@@ -59,6 +60,12 @@ impl Stream {
     }
 
     pub fn update(&mut self, world: &mut World, tx: &Sender<ServerMessage>) {
+        if !self.clock_error_reported && world.contains_resource::<noumena_sim::ClockExhausted>() {
+            let _ = tx.send(ServerMessage::CommandRejected(
+                noumena_sim::CLOCK_EXHAUSTED.into(),
+            ));
+            self.clock_error_reported = true;
+        }
         if self.report_error(world, tx) {
             return;
         }

@@ -124,11 +124,28 @@ impl SimDriver {
     }
 }
 
+/// Attempting to advance the terminal tick pauses pacing until world replacement.
+#[derive(Resource)]
+pub struct ClockExhausted;
+pub const CLOCK_EXHAUSTED: &str = "simulation clock exhausted";
+
+/// The current reason that simulation cannot advance.
+pub fn simulation_error(world: &World) -> Option<&str> {
+    if let Some(error) = world.get_resource::<crate::WorldReadError>() {
+        Some(&error.0)
+    } else {
+        world
+            .contains_resource::<ClockExhausted>()
+            .then_some(CLOCK_EXHAUSTED)
+    }
+}
+
 /// Replaces the simulation clock and random streams while keeping the server's pacing and exit limit.
 pub fn reset_clock(world: &mut World, seed: u64, tick: u64, speed: SimSpeed) {
     let seed = SimSeed(seed);
     world.insert_resource(seed);
     world.insert_resource(RngStreams::new(seed));
+    world.remove_resource::<ClockExhausted>();
     world.insert_resource(SimTick(tick));
     world.insert_resource(speed);
     let mut driver = world.resource_mut::<SimDriver>();
@@ -139,13 +156,17 @@ pub fn reset_clock(world: &mut World, seed: u64, tick: u64, speed: SimSpeed) {
 /// Resolves required saved inputs, then runs and advances one tick. False means no tick ran.
 /// Direct callers receive the same pre-mutation storage gate as the pacing driver.
 pub fn run_tick(world: &mut World) -> bool {
+    let Some(next) = world.resource::<SimTick>().checked_next() else {
+        world.insert_resource(ClockExhausted);
+        world.insert_resource(SimSpeed::Paused);
+        return false;
+    };
     if let Err(error) = crate::world::loading::prepare_tick(world) {
         crate::record_read_error(world, error);
         return false;
     }
     world.run_schedule(SimTickSchedule);
-    let mut tick = world.resource_mut::<SimTick>();
-    *tick = tick.next();
+    world.insert_resource(next);
     true
 }
 

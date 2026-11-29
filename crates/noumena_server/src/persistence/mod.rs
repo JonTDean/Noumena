@@ -78,9 +78,6 @@ pub(crate) fn load(
     let saved_speed = reader.header().speed;
     let speed = SimSpeed::from_u8(saved_speed)
         .ok_or_else(|| format!("invalid saved speed {saved_speed}"))?;
-    if reader.header().tick == u64::MAX {
-        return Err("the saved tick exceeds the simulation clock's range".into());
-    }
     let sleep = reader.liquid_sleep().to_vec();
     let mut last = None;
     let loaded = from_save_indexed_with_progress(reader, &base_materials(), |done, total| {

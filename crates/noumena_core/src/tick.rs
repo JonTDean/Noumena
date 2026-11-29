@@ -11,10 +11,10 @@ pub const DEFAULT_TICKS_PER_SECOND: u32 = 60;
 pub struct SimTick(pub u64);
 
 impl SimTick {
-    /// The tick after this one.
+    /// Next completed tick, or None once all representable ticks have run.
     #[must_use]
-    pub fn next(self) -> SimTick {
-        SimTick(self.0 + 1)
+    pub fn checked_next(self) -> Option<SimTick> {
+        self.0.checked_add(1).map(SimTick)
     }
 
     /// The tick count as a plain number.
