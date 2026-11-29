@@ -10,6 +10,8 @@ Within each chunk and absolute level, cardinally connected components form regio
 
 Each visited grazer origin chunk may retain a derived map with an eight-tile halo. A full interior map spans 48 × 48 × 32 tiles. This trades bounded local searches and low warm-query latency for memory proportional to visited origins. Complete route availability is limited to the declared domain. The measured storage and rebuild costs appear in [local validation](../perf/validation-v0.2.md).
 
+Low-level logical hash functions require validated inputs. Server status, save and developer terrain edits validate external compressed inputs before consuming them; indexed save commitments remain cold. A future caller that directly installs compressed bytes must call `validate_hash_inputs` before using the logical hash primitives. This preserves the existing low-level API while keeping input failures explicit at the server boundary.
+
 ## Populations and time
 
 Fresh worlds establish one seed-ranked, bounded surface habitat, then independently rank grass and grazer founding sites. Both species share an ascending ID space. Per-chunk caps, finite food and stable contention order constrain reproduction. Grass regrows, spreads and dies in staggered chunk batches. Grazers move, seek food, rest, reproduce and die. Elapsed accounting and absolute deadlines capture time between decisions. A directed route, including an unreachable closer food candidate, must resolve to the same choice after navigation rebuild.
