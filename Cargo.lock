@@ -4103,6 +4103,7 @@ dependencies = [
  "bevy_app",
  "bevy_ecs",
  "bevy_math",
+ "bevy_time",
  "noumena_sim",
  "noumena_world",
 ]

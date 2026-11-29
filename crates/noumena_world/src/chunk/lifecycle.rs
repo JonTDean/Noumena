@@ -70,6 +70,13 @@ impl ChunkStore {
         }
     }
 
+    /// Marks a held chunk's liquids as at rest.
+    pub fn settle(&mut self, coord: ChunkCoord) {
+        if let Some(entry) = self.entries.get_mut(&coord) {
+            entry.settled = true;
+        }
+    }
+
     /// Chunks whose liquids may still move.
     #[must_use]
     pub fn unsettled(&self) -> BTreeSet<ChunkCoord> {

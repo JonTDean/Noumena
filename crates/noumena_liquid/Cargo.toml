@@ -15,5 +15,8 @@ bevy_app.workspace = true
 bevy_ecs.workspace = true
 bevy_math.workspace = true
 
+[dev-dependencies]
+bevy_time.workspace = true
+
 [lints]
 workspace = true

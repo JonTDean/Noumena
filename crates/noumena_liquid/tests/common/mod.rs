@@ -7,7 +7,7 @@
 )]
 
 use bevy_math::IVec3;
-use noumena_liquid::{ApplySummary, step, total_water};
+use noumena_liquid::{ApplySummary, LiquidState, step, total_water};
 use noumena_world::{
     ChunkCoord, ChunkStore, LiquidKind, MaterialRegistry, Shape, Tile, WorldConfig, WorldGen,
 };
@@ -16,6 +16,7 @@ pub struct Sim {
     pub world_gen: WorldGen,
     pub registry: MaterialRegistry,
     pub store: ChunkStore,
+    pub state: LiquidState,
 }
 
 pub fn config() -> WorldConfig {
@@ -41,6 +42,7 @@ impl Sim {
             world_gen,
             registry,
             store: ChunkStore::default(),
+            state: LiquidState::default(),
         }
     }
 
@@ -76,7 +78,7 @@ impl Sim {
     }
 
     pub fn tick(&mut self) -> ApplySummary {
-        step(&mut self.store, &self.world_gen)
+        step(&mut self.store, &self.world_gen, &mut self.state)
     }
 
     pub fn ticks(&mut self, n: u32) {
