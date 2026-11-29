@@ -25,7 +25,19 @@ fn idle_world_measures_requested_simulation_ticks() {
     .unwrap();
     assert_eq!(result.ticks, 12);
     assert!(result.ticks_per_second.is_finite() && result.ticks_per_second > 0.0);
-    assert_eq!(result.details["final_tick"], 12);
+    assert_eq!(
+        result.details["final_tick"] - result.details["start_tick"],
+        12
+    );
+    assert!(result.details["start_tick"] > 0);
+    assert_eq!(result.details["visible_chunks"], 12);
+    assert_eq!(result.details["view_slices"], 60);
+    assert_eq!(result.details["resident_view_and_margin_chunks"], 30);
+    assert!(result.details["initial_unsettled_chunks"] > 0);
+    assert_eq!(result.details["settled_water_depth"], 7);
+    assert!(result.details["resident_chunks"] > result.details["visible_chunks"]);
+    assert_eq!(result.details["unsettled_chunks"], 0);
+    assert!(result.memory_bytes.unwrap() > 0);
     assert!(result.fps.is_none());
 }
 

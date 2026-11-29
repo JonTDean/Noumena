@@ -1,5 +1,6 @@
 //! The scenarios the harness runs and the results it records.
 
+mod idle;
 mod liquid;
 mod load;
 mod world;
@@ -81,7 +82,8 @@ impl PerfResult {
 /// Runs the named scenario. Startup is included only in first-view/load measurements.
 pub fn run(scenario: &Scenario, seed: u64) -> Result<PerfResult, ScenarioError> {
     match scenario.name {
-        "empty-world" | "idle-world" => Ok(tick_world(scenario, seed)),
+        "empty-world" => Ok(tick_world(scenario, seed)),
+        "idle-world" => idle::run(scenario, seed),
         "new-world-first-view" => world::first_view(seed),
         "load-500-chunks" => load::run(seed),
         "dam-break-6-chunks" | "dam-break-memory" => liquid::run(scenario, seed),

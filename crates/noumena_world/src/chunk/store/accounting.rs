@@ -4,6 +4,15 @@ use crate::{CHUNK_TILES, Chunk, MaterialRegistry, Tile, WorldGen};
 use noumena_core::StateHasher;
 
 impl ChunkStore {
+    /// Chunks whose tile representation is in memory and directly readable.
+    #[must_use]
+    pub fn resident_chunks(&self) -> usize {
+        self.entries
+            .values()
+            .filter(|entry| matches!(entry.chunk, Chunk::Uniform(_) | Chunk::Dense(_)))
+            .count()
+    }
+
     /// Approximate heap and entry bytes held: dense chunks count their full 64 KiB.
     #[must_use]
     pub fn memory_bytes(&self) -> usize {
