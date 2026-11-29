@@ -9,7 +9,12 @@ scenario = "empty-world"
 # the probe; the scenario is now an unvisited world.
 min_ticks_per_second = 5000.0
 
-# v0.1 world gates. Client FPS comes from --bench-view and must be included explicitly.
+# v0.1 world gates. Client FPS and startup probes must be included explicitly.
+[[budget]]
+version = "0.1"
+scenario = "client-startup"
+max_ms = 5000.0
+
 [[budget]]
 version = "0.1"
 scenario = "new-world-first-view"
