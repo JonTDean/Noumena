@@ -4,6 +4,7 @@
 pub mod camera;
 mod hud;
 mod local_server;
+pub mod menu;
 pub mod render;
 
 use std::sync::Mutex;

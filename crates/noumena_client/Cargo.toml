@@ -22,6 +22,8 @@ noumena_server = { path = "../noumena_server" }
 noumena_sim = { path = "../noumena_sim" }
 noumena_world = { path = "../noumena_world" }
 bevy.workspace = true
+directories = "4.0.1"
+xxhash-rust.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

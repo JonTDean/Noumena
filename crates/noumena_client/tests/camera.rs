@@ -3,6 +3,7 @@ mod restore;
 
 use bevy::prelude::*;
 use noumena_client::camera::view::{clamp_level, clamp_zoom, view_region};
+use noumena_client::menu::actions::{save_path, seed_from_text};
 
 #[test]
 fn view_region_scales_with_zoom() {
@@ -41,6 +42,38 @@ fn zoom_clamped() {
     assert_eq!(clamp_zoom(0.01), 0.25);
     assert_eq!(clamp_zoom(1.5), 1.5);
     assert_eq!(clamp_zoom(20.0), 4.0);
+}
+
+#[test]
+fn seed_text_hashes_stably() {
+    assert_eq!(seed_from_text(" 42 "), 42);
+    assert_eq!(seed_from_text("noumena"), seed_from_text("noumena"));
+    assert_ne!(seed_from_text("noumena"), seed_from_text("another world"));
+}
+
+#[test]
+fn save_path_under_project_data_dir() {
+    let path = save_path("colony").unwrap();
+    let project = directories::ProjectDirs::from("org", "Noumena", "noumena").unwrap();
+    assert_eq!(path, project.data_dir().join("saves").join("colony.nsave"));
+    assert_eq!(save_path("colony.nsave").unwrap(), path);
+}
+
+#[test]
+fn save_path_rejects_traversal_and_absolute_paths() {
+    for name in [
+        "",
+        ".",
+        "..",
+        "../colony",
+        "/tmp/colony",
+        "a/b",
+        "a\\b",
+        "C:colony",
+        "bad\nname",
+    ] {
+        assert!(save_path(name).is_err(), "accepted {name:?}");
+    }
 }
 
 #[test]
