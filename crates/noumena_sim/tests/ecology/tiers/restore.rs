@@ -44,7 +44,28 @@ fn grazed_plant_can_cross_its_lifespan_before_the_next_mortality_batch() {
     assert_eq!(state.consume(id, 1, 1, &cfg), 1);
     assert_eq!(state.plants()[&id].age_ticks, 1);
     let data = snapshot(&state, &cfg, RequestedView::default());
-    let (original, cfg, tier) =
+    let deadline = state.plants()[&id].next_update;
+    assert!(deadline > 1);
+    let (restored, cfg, tier) =
         restore(data.clone(), app.world().resource::<WorldGen>(), 1).unwrap();
-    assert_eq!(snapshot(&original, &cfg, tier), data);
+    assert_eq!(snapshot(&restored, &cfg, tier), data);
+    let mut resumed = garden(cfg.clone());
+    noumena_sim::reset_clock(resumed.world_mut(), 42, 1, noumena_sim::SimSpeed::X1);
+    resumed.insert_resource(restored).insert_resource(tier);
+    for tick in 2..=deadline {
+        assert!(noumena_sim::run_tick(app.world_mut()));
+        assert!(noumena_sim::run_tick(resumed.world_mut()));
+        let original = app.world().resource::<EcologyState>();
+        let restored = resumed.world().resource::<EcologyState>();
+        assert_eq!(
+            snapshot(original, &cfg, tier),
+            snapshot(restored, &cfg, tier),
+            "tick {tick}"
+        );
+        assert_eq!(
+            original.plants().contains_key(&id),
+            tick < deadline,
+            "tick {tick}"
+        );
+    }
 }
