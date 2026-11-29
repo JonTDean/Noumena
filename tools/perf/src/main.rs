@@ -84,7 +84,19 @@ fn execute(
     let mut results: Vec<PerfResult> = SCENARIOS
         .iter()
         .filter(|s| scenarios.is_empty() || scenarios.iter().any(|name| name == s.name))
-        .map(|s| run(s, 42))
+        .map(|s| {
+            run(
+                s,
+                if matches!(
+                    s.name,
+                    "ecology-soak" | "animals-10k" | "plants-50k" | "ecology-combined"
+                ) {
+                    0
+                } else {
+                    42
+                },
+            )
+        })
         .collect::<Result<_, _>>()?;
     for path in include {
         let measured: Vec<PerfResult> = serde_json::from_slice(&std::fs::read(path)?)?;

@@ -23,6 +23,22 @@ pub struct Scenario {
 /// Every scenario the harness runs. Each version adds the scale scenarios its budgets name.
 pub const SCENARIOS: &[Scenario] = &[
     Scenario {
+        name: "ecology-soak",
+        ticks: 100_000,
+    },
+    Scenario {
+        name: "animals-10k",
+        ticks: 1024,
+    },
+    Scenario {
+        name: "plants-50k",
+        ticks: 1024,
+    },
+    Scenario {
+        name: "ecology-combined",
+        ticks: 1024,
+    },
+    Scenario {
         name: "path-cross-level",
         ticks: 0,
     },
@@ -88,6 +104,9 @@ impl PerfResult {
 pub fn run(scenario: &Scenario, seed: u64) -> Result<PerfResult, ScenarioError> {
     match scenario.name {
         "path-cross-level" => life::routes(seed),
+        "ecology-soak" | "animals-10k" | "plants-50k" | "ecology-combined" => {
+            life::run(scenario, seed)
+        }
         "empty-world" => Ok(tick_world(scenario, seed)),
         "idle-world" => idle::run(scenario, seed),
         "new-world-first-view" => world::first_view(seed),
