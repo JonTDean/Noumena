@@ -15,12 +15,8 @@ pub(crate) fn record<const N: usize>(
     let mut bytes = [0u8; 21 + 6 * 8];
     bytes[..8].copy_from_slice(&id.to_le_bytes());
     bytes[8] = species;
-    for (slot, axis) in bytes[9..21].chunks_exact_mut(4).zip(p.to_array()) {
-        slot.copy_from_slice(&axis.to_le_bytes());
-    }
-    for (slot, field) in bytes[21..].chunks_exact_mut(8).zip(fields) {
-        slot.copy_from_slice(&field.to_le_bytes());
-    }
+    bytes[9..21].copy_from_slice(p.to_array().map(i32::to_le_bytes).as_flattened());
+    bytes[21..21 + 8 * N].copy_from_slice(fields.map(u64::to_le_bytes).as_flattened());
     hash.write_bytes(&bytes[..21 + 8 * N]);
 }
 
