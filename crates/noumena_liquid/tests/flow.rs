@@ -104,3 +104,39 @@ fn symmetric_flood_stays_symmetric() {
         "the flood spread five tiles out"
     );
 }
+
+#[test]
+fn symmetric_small_puddles_remain_stalled() {
+    for depth in [2, 3] {
+        let mut sim = Sim::new();
+        sim.basin(v(40, 40, 22), v(44, 44, 22));
+        for y in 40..=44 {
+            for x in 40..=44 {
+                sim.open(v(x, y, 22));
+            }
+        }
+        sim.water(v(42, 42, 22), depth);
+        sim.ticks(64);
+        assert_eq!(sim.depth(v(42, 42, 22)), depth);
+        for neighbor in [v(41, 42, 22), v(43, 42, 22), v(42, 41, 22), v(42, 43, 22)] {
+            assert_eq!(sim.depth(neighbor), 0, "symmetry retains the small puddle");
+        }
+        assert_eq!(
+            sum(&mut sim, v(40, 40, 22), v(44, 44, 22)),
+            u64::from(depth)
+        );
+    }
+}
+
+#[test]
+fn one_unit_staircase_is_a_settled_flat_ground_configuration() {
+    let mut sim = Sim::new();
+    sim.basin(v(40, 40, 22), v(47, 40, 22));
+    for x in 40..=47 {
+        sim.water(v(x, 40, 22), (47 - x) as u8);
+    }
+    sim.ticks(64);
+    let depths: Vec<u8> = (40..=47).map(|x| sim.depth(v(x, 40, 22))).collect();
+    assert_eq!(depths, vec![7, 6, 5, 4, 3, 2, 1, 0]);
+    assert_eq!(sum(&mut sim, v(40, 40, 22), v(47, 40, 22)), 28);
+}

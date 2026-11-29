@@ -33,6 +33,9 @@ Every version advances at least one of the reasons Noumena exists:
 | [v0.9](versions/v0.9.md) | Stabilisation: API 1.0 candidate, save compatibility, polish | all | planned |
 | [v1.0](versions/v1.0.md) | Release | all | planned |
 
+Deferred, milestone unassigned: [connected-body water levelling](adr/0010-water-levelling.md),
+including flat-ground staircases and symmetric small-puddle stalling.
+
 After 1.0: large many-player servers, scripting-language mods running on WASM, and more.
 
 ## Why this order
