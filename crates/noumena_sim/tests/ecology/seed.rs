@@ -101,29 +101,31 @@ fn capacity_is_per_chunk_and_seed_selection_ignores_prior_discovery() {
 #[test]
 fn default_world_seeds_real_plants_with_sparse_order_independent_residency() {
     use noumena_sim::ecology::{EcologyConfig, EcologyState, seed_habitat};
-    let mut registry = MaterialRegistry::default();
-    let generator = WorldGen::new(42, WorldConfig::default(), &mut registry).unwrap();
-    let config = EcologyConfig::default();
-    let plan = SeedPlan::new(&generator, config.habitat_side).unwrap();
-    let chunks: Vec<_> = plan.required_chunks().collect();
-    assert!((2..=8).contains(&chunks.len()));
-    let establish = |preload: bool| {
-        let mut state = EcologyState::default();
-        let mut store = ChunkStore::default();
-        if preload {
-            for &c in chunks.iter().rev() {
-                store.try_chunk(&generator, c).unwrap();
+    for seed in [0, 42] {
+        let mut registry = MaterialRegistry::default();
+        let generator = WorldGen::new(seed, WorldConfig::default(), &mut registry).unwrap();
+        let config = EcologyConfig::default();
+        let plan = SeedPlan::new(&generator, config.habitat_side).unwrap();
+        let chunks: Vec<_> = plan.required_chunks().collect();
+        assert!((2..=8).contains(&chunks.len()));
+        let establish = |preload: bool| {
+            let mut state = EcologyState::default();
+            let mut store = ChunkStore::default();
+            if preload {
+                for &c in chunks.iter().rev() {
+                    store.try_chunk(&generator, c).unwrap();
+                }
             }
-        }
-        let result =
-            seed_habitat(&generator, &mut store, &registry, &config, &mut state, 0).unwrap();
-        assert_eq!(result.shortfall(), 0);
-        assert_eq!(state.plants().len(), 96);
-        assert_eq!(store.resident_chunks(), chunks.len());
-        state
-    };
-    let a = establish(false);
-    let b = establish(true);
-    assert_eq!(a.plants(), b.plants());
-    assert_eq!(a.habitat(), b.habitat());
+            let result =
+                seed_habitat(&generator, &mut store, &registry, &config, &mut state, 0).unwrap();
+            assert_eq!(result.shortfall(), 0, "seed {seed}");
+            assert_eq!(state.plants().len(), 96);
+            assert_eq!(store.resident_chunks(), chunks.len());
+            state
+        };
+        let a = establish(false);
+        let b = establish(true);
+        assert_eq!(a.plants(), b.plants());
+        assert_eq!(a.habitat(), b.habitat());
+    }
 }
