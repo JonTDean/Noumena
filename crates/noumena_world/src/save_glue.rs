@@ -95,7 +95,12 @@ pub fn save_order(coords: &[[i32; 3]], view: IVec3) -> Vec<[i32; 3]> {
     let mut order = coords.to_vec();
     order.sort_by_key(|c| {
         let at = IVec3::from_array(*c);
-        ((at - centre).abs().max_element(), ChunkCoord(at))
+        let distance = c
+            .iter()
+            .zip(centre.to_array())
+            .map(|(&from, to)| from.abs_diff(to))
+            .max();
+        (distance, ChunkCoord(at))
     });
     order
 }
@@ -103,6 +108,15 @@ pub fn save_order(coords: &[[i32; 3]], view: IVec3) -> Vec<[i32; 3]> {
 /// Rebuilds a saved world: its generator and material order from the header, then its chunks, the
 /// view's first. `defs` must define every material the save names, in any order.
 pub fn from_save(reader: &mut SaveReader, defs: &[MaterialDef]) -> Result<LoadedWorld, LoadError> {
+    from_save_with_progress(reader, defs, |_, _| {})
+}
+
+/// Rebuilds a save and reports the number of checked chunks out of the total.
+pub fn from_save_with_progress(
+    reader: &mut SaveReader,
+    defs: &[MaterialDef],
+    mut progress: impl FnMut(u32, u32),
+) -> Result<LoadedWorld, LoadError> {
     let header = reader.header().clone();
     let [width, depth, levels, surface_level, sea_level] = header.config;
     let config = WorldConfig {
@@ -114,23 +128,48 @@ pub fn from_save(reader: &mut SaveReader, defs: &[MaterialDef]) -> Result<Loaded
     };
     let registry = MaterialRegistry::rebuild(&header.materials, defs)
         .map_err(|e| LoadError::World(GenError::Registry(e)))?;
+    if registry.ids().len() != header.materials.len() {
+        return Err(LoadError::Save(SaveError::Corrupt(
+            "material identifiers are repeated".into(),
+        )));
+    }
     let continent = ContinentMap::from_bytes(&header.continent).map_err(LoadError::World)?;
     let world_gen = WorldGen::from_parts(header.seed, config, continent, &registry)
         .map_err(LoadError::World)?;
     let view = IVec3::from_array(header.view);
     let mut store = ChunkStore::default();
-    for coord in save_order(&reader.coords(), view) {
-        let at = ChunkCoord(IVec3::from_array(coord));
-        if !world_gen.in_world(at.origin()) {
-            let why = format!("chunk {coord:?} is outside the world");
-            return Err(LoadError::Save(SaveError::Corrupt(why)));
+    let in_bounds = |coord: [i32; 3]| {
+        let at = IVec3::from_array(coord);
+        if at.cmpge(IVec3::ZERO).all() && at.cmplt(world_gen.config.chunk_extent()).all() {
+            Ok(ChunkCoord(at))
+        } else {
+            Err(LoadError::Save(SaveError::Corrupt(format!(
+                "chunk {coord:?} is outside the world"
+            ))))
         }
+    };
+    let order = save_order(&reader.coords(), view);
+    let total = order.len() as u32;
+    progress(0, total);
+    let material_count = header.materials.len();
+    for (loaded, coord) in order.into_iter().enumerate() {
+        let at = in_bounds(coord)?;
         let bytes = reader.chunk(coord)?.ok_or(SaveError::Truncated)?;
-        codec::decode(&bytes).map_err(|error| LoadError::Chunk { coord, error })?;
+        let tiles = codec::decode(&bytes).map_err(|error| LoadError::Chunk { coord, error })?;
+        if tiles
+            .iter()
+            .any(|tile| usize::from(tile.material().0) >= material_count)
+        {
+            return Err(LoadError::Save(SaveError::Corrupt(format!(
+                "chunk {coord:?} uses an unknown material index"
+            ))));
+        }
         store.insert_loaded(at, Chunk::Compressed(bytes));
+        store.settle(at);
+        progress(loaded as u32 + 1, total);
     }
     for coord in &header.awake {
-        store.wake(&world_gen, ChunkCoord(IVec3::from_array(*coord)));
+        store.wake(&world_gen, in_bounds(*coord)?);
     }
     Ok(LoadedWorld {
         world_gen,

@@ -146,8 +146,8 @@ impl WorldGen {
         registry: &MaterialRegistry,
     ) -> Result<WorldGen, GenError> {
         config.validate().map_err(GenError::Config)?;
-        let fits = continent.cells_x * continent.cell == config.width
-            && continent.cells_y * continent.cell == config.depth;
+        let fits = continent.cells_x.checked_mul(continent.cell) == Some(config.width)
+            && continent.cells_y.checked_mul(continent.cell) == Some(config.depth);
         if !fits {
             return Err(GenError::ContinentData(
                 "continent map doesn't match the world size",

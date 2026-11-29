@@ -12,7 +12,7 @@ publish.workspace = true
 noumena_core = { path = "../noumena_core" }
 noumena_save = { path = "../noumena_save" }
 bevy_ecs.workspace = true
-bevy_math.workspace = true
+bevy_math = { workspace = true, features = ["serialize"] }
 serde.workspace = true
 xxhash-rust.workspace = true
 zstd.workspace = true

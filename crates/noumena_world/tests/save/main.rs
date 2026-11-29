@@ -154,3 +154,28 @@ fn awake_chunks_stay_awake() {
         "even pristine ones, which aren't saved"
     );
 }
+
+#[test]
+fn settled_modified_chunks_stay_settled() {
+    let (world_gen, registry, mut store) = world();
+    edit(&world_gen, &registry, &mut store);
+    let settled = ChunkCoord::of(IVec3::new(1000, 1000, 30));
+    store.settle(settled);
+    let data = to_save(&world_gen, &registry, &store, 17, 1, IVec3::ZERO).unwrap();
+    let (_dir, mut reader) = save_and_open(&data);
+    let loaded = from_save(&mut reader, &base_materials()).unwrap();
+    assert_eq!(loaded.store.unsettled(), store.unsettled());
+}
+
+#[test]
+fn out_of_world_chunk_coordinate_is_rejected_without_overflow() {
+    let (world_gen, registry, mut store) = world();
+    edit(&world_gen, &registry, &mut store);
+    let mut data = to_save(&world_gen, &registry, &store, 17, 1, IVec3::splat(i32::MIN)).unwrap();
+    data.chunks[0].0 = [i32::MAX; 3];
+    let (_dir, mut reader) = save_and_open(&data);
+    assert!(matches!(
+        from_save(&mut reader, &base_materials()),
+        Err(LoadError::Save(_))
+    ));
+}

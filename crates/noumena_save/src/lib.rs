@@ -2,7 +2,7 @@
 //!
 //! 1. the magic `NOUMENA\0` and the format version (u32 LE);
 //! 2. the header block: the game version, seed, world config, material order, continent map, tick,
-//!    speed, view and the chunks still awake;
+//!    speed, view and the chunks still awake, optionally followed by their sleep counters;
 //! 3. the index block: each saved chunk's coordinate, offset, length and checksum;
 //! 4. the chunks' bytes, one after another.
 //!
@@ -17,7 +17,7 @@ pub mod migrate;
 use std::fmt;
 
 pub use header::SaveHeader;
-pub use index::{SaveReader, write_save};
+pub use index::{SaveReader, write_save, write_save_with_sleep};
 
 pub const SAVE_FORMAT_VERSION: u32 = 1;
 pub const MAGIC: [u8; 8] = *b"NOUMENA\0";

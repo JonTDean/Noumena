@@ -37,6 +37,8 @@ impl Default for WorldConfig {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ConfigError {
+    /// Coordinate values and the continent's cell count must fit their integer types.
+    DimensionsTooLarge,
     /// Width and depth must be positive multiples of the chunk width.
     Footprint { width: u32, depth: u32 },
     /// Levels must be a positive multiple of the chunk height.
@@ -48,6 +50,9 @@ pub enum ConfigError {
 impl fmt::Display for ConfigError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::DimensionsTooLarge => {
+                f.write_str("world dimensions exceed the coordinate or continent index range")
+            }
             Self::Footprint { width, depth } => {
                 write!(
                     f,
@@ -69,7 +74,7 @@ impl WorldConfig {
     /// the height (40 of 64).
     #[must_use]
     pub fn with_levels(levels: u32) -> WorldConfig {
-        let surface = levels * 5 / 8;
+        let surface = (u64::from(levels) * 5 / 8) as u32;
         WorldConfig {
             levels,
             surface_level: surface,
@@ -92,6 +97,14 @@ impl WorldConfig {
         }
         if self.levels == 0 || !self.levels.is_multiple_of(CHUNK_SIZE_Z as u32) {
             return Err(ConfigError::Levels(self.levels));
+        }
+        let cell = crate::worldgen::CELL_TILES;
+        if [self.width, self.depth, self.levels]
+            .iter()
+            .any(|&n| n > i32::MAX as u32)
+            || (self.width / cell).checked_mul(self.depth / cell).is_none()
+        {
+            return Err(ConfigError::DimensionsTooLarge);
         }
         for (name, value) in [
             ("surface level", self.surface_level),
@@ -116,7 +129,7 @@ impl WorldConfig {
 }
 
 /// A chunk's position in chunk units. Ordered by (z, y, x).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct ChunkCoord(pub IVec3);
 
 impl Ord for ChunkCoord {

@@ -29,11 +29,13 @@ pub struct SaveHeader {
 }
 
 /// Length (u32 LE), xxh3 checksum (u64 LE), payload.
-pub(crate) fn write_block(out: &mut Vec<u8>, payload: &[u8]) {
-    let len = u32::try_from(payload.len()).expect("save blocks are under 4 GiB");
+pub(crate) fn write_block(out: &mut Vec<u8>, payload: &[u8]) -> Result<(), SaveError> {
+    let len = u32::try_from(payload.len())
+        .map_err(|_| SaveError::Corrupt("save block too large".into()))?;
     out.extend_from_slice(&len.to_le_bytes());
     out.extend_from_slice(&xxh3_64(payload).to_le_bytes());
     out.extend_from_slice(payload);
+    Ok(())
 }
 
 /// Reads one block, refusing lengths past the end of the file and payloads that fail their checksum.
@@ -47,7 +49,7 @@ pub(crate) fn read_block<R: Read + Seek>(
     file.read_exact(&mut len)?;
     file.read_exact(&mut checksum)?;
     let len = u64::from(u32::from_le_bytes(len));
-    if file.stream_position()? + len > file_len {
+    if len > file_len.saturating_sub(file.stream_position()?) {
         return Err(SaveError::Truncated);
     }
     let mut payload = vec![0; len as usize];
@@ -63,4 +65,29 @@ pub(crate) fn read_block<R: Read + Seek>(
 pub(crate) fn decode<'a, T: Deserialize<'a>>(bytes: &'a [u8], what: &str) -> Result<T, SaveError> {
     postcard::from_bytes(bytes)
         .map_err(|e| SaveError::Corrupt(format!("the {what} is unreadable: {e}")))
+}
+
+/// Optional extension after the original v1 header fields.
+pub(crate) const SLEEP_TAG: &[u8; 4] = b"LQT1";
+
+pub(crate) type SleepCounters = Vec<([i32; 3], u16)>;
+
+pub(crate) fn decode_header(bytes: &[u8]) -> Result<(SaveHeader, SleepCounters), SaveError> {
+    let (header, rest) = postcard::take_from_bytes(bytes)
+        .map_err(|e| SaveError::Corrupt(format!("the header is unreadable: {e}")))?;
+    if rest.is_empty() {
+        return Ok((header, Vec::new()));
+    }
+    let sleep = rest
+        .strip_prefix(SLEEP_TAG)
+        .ok_or_else(|| SaveError::Corrupt("unknown header extension".into()))?;
+    let (counters, trailing) = postcard::take_from_bytes(sleep).map_err(|e| {
+        SaveError::Corrupt(format!("the liquid sleep counters are unreadable: {e}"))
+    })?;
+    if !trailing.is_empty() {
+        return Err(SaveError::Corrupt(
+            "extra bytes after liquid sleep counters".into(),
+        ));
+    }
+    Ok((header, counters))
 }
