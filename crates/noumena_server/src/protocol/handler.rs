@@ -17,7 +17,9 @@ pub(super) fn handle(world: &mut World, tx: &Sender<ServerMessage>, message: Cli
             });
         }
         ClientMessage::SetSpeed(speed) => {
-            world.insert_resource::<SimSpeed>(speed);
+            if !world.contains_resource::<noumena_sim::WorldReadError>() {
+                world.insert_resource::<SimSpeed>(speed);
+            }
         }
         ClientMessage::Save(path) => {
             let view = world.resource::<Stream>().view;
@@ -27,39 +29,45 @@ pub(super) fn handle(world: &mut World, tx: &Sender<ServerMessage>, message: Cli
             let result = load(world, &path, |loaded, total| {
                 let _ = tx.send(ServerMessage::LoadProgress { loaded, total });
             });
-            if let Ok((view, total)) = result {
-                reset(world, tx, view);
-                let _ = tx.send(ServerMessage::LoadProgress {
-                    loaded: total,
-                    total,
-                });
+            if let Ok((view, loaded, total)) = result {
+                reset(world, tx, Some(view));
+                let _ = tx.send(ServerMessage::LoadProgress { loaded, total });
             }
             let _ = tx.send(ServerMessage::LoadResult(result.map(|_| ())));
         }
         ClientMessage::NewWorld { seed, config } => match new_world(world, seed, config) {
-            Ok(()) => reset(world, tx, Default::default()),
+            Ok(()) => reset(world, tx, None),
             Err(error) => {
                 let _ = tx.send(ServerMessage::CommandRejected(error));
             }
         },
         ClientMessage::DebugBreach(pos) => {
-            if let Err(error) = breach(world, pos) {
+            if let Err(error) = breach(world, pos)
+                && !world.contains_resource::<noumena_sim::WorldReadError>()
+            {
                 let _ = tx.send(ServerMessage::CommandRejected(error));
             }
         }
     }
 }
 
-fn reset(world: &mut World, tx: &Sender<ServerMessage>, view: bevy_math::IVec3) {
-    world.resource_mut::<Stream>().reset(view);
-    announce_world(world, tx);
+fn reset(world: &mut World, tx: &Sender<ServerMessage>, view: Option<bevy_math::IVec3>) {
+    world
+        .resource_mut::<Stream>()
+        .reset(view.unwrap_or_default());
+    announce_world(world, tx, view);
 }
 
-pub(super) fn announce_world(world: &World, tx: &Sender<ServerMessage>) {
+pub(super) fn announce_world(
+    world: &World,
+    tx: &Sender<ServerMessage>,
+    view: Option<bevy_math::IVec3>,
+) {
     let world_gen = world.resource::<WorldGen>();
     let _ = tx.send(ServerMessage::WorldReset {
         seed: world_gen.seed,
         config: world_gen.config.clone(),
         materials: world.resource::<MaterialRegistry>().ids(),
+        view,
     });
 }

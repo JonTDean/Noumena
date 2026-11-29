@@ -82,6 +82,20 @@ pub fn frame_duration(pacing: TickPacing) -> Duration {
 /// Updates `app` until it requests exit or `stop` is set, sleeping out the rest of each
 /// frame. Finishes plugin setup first, as `App::run` would.
 pub fn run_until_exit(app: &mut App, frame: Duration, stop: &AtomicBool) -> AppExit {
+    run_loop(app, frame, stop, false)
+}
+
+/// Standalone runs fail promptly on a late storage error instead of waiting for an unreachable tick.
+pub fn run_until_exit_or_read_error(app: &mut App, frame: Duration, stop: &AtomicBool) -> AppExit {
+    run_loop(app, frame, stop, true)
+}
+
+fn run_loop(
+    app: &mut App,
+    frame: Duration,
+    stop: &AtomicBool,
+    fail_on_read_error: bool,
+) -> AppExit {
     while app.plugins_state() == PluginsState::Adding {
         std::thread::yield_now();
     }
@@ -90,6 +104,13 @@ pub fn run_until_exit(app: &mut App, frame: Duration, stop: &AtomicBool) -> AppE
     loop {
         let started = Instant::now();
         app.update();
+        if fail_on_read_error
+            && app
+                .world()
+                .contains_resource::<noumena_sim::WorldReadError>()
+        {
+            return AppExit::error();
+        }
         if let Some(exit) = app.should_exit() {
             return exit;
         }

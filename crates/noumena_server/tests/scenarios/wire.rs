@@ -53,6 +53,7 @@ fn protocol_round_trips_all_messages() {
         },
         ServerMessage::LoadResult(Err("invalid save".into())),
         ServerMessage::WorldReset {
+            view: None,
             seed: 2,
             config,
             materials: vec!["mod:stone".into()],

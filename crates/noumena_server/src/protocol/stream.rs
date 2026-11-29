@@ -6,7 +6,7 @@ use std::sync::mpsc::Sender;
 use bevy_ecs::prelude::*;
 use bevy_math::IVec3;
 use noumena_sim::ViewChunks;
-use noumena_world::{CHUNK_SIZE_XY, CHUNK_SIZE_Z, ChunkCoord, ChunkStore, WorldGen};
+use noumena_world::{CHUNK_SIZE_XY, CHUNK_SIZE_Z, ChunkCoord, ChunkStore, CodecError, WorldGen};
 
 use super::ServerMessage;
 use super::region::{Frontier, Region, Slice};
@@ -20,13 +20,25 @@ pub(super) struct Stream {
     sent: BTreeMap<Slice, Vec<u32>>,
     pub view: IVec3,
     pub reset_status: bool,
+    error_reported: bool,
 }
 
 impl Stream {
     pub fn set_view(&mut self, world: &mut World, min: IVec3, max: IVec3) {
         let region = Region::clip(min, max, &world.resource::<WorldGen>().config);
-        let bounds = region.map(|(bounds, centre)| {
-            self.view = centre;
+        let bounds = region.map(|(bounds, _)| {
+            // Persistence stores the camera's top level, independently of sorting's midpoint.
+            let config = &world.resource::<WorldGen>().config;
+            let extent = IVec3::new(
+                config.width as i32,
+                config.depth as i32,
+                config.levels as i32,
+            );
+            self.view = IVec3::from_array(std::array::from_fn(|axis| {
+                ((i64::from(min[axis]) + i64::from(max[axis])).div_euclid(2))
+                    .clamp(0, i64::from(extent[axis]) - 1) as i32
+            }));
+            self.view.z = max.z.min(extent.z) - 1;
             bounds
         });
         if !self.frontier.set_region(bounds) {
@@ -47,20 +59,23 @@ impl Stream {
     }
 
     pub fn update(&mut self, world: &mut World, tx: &Sender<ServerMessage>) {
-        world.resource_scope(|world, mut store: Mut<ChunkStore>| {
+        if self.report_error(world, tx) {
+            return;
+        }
+        let result = world.resource_scope(|world, mut store: Mut<ChunkStore>| {
             let world_gen = world.resource::<WorldGen>();
             let delta_budget = if self.frontier.is_empty() {
                 SLICES_PER_UPDATE
             } else {
                 SLICES_PER_UPDATE / 2
             };
-            let used = self.send_deltas(tx, &mut store, world_gen, delta_budget);
+            let used = self.send_deltas(tx, &mut store, world_gen, delta_budget)?;
             let mut viewed = Vec::new();
             for _ in used..SLICES_PER_UPDATE {
                 let Some(slice) = self.frontier.next() else {
                     break;
                 };
-                let tiles = read_slice(&mut store, world_gen, slice);
+                let tiles = read_slice(&mut store, world_gen, slice)?;
                 let coord = slice.coord();
                 let _ = tx.send(ServerMessage::ChunkSlice {
                     coord,
@@ -71,7 +86,26 @@ impl Stream {
                 viewed.push(coord);
             }
             world.resource_mut::<ViewChunks>().0.extend(viewed);
+            Ok::<(), CodecError>(())
         });
+        if let Err(error) = result {
+            // A selected key may have left the frontier; no more work is consumed until a
+            // successful Load/NewWorld resets the entire stream and clears the storage fault.
+            noumena_sim::record_read_error(world, error);
+            self.report_error(world, tx);
+        }
+    }
+
+    fn report_error(&mut self, world: &World, tx: &Sender<ServerMessage>) -> bool {
+        if let Some(error) = world.get_resource::<noumena_sim::WorldReadError>() {
+            if !self.error_reported {
+                let _ = tx.send(ServerMessage::CommandRejected(error.0.clone()));
+                self.error_reported = true;
+            }
+            true
+        } else {
+            false
+        }
     }
 
     fn send_deltas(
@@ -80,10 +114,10 @@ impl Stream {
         store: &mut ChunkStore,
         world_gen: &WorldGen,
         budget: usize,
-    ) -> usize {
+    ) -> Result<usize, CodecError> {
         for used in 0..budget {
             let Some((coord, local)) = store.take_dirty_level() else {
-                return used;
+                return Ok(used);
             };
             let slice = Slice {
                 level: coord.0.z * CHUNK_SIZE_Z + local as i32,
@@ -93,7 +127,7 @@ impl Stream {
             let Some(previous) = self.sent.get_mut(&slice) else {
                 continue;
             };
-            let tiles = read_slice(store, world_gen, slice);
+            let tiles = read_slice(store, world_gen, slice)?;
             let changes: Vec<_> = previous
                 .iter()
                 .zip(&tiles)
@@ -110,14 +144,18 @@ impl Stream {
                 *previous = tiles;
             }
         }
-        budget
+        Ok(budget)
     }
 }
 
-fn read_slice(store: &mut ChunkStore, world_gen: &WorldGen, slice: Slice) -> Vec<u32> {
+fn read_slice(
+    store: &mut ChunkStore,
+    world_gen: &WorldGen,
+    slice: Slice,
+) -> Result<Vec<u32>, CodecError> {
     let at = ChunkCoord::local_index(IVec3::new(0, 0, slice.level));
-    let chunk = store.chunk(world_gen, slice.coord());
-    (at..at + TILES_PER_SLICE)
+    let chunk = store.try_chunk(world_gen, slice.coord())?;
+    Ok((at..at + TILES_PER_SLICE)
         .map(|i| chunk.get(i).bits())
-        .collect()
+        .collect())
 }

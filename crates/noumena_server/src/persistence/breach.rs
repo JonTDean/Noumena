@@ -6,6 +6,9 @@ use noumena_world::{ChunkStore, MaterialRegistry, Shape, Tile, WorldGen};
 
 /// Opens the two levels under and including `centre`, preserving any existing liquid and flags.
 pub fn debug_breach(world: &mut World, centre: IVec3) -> Result<(), String> {
+    if let Some(error) = world.get_resource::<noumena_sim::WorldReadError>() {
+        return Err(error.0.clone());
+    }
     let generator = world.resource::<WorldGen>();
     let config = &generator.config;
     if !(1..config.width as i32 - 1).contains(&centre.x)
@@ -20,7 +23,13 @@ pub fn debug_breach(world: &mut World, centre: IVec3) -> Result<(), String> {
         .resource::<MaterialRegistry>()
         .index_of("noumena.base:air")
         .ok_or_else(|| "the world has no air material".to_owned())?;
-    world.resource_scope(|world, mut store: Mut<ChunkStore>| {
+    let result = world.resource_scope(|world, mut store: Mut<ChunkStore>| {
+        let needed = (-1..=0).flat_map(|z| {
+            (-1..=1).flat_map(move |y| {
+                (-1..=1).map(move |x| noumena_world::ChunkCoord::of(centre + IVec3::new(x, y, z)))
+            })
+        });
+        store.prepare_chunks(needed).map_err(|e| e.to_string())?;
         let generator = world.resource::<WorldGen>();
         for dz in [-1, 0] {
             for dy in -1..=1 {
@@ -36,6 +45,10 @@ pub fn debug_breach(world: &mut World, centre: IVec3) -> Result<(), String> {
                 }
             }
         }
+        Ok::<(), String>(())
     });
-    Ok(())
+    if let Err(error) = &result {
+        noumena_sim::record_read_error(world, error);
+    }
+    result
 }

@@ -63,6 +63,8 @@ pub enum ServerMessage {
         seed: u64,
         config: WorldConfig,
         materials: Vec<String>,
+        /// Saved camera tile on load; fresh worlds use the client default.
+        view: Option<IVec3>,
     },
     CommandRejected(String),
 }
@@ -71,7 +73,7 @@ const STATUS_EVERY_N_TICKS: u64 = 6;
 
 /// Handles commands before simulation, then streams visible slices and status after simulation.
 pub fn add_protocol(app: &mut App, rx: Receiver<ClientMessage>, tx: Sender<ServerMessage>) {
-    handler::announce_world(app.world(), &tx);
+    handler::announce_world(app.world(), &tx, None);
     let mut rx = Mutex::new(rx);
     let replies = tx.clone();
     let mut last_status = None;

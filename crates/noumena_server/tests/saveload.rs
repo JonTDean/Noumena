@@ -189,3 +189,6 @@ fn saving_to_a_directory_reports_failure_without_changing_state() {
     );
     assert_eq!(status(&mut server.app), before);
 }
+
+#[path = "deferred/mod.rs"]
+mod deferred;
