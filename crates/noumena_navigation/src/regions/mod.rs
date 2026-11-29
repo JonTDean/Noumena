@@ -1,5 +1,6 @@
 //! Maximal cardinally connected components within one world chunk and absolute level.
 //! Every inter-component movement has a directed portal with both real tile endpoints.
+mod refine;
 use crate::{NavigationMap, map::CARDINAL};
 use bevy_math::IVec3;
 use noumena_world::ChunkCoord;

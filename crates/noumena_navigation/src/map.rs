@@ -15,6 +15,7 @@ pub struct NavigationMap {
     pub(crate) tiles: Vec<Shape>,
     revisions: Vec<(IVec3, u64)>,
     pub(crate) regions: Regions,
+    pub(crate) routes: crate::path::RouteCache,
 }
 
 impl NavigationMap {
@@ -49,6 +50,7 @@ impl NavigationMap {
         }
         let mut map = Self {
             regions: Regions::default(),
+            routes: Default::default(),
             bounds,
             tiles,
             revisions,
