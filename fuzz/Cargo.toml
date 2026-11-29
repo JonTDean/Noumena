@@ -1,0 +1,23 @@
+[package]
+name = "noumena-save-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+license = "AGPL-3.0-or-later"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "=0.4.13"
+tempfile = "=3.27.0"
+bevy_math = "=0.20.1"
+noumena_save = { path = "../crates/noumena_save" }
+noumena_world = { path = "../crates/noumena_world" }
+
+[[bin]]
+name = "save_load"
+path = "fuzz_targets/save_load.rs"
+test = false
+doc = false
+bench = false

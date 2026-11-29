@@ -4,3 +4,7 @@
 /.ci/
 *.profraw
 /.moon/hooks/
+
+/fuzz/target/
+/fuzz/corpus/
+/fuzz/artifacts/
