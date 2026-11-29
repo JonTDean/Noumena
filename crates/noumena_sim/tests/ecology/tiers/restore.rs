@@ -28,3 +28,23 @@ fn restore_rebuilds_food_and_batch_indexes_and_rejects_duplicate_roots() {
     data.plants[1].position = data.plants[0].position;
     assert!(restore(data, generator, 0).is_err());
 }
+
+#[test]
+fn grazed_plant_can_cross_its_lifespan_before_the_next_mortality_batch() {
+    let cfg = EcologyConfig {
+        initial_plants: 4,
+        lifespan: 1.try_into().unwrap(),
+        ..Default::default()
+    };
+    let mut app = garden(cfg.clone());
+    seed(&mut app, 0).unwrap();
+    assert!(noumena_sim::run_tick(app.world_mut()));
+    let mut state = app.world_mut().resource_mut::<EcologyState>();
+    let id = *state.plants().keys().next().unwrap();
+    assert_eq!(state.consume(id, 1, 1, &cfg), 1);
+    assert_eq!(state.plants()[&id].age_ticks, 1);
+    let data = snapshot(&state, &cfg, RequestedView::default());
+    let (original, cfg, tier) =
+        restore(data.clone(), app.world().resource::<WorldGen>(), 1).unwrap();
+    assert_eq!(snapshot(&original, &cfg, tier), data);
+}

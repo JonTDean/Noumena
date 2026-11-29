@@ -6,7 +6,7 @@ use noumena_sim::ecology::{AnimalActivity, persistence::restore};
 use noumena_sim::{run_tick, world_state_hash};
 use noumena_world::{Chunk, ChunkCoord, ChunkStore, MaterialRegistry, Shape, Tile, WorldGen};
 
-const FOOD: IVec3 = IVec3::new(203, 201, 5);
+pub(super) const FOOD: IVec3 = IVec3::new(203, 201, 5);
 
 pub(super) fn scenario() -> Server {
     let mut server = Server::new(&config());

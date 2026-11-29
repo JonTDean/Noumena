@@ -35,7 +35,11 @@ pub(super) fn plant(
     tick: u64,
 ) -> Result<(), &'static str> {
     let pos = position(state, p.id, p.position, &g.config)?;
-    if p.species != 0
+    // Grazing accounts age between mortality batches. A surviving plant may cross its
+    // lifespan, but cannot accrue more than one outstanding plant interval beyond it.
+    let oldest = (c.lifespan.get() - 1).saturating_add(u32::from(c.plant_interval.get()));
+    if p.age_ticks > oldest
+        || p.species != 0
         || p.biomass > c.mature_biomass.get()
         || p.growth_remainder >= c.growth_ticks.get()
         || (p.biomass == c.mature_biomass.get() && p.growth_remainder != 0)
@@ -73,7 +77,10 @@ pub(super) fn animal(
     tick: u64,
 ) -> Result<(), &'static str> {
     let pos = position(state, a.id, a.position, world)?;
-    if a.species != 0
+    let resting = matches!(a.activity, disk::Activity::Resting);
+    if (resting && a.fatigue == 0)
+        || (!resting && a.fatigue >= 384)
+        || a.species != 0
         || a.age_ticks >= 4608
         || a.hunger >= 1536
         || a.fatigue >= 384 + 64

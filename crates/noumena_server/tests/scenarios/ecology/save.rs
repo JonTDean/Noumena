@@ -1,3 +1,5 @@
+#[path = "admission/mod.rs"]
+mod admission;
 #[path = "migration.rs"]
 mod migration;
 #[path = "replay.rs"]
