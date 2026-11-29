@@ -86,7 +86,12 @@ fn cli_exposes_benchmark_and_keeps_breach_dev_only() {
         .unwrap();
     assert!(output.status.success());
     let help = String::from_utf8(output.stdout).unwrap();
-    for flag in ["--seed", "--bench-view", "--bench-out"] {
+    for flag in [
+        "--seed",
+        "--bench-view",
+        "--bench-out",
+        "--bench-screenshot",
+    ] {
         assert!(help.contains(flag), "{flag} missing from {help}");
     }
     assert_eq!(help.contains("--breach"), cfg!(feature = "dev"));
@@ -171,6 +176,18 @@ fn benchmark_cli_rejects_invalid_requests_without_opening_a_window() {
     for (args, expected) in [
         (vec!["--bench-view", "0"], "0"),
         (vec!["--bench-out", "result.json"], "--bench-view"),
+        (vec!["--bench-screenshot", "view.png"], "--bench-view"),
+        (
+            vec![
+                "--bench-view",
+                "1",
+                "--bench-out",
+                "same",
+                "--bench-screenshot",
+                "same",
+            ],
+            "different paths",
+        ),
     ] {
         let output = std::process::Command::new(env!("CARGO_BIN_EXE_noumena-client"))
             .args(args)

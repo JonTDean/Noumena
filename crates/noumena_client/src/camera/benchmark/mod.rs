@@ -1,5 +1,6 @@
 //! Measure frames presented by the default windowed view once all its slices are ready.
 
+mod capture;
 mod result;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -17,6 +18,7 @@ use noumena_world::{CHUNK_SIZE_XY, ChunkCoord};
 use super::CameraState;
 use crate::ServerMessages;
 use crate::render::{RenderUpdate, slices::SliceStore};
+use capture::Capture;
 use result::write_result;
 
 const WIDTH: u32 = 1920;
@@ -29,6 +31,7 @@ const WARMUP_FRAMES: u64 = 30;
 pub struct ViewBenchmark {
     pub duration: Duration,
     pub output: Option<PathBuf>,
+    pub screenshot: Option<PathBuf>,
 }
 
 #[derive(Clone, Default, Resource)]
@@ -43,6 +46,7 @@ struct Sample {
 #[derive(Resource)]
 struct Run {
     frames: PresentedFrames,
+    capture: Capture,
     waiting_since: Option<Instant>,
     warmup: Option<Sample>,
     measurement: Option<Sample>,
@@ -64,6 +68,7 @@ pub(crate) fn install(app: &mut App, benchmark: ViewBenchmark) {
     app.insert_resource(WinitSettings::continuous())
         .insert_resource(Run {
             frames,
+            capture: Capture::new(benchmark.screenshot.clone()),
             waiting_since: None,
             warmup: None,
             measurement: None,
@@ -145,14 +150,23 @@ fn measure(
             current.at - warmup.at >= WARMUP_TIME && current.frames - warmup.frames >= WARMUP_FRAMES
         });
         if warmed {
-            run.measurement = Some(current);
-            return;
+            match run.capture.advance(&mut commands) {
+                Ok(true) => {
+                    run.measurement = Some(current);
+                    return;
+                }
+                Ok(false) => {}
+                Err(error) => {
+                    finish(&mut run, &mut commands, Err(error));
+                    return;
+                }
+            }
         }
         if current.at - waiting_since >= READY_TIMEOUT {
             finish(
                 &mut run,
                 &mut commands,
-                Err("Timed out warming up the full default view.".into()),
+                Err("Timed out warming up and capturing the full default view.".into()),
             );
         }
         return;

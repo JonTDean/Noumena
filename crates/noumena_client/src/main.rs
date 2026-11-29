@@ -22,6 +22,9 @@ struct Cli {
     /// Write benchmark JSON to this file. Defaults to standard output.
     #[arg(long, requires = "bench_view", value_name = "PATH")]
     bench_out: Option<PathBuf>,
+    /// Save a screenshot of the warmed benchmark view before measuring.
+    #[arg(long, requires = "bench_view", value_name = "PNG")]
+    bench_screenshot: Option<PathBuf>,
     /// Developer tool: open a 3 × 3 shaft at x,y,z and one level down.
     #[cfg(feature = "dev")]
     #[arg(long, value_parser = parse_breach, conflicts_with = "bench_view", value_name = "X,Y,Z")]
@@ -30,6 +33,10 @@ struct Cli {
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
+    if cli.bench_out.is_some() && cli.bench_out == cli.bench_screenshot {
+        eprintln!("noumena-client: the benchmark result and screenshot need different paths.");
+        return ExitCode::FAILURE;
+    }
     let seed = match cli.seed {
         Some(seed) => seed_from_text(&seed),
         None if cli.bench_view.is_some() => seed_from_text("noumena"),
@@ -41,6 +48,7 @@ fn main() -> ExitCode {
         benchmark: cli.bench_view.map(|seconds| ViewBenchmark {
             duration: Duration::from_secs(seconds),
             output: cli.bench_out,
+            screenshot: cli.bench_screenshot,
         }),
         #[cfg(feature = "dev")]
         breach: cli.breach,
