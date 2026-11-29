@@ -1,0 +1,67 @@
+use std::collections::{BTreeMap, btree_map::Entry};
+
+use bevy_ecs::prelude::*;
+use bevy_math::IVec3;
+use noumena_navigation::{NavigationBounds, NavigationMap};
+use noumena_world::{CHUNK_SIZE_XY, CHUNK_SIZE_Z, ChunkCoord, ChunkStore, WorldGen};
+
+use crate::ecology::EcologyState;
+
+/// Derived per-habitat snapshots. Replace with Default on world replacement or to discard caches.
+#[derive(Resource, Default)]
+pub struct AnimalNavigation(pub(crate) BTreeMap<ChunkCoord, NavigationMap>);
+
+pub(crate) type Domains = BTreeMap<ChunkCoord, NavigationBounds>;
+
+/// Origin chunk and a halo wide enough for nearby food and every legal drop/landing.
+pub(crate) fn domains(world: &World, t: u64) -> Result<Domains, String> {
+    let mut domains = Domains::new();
+    let Some(state) = world.get_resource::<EcologyState>() else {
+        return Ok(domains);
+    };
+    let Some(habitat) = state.habitat() else {
+        return Ok(domains);
+    };
+    for &(_, id) in state.herd.due.range(..=(t, u64::MAX)) {
+        let c = ChunkCoord::of(state.animals()[&id].position);
+        if let Entry::Vacant(slot) = domains.entry(c) {
+            let origin = c.origin();
+            let halo = IVec3::new(8, 8, 4);
+            let size = IVec3::new(CHUNK_SIZE_XY, CHUNK_SIZE_XY, CHUNK_SIZE_Z);
+            let min = (origin - halo).max(habitat.min.extend(0));
+            let max = (origin + size - IVec3::ONE + halo).min(habitat.max.extend(i32::MAX));
+            let bounds = NavigationBounds::clipped(world.resource::<WorldGen>(), min, max)
+                .map_err(|e| e.to_string())?;
+            slot.insert(bounds);
+        }
+    }
+    Ok(domains)
+}
+
+/// Must finish on start-of-tick terrain before the first authoritative plant action.
+pub(crate) fn prepare(world: &mut World, domains: Domains) -> Result<(), String> {
+    if domains.is_empty() {
+        return Ok(());
+    }
+    world.resource_scope(|world, mut maps: Mut<AnimalNavigation>| {
+        world.resource_scope(|world, mut store: Mut<ChunkStore>| {
+            let generator = world.resource::<WorldGen>();
+            for (c, bounds) in domains {
+                match maps.0.entry(c) {
+                    Entry::Occupied(mut slot) => {
+                        slot.get_mut()
+                            .refresh(generator, &mut store)
+                            .map_err(|e| e.to_string())?;
+                    }
+                    Entry::Vacant(slot) => {
+                        slot.insert(
+                            NavigationMap::build(generator, &mut store, bounds)
+                                .map_err(|e| e.to_string())?,
+                        );
+                    }
+                }
+            }
+            Ok(())
+        })
+    })
+}

@@ -47,14 +47,22 @@ pub(crate) fn prepare_tick(world: &mut World, next_tick: u64) -> Result<(), Stri
     let Some(store) = world.get_resource::<ChunkStore>() else {
         return Ok(());
     };
-    // Generated, internally encoded, and already validated immutable bytes cannot fail decode.
-    if store.pending_chunks() == 0 && store.unchecked_compressed().is_empty() {
-        return Ok(());
+    let domains = crate::ecology::tiers::terrain::domains(world, next_tick)?;
+    if store.pending_chunks() != 0 || !store.unchecked_compressed().is_empty() {
+        let required = domains.values().flat_map(|b| b.required_chunks()).collect();
+        prepare_encoding(world, next_tick, required)?;
     }
-    let plants = world
-        .get_resource::<EcologyState>()
-        .map(|s| s.plant_required_chunks(next_tick, world.resource::<EcologyConfig>()))
-        .unwrap_or_default();
+    crate::ecology::tiers::terrain::prepare(world, domains)
+}
+
+fn prepare_encoding(
+    world: &mut World,
+    next_tick: u64,
+    mut ecology: BTreeSet<ChunkCoord>,
+) -> Result<(), String> {
+    if let Some(state) = world.get_resource::<EcologyState>() {
+        ecology.extend(state.plant_required_chunks(next_tick, world.resource::<EcologyConfig>()));
+    }
     world.resource_scope(|world, mut store: Mut<ChunkStore>| {
         let generator = world.resource::<WorldGen>();
         let extent = generator.config.chunk_extent();
@@ -66,7 +74,7 @@ pub(crate) fn prepare_tick(world: &mut World, next_tick: u64) -> Result<(), Stri
                 .flat_map(|&c| halo(c, 2))
                 .filter(|c| c.0.cmpge(IVec3::ZERO).all() && c.0.cmplt(extent).all());
             store
-                .prepare_chunks(liquid.chain(plants.iter().copied()))
+                .prepare_chunks(liquid.chain(ecology.iter().copied()))
                 .map_err(|e| e.to_string())?;
         }
         if !store.unchecked_compressed().is_empty() {
@@ -77,7 +85,7 @@ pub(crate) fn prepare_tick(world: &mut World, next_tick: u64) -> Result<(), Stri
                 world.resource::<LifecyclePolicy>(),
                 generator,
             );
-            active.extend(plants);
+            active.extend(ecology);
             store
                 .validate_compressed(&active)
                 .map_err(|(c, e)| format!("chunk {c:?}: {e}"))?;

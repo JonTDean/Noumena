@@ -1,9 +1,10 @@
 //! Deterministic ecology of bounded surface habitats.
 mod animals;
 mod config;
-mod tiers;
+pub(crate) mod tiers;
 pub use config::EcologyConfig;
 pub use tiers::RequestedView;
+pub use tiers::terrain::AnimalNavigation;
 mod plants;
 pub use animals::{Animal, AnimalActivity, AnimalSpecies, seed_animals};
 mod seed;
@@ -27,6 +28,7 @@ impl Plugin for EcologyPlugin {
         app.init_resource::<EcologyConfig>()
             .init_resource::<EcologyState>()
             .init_resource::<RequestedView>()
+            .init_resource::<AnimalNavigation>()
             .add_systems(
                 crate::SimTickSchedule,
                 plants::update_plants.in_set(crate::WorldSet::Plants),
