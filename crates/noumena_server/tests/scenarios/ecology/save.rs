@@ -1,3 +1,7 @@
+#[path = "migration.rs"]
+mod migration;
+#[path = "replay.rs"]
+mod replay;
 use crate::support::{Server, config};
 use bevy_math::IVec3;
 use noumena_server::{ClientMessage, load_world, save_world};
