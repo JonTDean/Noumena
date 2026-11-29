@@ -87,7 +87,8 @@ fn tile(world_gen: &WorldGen, column: &Column, pos: IVec3) -> Tile {
         Shape::Solid
     };
     match () {
-        () if !world_gen.in_world(pos) || z == 0 => Tile::new(m.basalt, Shape::Solid),
+        () if !world_gen.in_world(pos) => world_gen.outside_tile(pos),
+        () if z == 0 => Tile::new(m.basalt, Shape::Solid),
         () if z > ground => wet(Tile::new(m.air, Shape::Open), z <= column.water_top),
         () if column.ring => wet(Tile::new(m.basalt, shape), z <= column.water_top),
         () if z == ground => wet(
