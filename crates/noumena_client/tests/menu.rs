@@ -117,7 +117,7 @@ fn save_and_load_buttons_restore_world_from_project_directory() {
     click(&mut app, "New world");
     wait_for_reset(&mut app, 9);
 
-    click(&mut app, "Menu · Esc");
+    click(&mut app, "Menu (Esc)");
     click(&mut app, "Load");
     click(&mut app, "Load selected");
     wait_for_reset(&mut app, 0);

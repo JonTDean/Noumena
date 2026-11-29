@@ -1,4 +1,4 @@
-//! A placeholder heads-up display showing the version and the local server's status.
+//! A heads-up display showing the version and the local server's status.
 
 use bevy::prelude::*;
 
@@ -20,8 +20,8 @@ impl Plugin for HudPlugin {
 struct HudText;
 
 fn hud_line(status: Option<String>) -> String {
-    let status = status.unwrap_or_else(|| "starting…".to_owned());
-    format!("Noumena v{} — {status}", env!("CARGO_PKG_VERSION"))
+    let status = status.unwrap_or_else(|| "starting...".to_owned());
+    format!("Noumena v{} | {status}", env!("CARGO_PKG_VERSION"))
 }
 
 fn setup_hud(mut commands: Commands) {
@@ -56,12 +56,9 @@ fn update_hud(
     let status = latest.0.zip(camera.seed).map(|(status, seed)| {
         let speed = match status.speed.multiplier() {
             0 => "paused".to_owned(),
-            n => format!("{n}×"),
+            n => format!("{n}x"),
         };
-        format!(
-            "{status}  ·  {speed}  ·  level {}  ·  seed {seed}",
-            view.level
-        )
+        format!("{status} | {speed} | level {} | seed {seed}", view.level)
     });
     let line = hud_line(status);
     for mut text in &mut texts {

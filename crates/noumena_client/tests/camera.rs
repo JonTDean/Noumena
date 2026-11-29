@@ -107,12 +107,12 @@ fn startup_subscribes_to_default_view_and_resends_it_on_reset() {
     use noumena_client::camera::CameraPlugin;
     use noumena_client::render::slices::SliceStore;
     use noumena_client::render::{RenderPlugin, RenderView};
-    use noumena_client::{ClientMode, LocalServerHandle, build_client_app};
+    use noumena_client::{ClientMode, HudPlugin, LocalServerHandle, build_client_app};
     use noumena_server::{ClientMessage, ServerConfig};
     use noumena_world::ChunkCoord;
 
     let mut app = build_client_app(ClientMode::Headless, ServerConfig::default());
-    app.add_plugins((InputPlugin, RenderPlugin, CameraPlugin));
+    app.add_plugins((InputPlugin, RenderPlugin, CameraPlugin, HudPlugin));
     app.world_mut().spawn((
         Window {
             resolution: WindowResolution::new(1920, 1080),
@@ -137,6 +137,14 @@ fn startup_subscribes_to_default_view_and_resends_it_on_reset() {
     assert_eq!(
         (view.min, view.max, view.level),
         (IVec2::new(1988, 2030), IVec2::new(2108, 2098), 40)
+    );
+
+    let world = app.world_mut();
+    let hud = world.query::<&Text>().single(world).unwrap();
+    assert!(
+        hud.0.contains(" | 1x | level 40 | seed 0"),
+        "HUD: {}",
+        hud.0
     );
 
     // A new world at the same camera bounds must still send a new subscription.

@@ -30,7 +30,7 @@ pub(super) fn setup(mut commands: Commands) {
             GlobalZIndex(2),
         ))
         .with_children(|parent| {
-            spawn_button(parent, "Menu · Esc", Action::Toggle);
+            spawn_button(parent, "Menu (Esc)", Action::Toggle);
         });
 
     commands.spawn((
@@ -55,9 +55,9 @@ pub(super) fn setup(mut commands: Commands) {
                 spawn_button(row, "Load", Action::Browse);
                 spawn_button(row, "Quit", Action::Quit);
             });
-            main.spawn(label("WASD or arrows to pan · Wheel to zoom\nPgUp / > to rise · PgDn / < to descend\nSpace to pause · 1 / 2 / 3 for speed", 14.0, MUTED));
+            main.spawn(label("WASD or arrows to pan | Wheel to zoom\nPgUp / > to rise | PgDn / < to descend\nSpace to pause | 1 / 2 / 3 for speed", 14.0, MUTED));
             #[cfg(feature = "dev")]
-            main.spawn(label("Dev · B opens a shaft at the cursor", 14.0, MUTED));
+            main.spawn(label("Dev | B opens a shaft at the cursor", 14.0, MUTED));
         });
         panel.spawn((Node { display: Display::None, ..column(8) }, Element::Load)).with_children(|load| {
             load.spawn((label("", 17.0, INK), Element::Selection));
@@ -117,7 +117,7 @@ pub(super) fn update(
                 if let Some(mut text) = text {
                     text.0 = match menu.files.get(menu.selected) {
                         Some(path) => format!(
-                            "{} of {}  ·  {}",
+                            "{} of {} | {}",
                             menu.selected + 1,
                             menu.files.len(),
                             path.file_name().unwrap_or_default().to_string_lossy()

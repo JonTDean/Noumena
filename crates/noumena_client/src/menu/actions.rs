@@ -125,7 +125,7 @@ pub(super) fn activate(
                     seed,
                     config: WorldConfig::default(),
                 },
-                "Creating world…",
+                "Creating world...",
             ))
         }
         Action::Save => {
@@ -135,7 +135,7 @@ pub(super) fn activate(
                     fs::create_dir_all(dir)
                         .map_err(|error| format!("Could not create the save directory. {error}"))?;
                 }
-                Ok((Pending::Save, ClientMessage::Save(path), "Saving world…"))
+                Ok((Pending::Save, ClientMessage::Save(path), "Saving world..."))
             })
         }
         Action::Load => {
@@ -147,7 +147,7 @@ pub(super) fn activate(
                 menu.notice = "That save is unavailable. Reopen Load to refresh the list.".into();
                 return;
             }
-            Ok((Pending::Load, ClientMessage::Load(path), "Opening save…"))
+            Ok((Pending::Load, ClientMessage::Load(path), "Opening save..."))
         }
     };
     match operation {

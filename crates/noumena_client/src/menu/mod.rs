@@ -113,7 +113,7 @@ fn receive_results(
             }
             ServerMessage::LoadProgress { loaded, total } => {
                 menu.progress = Some((*loaded, *total));
-                menu.notice = format!("Loading… {loaded} of {total} indexed chunks read.");
+                menu.notice = format!("Loading... {loaded} of {total} indexed chunks read.");
             }
             ServerMessage::LoadResult(Ok(())) => {
                 if accepted.is_changed() {
