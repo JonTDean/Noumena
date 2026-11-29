@@ -60,14 +60,7 @@ pub(super) fn announce_fresh(world: &mut World, tx: &Sender<ServerMessage>) {
             .iter()
             .map(|(&id, p)| (id, p.position))
             .chain(state.animals().iter().map(|(&id, a)| (id, a.position)))
-            .min_by_key(|(id, p)| {
-                (
-                    p.truncate()
-                        .as_i64vec2()
-                        .distance_squared(center.as_i64vec2()),
-                    *id,
-                )
-            })
+            .min_by_key(|(id, p)| (p.truncate().distance_squared(center), *id))
             .map(|(_, position)| position)
     });
     world.resource_mut::<Stream>().view = focus.unwrap_or_else(|| {
