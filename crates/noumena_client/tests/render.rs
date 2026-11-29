@@ -98,3 +98,5 @@ mod draw;
 mod fixtures;
 #[path = "render/geometry.rs"]
 mod geometry;
+#[path = "render/draw/life.rs"]
+mod life;

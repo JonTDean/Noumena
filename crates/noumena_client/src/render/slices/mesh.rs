@@ -98,7 +98,7 @@ pub fn liquid_mesh(store: &SliceStore, coord: ChunkCoord, level: i32) -> Option<
 }
 
 #[derive(Default)]
-struct Geometry {
+pub(in crate::render) struct Geometry {
     positions: Vec<[f32; 3]>,
     colors: Vec<[f32; 4]>,
     indices: Vec<u32>,
@@ -124,7 +124,11 @@ impl Geometry {
         self.quad([x, top_inner, left_inner, bottom_inner], edge);
     }
 
-    fn quad(&mut self, [left, top, right, bottom]: [f32; 4], [r, g, b, a]: [u8; 4]) {
+    pub(in crate::render) fn quad(
+        &mut self,
+        [left, top, right, bottom]: [f32; 4],
+        [r, g, b, a]: [u8; 4],
+    ) {
         if left == right || top == bottom {
             return;
         }
@@ -139,7 +143,7 @@ impl Geometry {
             .extend([0, 1, 2, 0, 2, 3].map(|index| first + index));
     }
 
-    fn finish(self) -> Option<Mesh> {
+    pub(in crate::render) fn finish(self) -> Option<Mesh> {
         (!self.positions.is_empty()).then(|| {
             Mesh::new(
                 PrimitiveTopology::TriangleList,

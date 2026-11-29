@@ -1,6 +1,8 @@
 //! View-scoped terrain and liquid rendering.
 
 pub mod fade;
+mod life;
+pub use life::LifeBatch;
 pub mod shade;
 pub mod slices;
 
@@ -58,6 +60,8 @@ impl Plugin for RenderPlugin {
         app.init_resource::<ServerMessages>()
             .init_resource::<RenderView>()
             .init_resource::<AcceptedWorld>()
+            .init_resource::<life::LifeStore>()
+            .init_resource::<life::DrawnLife>()
             .init_resource::<SliceStore>()
             .init_resource::<RenderedSlices>()
             .init_resource::<Assets<Mesh>>()
@@ -68,7 +72,7 @@ impl Plugin for RenderPlugin {
             )
             .add_systems(
                 Update,
-                (evict_slices, spawn_or_update, apply_fade)
+                (evict_slices, spawn_or_update, life::draw, apply_fade)
                     .chain()
                     .after(RenderReceipt)
                     .in_set(RenderUpdate),

@@ -15,8 +15,10 @@ use noumena_world::{
 use self::dirty::{ReceivedSlice, TerrainImpact};
 pub(super) use self::entities::{RenderedSlices, spawn_or_update};
 pub use self::mesh::{liquid_mesh, terrain_mesh};
+use super::life::LifeStore;
 use super::{AcceptedWorld, RenderView, WorldAnnouncement};
 use crate::ServerMessages;
+pub(super) use mesh::Geometry;
 
 const TILES_PER_SLICE: usize = (CHUNK_SIZE_XY * CHUNK_SIZE_XY) as usize;
 
@@ -141,6 +143,7 @@ pub(super) fn receive_slices(
     view: Res<RenderView>,
     mut store: ResMut<SliceStore>,
     mut accepted: ResMut<AcceptedWorld>,
+    mut life: ResMut<LifeStore>,
 ) {
     for message in &messages.0 {
         match message {
@@ -151,12 +154,18 @@ pub(super) fn receive_slices(
                 view,
             } => {
                 if store.reset(materials) {
+                    life.reset();
                     accepted.0 = Some(WorldAnnouncement {
                         seed: *seed,
                         config: config.clone(),
                         saved_view: *view,
                     });
                 }
+            }
+            ServerMessage::EcologyPage(page)
+                if store.accept_slices && view.contains(page.coord, page.level) =>
+            {
+                life.receive(page)
             }
             ServerMessage::ChunkSlice {
                 coord,
