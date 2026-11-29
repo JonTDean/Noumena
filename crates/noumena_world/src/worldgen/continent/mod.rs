@@ -4,9 +4,8 @@
 mod bytes;
 mod rivers;
 
-use xxhash_rust::xxh3::xxh3_64_with_seed;
-
 use super::noise::fbm2;
+use super::sub_seed;
 use crate::config::WorldConfig;
 
 /// Tiles per continent cell, along each axis.
@@ -63,10 +62,6 @@ pub struct ContinentMap {
     pub moisture: Vec<u8>,
     pub biome: Vec<Biome>,
     pub river: Vec<bool>,
-}
-
-fn sub_seed(seed: u64, label: &str) -> u64 {
-    xxh3_64_with_seed(label.as_bytes(), seed)
 }
 
 fn smoothstep(t: f64) -> f64 {
