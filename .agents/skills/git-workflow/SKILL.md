@@ -59,6 +59,16 @@ Substitute the verified fetched base for `origin/main`. The helper requires Pyth
 5. Create or update the PR with correct head/base, current scope, actual test evidence, issue links, and any size exception. Use draft status for unfinished work or unmet readiness requirements.
 6. Address review, verify CI for the current head or its verified merge candidate, and merge only within the authorized scope and repository policy. Verify completion remotely, then close satisfied issues and clean up eligible task branches/worktrees.
 
+## Noumena CI policy
+
+For this repository, Gitea (`gitea`, `jdean/Noumena`) is the primary forge for branches, issues, PRs and releases. Woodpecker runs automatic CI/DCO, coverage, benchmarks, image builds and Linux releases on the homelab. Harbor hosts local images and coverage. See [the CI guide](../../../docs/ci.md) for setup and exact commands.
+
+Use the explicit `gh` remote only for requested exports. Verify selected refs against Gitea, reject divergence, and never force-push or delete remote refs as part of an export. GitHub workflows run only by manual dispatch on hosted runners. Manual releases may publish to GHCR and include Windows/macOS; they are optional and never a prerequisite for local delivery.
+
+When jobs are blocked by billing or local runner availability, inspect actual runs and report the blocker. Do not automatically switch providers, raise spending limits, repeatedly rerun jobs, or bypass required checks. Require the current Woodpecker CI and DCO checks on Gitea before merging. A workflow change needs a fresh run; rerunning an old run does not change its configuration.
+
+Batch coherent work, validate locally before pushing, and retain the commit/PR size policy. Distinguish queued jobs, infrastructure failures and code failures. A ready agent is not evidence that a pipeline passed. Use existing authorization for migration/cutover steps, but do not reinterpret the previously denied Harbor administrator-secret operation as approved.
+
 ## Completion evidence
 
 Report the branch and commit, issue/PR URLs when applicable, validation actually completed, size exceptions, and the confirmed remote state. Distinguish local commit, successful push, open PR, queued merge, completed merge, and deployment. Name outstanding blockers precisely.
