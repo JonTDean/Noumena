@@ -1,6 +1,6 @@
 # 0005 — GitHub is the primary forge; Gitea mirrors it
 
-- **Status:** Accepted
+- **Status:** Superseded by the local-first decision in [ADR 0008](0008-homelab-ci-woodpecker.md)
 - **Date:** 2026-11-28
 
 ## Context
