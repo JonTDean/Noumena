@@ -119,7 +119,7 @@ tasks:
   # Woodpecker is automatic. GitHub workflows only run on explicit dispatch.
   ci-parity:
     script: |
-      for f in tools/ci/hosted_checks.sh .woodpecker/ci.yaml; do
+      for f in tools/ci/hosted_checks.sh tools/ci/woodpecker.sh; do
         if ! grep -qF 'moon run :ci' "$f"; then echo "ci-parity: $f does not run 'moon run :ci'"; exit 1; fi
       done
       if ! grep -qF 'COPY tools/cargo-tools.txt /tmp/cargo-tools.txt' deploy/ci-image/Containerfile ||
