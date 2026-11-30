@@ -1,71 +1,70 @@
-# On a tag: run the release gate, then publish the amd64 server image to Harbor for the
-# owner's cluster. The public release (binaries, ghcr.io image) is published from GitHub.
+# A tag keeps its own queued workflow on the single dedicated agent.
 when:
   - event: tag
+    ref: refs/tags/v*
+
+labels:
+  noumena-local: "true"
 
 clone:
   - name: clone
-    image: woodpeckerci/plugin-git:2.11.0
+    image: woodpeckerci/plugin-git:2.11.0@sha256:9802cb7852dcf31f9c5c1d1ddeadfb9002d4fae85751f7b6a792eedb267bcc59
     backend_options:
-      kubernetes:
-        securityContext:
-          allowPrivilegeEscalation: false
-
-steps:
-  - name: gate
-    image: registry.internal.obaven.org/noumena/ci:moon2.6.0-rust1.100.1
-    backend_options:
-      kubernetes:
+      kubernetes: &rootless
         securityContext:
           runAsNonRoot: true
           runAsUser: 1000
           runAsGroup: 1000
+          fsGroup: 1000
           allowPrivilegeEscalation: false
           capabilities:
             drop: ["ALL"]
           seccompProfile:
             type: RuntimeDefault
-    commands:
-      - git config --global --add safe.directory "$CI_WORKSPACE"
-      - cargo run -q --locked -p noumena_release -- gate "$${CI_COMMIT_TAG#v}"
+    settings:
+      depth: 0
+      partial: false
+      home: /tmp
+      tags: true
+      ref: ${CI_COMMIT_REF}
 
-  - name: publish-server-image
-    image: gcr.io/kaniko-project/executor:v1.24.0-debug
-    depends_on: [gate]
-    # Kaniko needs uid 0 to unpack base image layers, but not privileged mode.
+steps:
+  - name: gate
+    image: registry.internal.obaven.org/noumena/ci-tools:local-first-20261129@sha256:e9d949450e45a900f9bae33db71d9391c6b304a0fb97b20f72b49ec2d7fed2e5
     backend_options:
       kubernetes:
-        nodeSelector:
-          homelab.jdean.io/lane-ci-build: "true"
-        resources:
-          requests: { cpu: 2000m, memory: 6Gi, ephemeral-storage: 12Gi }
-          limits: { cpu: 12000m, memory: 20Gi, ephemeral-storage: 40Gi }
-        securityContext:
-          runAsUser: 0
-          runAsGroup: 0
-          allowPrivilegeEscalation: false
-          seccompProfile:
-            type: RuntimeDefault
-    environment:
-      REGISTRY_HOST:
-        from_secret: registry_host
-      REGISTRY_USERNAME:
-        from_secret: harbor_robot_username
-      REGISTRY_PASSWORD:
-        from_secret: harbor_robot_password
-      HARBOR_CA_PEM:
-        from_secret: harbor_ca_pem
+        <<: *rootless
     commands:
-      - |
-        set -eu
-        version="$${CI_COMMIT_TAG#v}"
-        mkdir -p .ci/kaniko
-        printf '%s\n' "$$HARBOR_CA_PEM" > .ci/harbor-ca.pem
-        auth="$$(printf '%s:%s' "$$REGISTRY_USERNAME" "$$REGISTRY_PASSWORD" | base64 | tr -d '\n')"
-        printf '{"auths":{"%s":{"auth":"%s"}}}\n' "$$REGISTRY_HOST" "$$auth" > .ci/kaniko/config.json
-        DOCKER_CONFIG="$$PWD/.ci/kaniko" /kaniko/executor \
-          --context "$$PWD" \
-          --dockerfile "$$PWD/deploy/docker/Dockerfile.server" \
-          --build-arg TARGETARCH=amd64 \
-          --destination "$$REGISTRY_HOST/noumena/noumena-server:$$version" \
-          --registry-certificate "$$REGISTRY_HOST=$$PWD/.ci/harbor-ca.pem"
+      - timeout --kill-after=120s 15m bash tools/ci/woodpecker.sh release-gate
+  - name: linux-builds
+    image: registry.internal.obaven.org/noumena/ci-tools:local-first-20261129@sha256:e9d949450e45a900f9bae33db71d9391c6b304a0fb97b20f72b49ec2d7fed2e5
+    backend_options:
+      kubernetes:
+        <<: *rootless
+        serviceAccountName: noumena-ci-orchestrator
+    commands:
+      - timeout --kill-after=120s 90m bash tools/ci/woodpecker.sh release-build
+  - name: image
+    image: registry.internal.obaven.org/noumena/ci-tools:local-first-20261129@sha256:e9d949450e45a900f9bae33db71d9391c6b304a0fb97b20f72b49ec2d7fed2e5
+    environment:
+      GITEA_RELEASE_TOKEN:
+        from_secret: gitea_release_token
+    backend_options:
+      kubernetes:
+        <<: *rootless
+        serviceAccountName: noumena-ci-orchestrator
+        resources:
+          requests: {cpu: "2", memory: 6Gi, ephemeral-storage: 2Gi}
+          limits: {cpu: "8", memory: 12Gi, ephemeral-storage: 32Gi}
+    commands:
+      - timeout --kill-after=120s 105m bash tools/ci/woodpecker.sh release-image
+  - name: gitea-release
+    image: registry.internal.obaven.org/noumena/ci-tools:local-first-20261129@sha256:e9d949450e45a900f9bae33db71d9391c6b304a0fb97b20f72b49ec2d7fed2e5
+    environment:
+      GITEA_RELEASE_TOKEN:
+        from_secret: gitea_release_token
+    backend_options:
+      kubernetes:
+        <<: *rootless
+    commands:
+      - timeout --kill-after=120s 20m bash tools/ci/woodpecker.sh release-publish
