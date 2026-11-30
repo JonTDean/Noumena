@@ -1,21 +1,20 @@
 # Rootless CI image for Noumena's Woodpecker pipelines. Everything a pipeline needs is baked
 # in, so pipeline pods never run apt-get. Build from the repository root:
 #   podman build -f deploy/ci-image/Containerfile -t noumena-ci .
-# Rebuild it (the ci-image pipeline) whenever rust-toolchain.toml or the tool lists change.
+# Rebuild it whenever rust-toolchain.toml or the tool lists change.
 
-ARG RUST_IMAGE=rust:1.100-bookworm
-FROM ghcr.io/astral-sh/uv:0.11.8 AS uv
+ARG RUST_IMAGE=rust:1.100-bookworm@sha256:75d26c23c24cc6ea1cdabf0714a6bff8fd7bf3248716043fd7ae86dac7f41b94
+FROM ghcr.io/astral-sh/uv:0.11.8@sha256:3b7b60a81d3c57ef471703e5c83fd4aaa33abcd403596fb22ab07db85ae91347 AS uv
 
 FROM ${RUST_IMAGE}
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
-ARG PROTO_VERSION=0.58.0
-ARG MOON_VERSION=2.6.0
 ARG KUBECTL_VERSION=v1.34.5
+ARG KUBECTL_SHA256=6a17dd8387783b3144a65535e38d02c351027e9718ea34a6c360476cb26d28bb
 
 # hadolint ignore=DL3008
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
-       ca-certificates curl git pkg-config xz-utils \
+       ca-certificates curl git pkg-config python3 xz-utils \
        libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev libx11-dev \
     && rm -rf /var/lib/apt/lists/*
 
@@ -39,18 +38,19 @@ ENV UV_TOOL_DIR=/opt/uv/tools UV_TOOL_BIN_DIR=/usr/local/bin
 RUN uv tool install reuse==6.3.0
 
 COPY tools/install-linters.sh /tmp/install-linters.sh
+COPY tools/ci/install-moon.sh /tmp/install-moon.sh
 RUN BIN_DIR=/usr/local/bin /tmp/install-linters.sh \
+    && BIN_DIR=/usr/local/bin /tmp/install-moon.sh \
     && curl -fsSL --retry 3 -o /usr/local/bin/kubectl \
        "https://dl.k8s.io/release/$KUBECTL_VERSION/bin/linux/amd64/kubectl" \
+    && echo "$KUBECTL_SHA256  /usr/local/bin/kubectl" | sha256sum -c - \
     && chmod 0755 /usr/local/bin/kubectl \
-    && rm /tmp/install-linters.sh
+    && rm /tmp/install-linters.sh /tmp/install-moon.sh
 
 RUN useradd --create-home --uid 1000 --shell /bin/bash ci \
     && mkdir -p /opt/proto && chown ci:ci /opt/proto
 USER 1000
 ENV HOME=/home/ci PROTO_HOME=/opt/proto CARGO_HOME=/home/ci/.cargo
-ENV PATH=/home/ci/.cargo/bin:/opt/proto/bin:/opt/proto/shims:/usr/local/cargo/bin:$PATH
-RUN curl -fsSL --retry 3 https://moonrepo.dev/install/proto.sh | bash -s -- "$PROTO_VERSION" --yes --no-profile \
-    && proto install moon "$MOON_VERSION" \
-    && moon --version
+ENV PATH=/home/ci/.cargo/bin:/usr/local/cargo/bin:$PATH
+RUN moon --version
 WORKDIR /home/ci
