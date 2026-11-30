@@ -8,21 +8,9 @@ import zipfile
 
 sys.dont_write_bytecode = True
 
-from gitea import Gitea, token
+from gitea import Gitea, token, verify_tag
 from release_assets import MANIFEST, release_arguments, verify
 from source import release_tag_object, source
-
-
-def verify_tag(api, tag, tag_object):
-    refs = api.api("GET", f"/git/refs/tags/{tag}")
-    if isinstance(refs, dict):
-        refs = [refs]
-    if not isinstance(refs, list) or any(not isinstance(ref, dict) for ref in refs):
-        raise ValueError("invalid Gitea tag response")
-    exact = [ref.get("object") for ref in refs if ref.get("ref") == f"refs/tags/{tag}"]
-    if (len(exact) != 1 or not isinstance(exact[0], dict)
-            or exact[0].get("type") not in ("commit", "tag") or exact[0].get("sha") != tag_object):
-        raise ValueError("canonical Gitea tag differs from the checked-out tag")
 
 
 def check_release(release, tag, sha, marker):
