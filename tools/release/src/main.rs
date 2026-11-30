@@ -31,7 +31,7 @@ enum Command {
     /// Tag a clean, reviewed main commit after fetching the selected remote.
     Tag {
         version: Version,
-        #[arg(long, default_value = "gh")]
+        #[arg(long, default_value = "gitea")]
         remote: String,
     },
 }
