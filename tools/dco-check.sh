@@ -1,25 +1,42 @@
 #!/usr/bin/env bash
-# Checks that every commit in BASE..HEAD carries a DCO Signed-off-by line.
-#
-# One exemption: Renovate's dependency updates. A sign-off certifies a person's authorship, so a
-# bot can't give one. A commit is exempt only when the pull request was opened by the Renovate app
-# (PR_AUTHOR, set from the GitHub event; contributors can't fake it) AND the commit's author is the
-# Renovate bot. A contributor who sets their author email to the bot's is still checked.
-#
-# Usage: PR_AUTHOR=<login> tools/dco-check.sh BASE HEAD
+# Checks each commit in BASE..HEAD for a DCO Signed-off-by line.
+# CI supplies PR_AUTHOR from the authenticated forge identity for this PR.
+# Only that forge's configured bot can exempt commits with its exact author email.
+# Usage: PR_FORGE=github|gitea PR_AUTHOR=<verified-login> tools/dco-check.sh BASE HEAD
 set -euo pipefail
 
-base="$1"
-head="$2"
-bot_login="renovate[bot]"
-bot_email="29139614+renovate[bot]@users.noreply.github.com"
+if [ "$#" -ne 2 ]; then
+  echo 'usage: tools/dco-check.sh BASE HEAD' >&2
+  exit 2
+fi
+
+base=$(git --no-replace-objects rev-parse --verify --end-of-options "${1}^{commit}")
+head=$(git --no-replace-objects rev-parse --verify --end-of-options "${2}^{commit}")
+commits=$(git --no-replace-objects rev-list "$base..$head")
+
+bot_login=""
+bot_email=""
+case "${PR_FORGE:-}" in
+  github)
+    bot_login="renovate[bot]"
+    bot_email="29139614+renovate[bot]@users.noreply.github.com"
+    ;;
+  gitea)
+    bot_login="${GITEA_BOT_LOGIN:-}"
+    bot_email="${GITEA_BOT_EMAIL:-}"
+    ;;
+esac
 
 missing=""
-for sha in $(git rev-list "$base..$head"); do
-  if [ "${PR_AUTHOR:-}" = "$bot_login" ] && [ "$(git log -1 --format=%ae "$sha")" = "$bot_email" ]; then
-    continue
+for sha in $commits; do
+  if [ -n "$bot_login" ] && [ -n "$bot_email" ] && [ "${PR_AUTHOR:-}" = "$bot_login" ]; then
+    author=$(git --no-replace-objects log -1 --format=%ae "$sha")
+    if [ "$author" = "$bot_email" ]; then
+      continue
+    fi
   fi
-  if ! git log -1 --format=%B "$sha" | grep -q '^Signed-off-by: '; then
+  message=$(git --no-replace-objects log -1 --format=%B "$sha")
+  if ! grep -q '^Signed-off-by: ' <<< "$message"; then
     missing="$missing $sha"
   fi
 done
