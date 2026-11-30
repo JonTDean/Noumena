@@ -151,7 +151,7 @@ fn prepare(repo: &Path, next: &Version, create_tag: bool) -> Result<(), PrepareE
             "git",
             &["tag", "--annotate", &tag, "-m", &format!("Noumena {tag}")],
         )?;
-        println!("created local tag {tag}");
+        println!("created local tag {tag}; publish with: git push gitea {tag}");
     } else {
         println!("prepared {tag}; merge the release commit before running tag");
     }
