@@ -2,6 +2,12 @@
 when:
   - event: [push, pull_request, manual]
 
+# Clone both required PR checks before the long build ages their credentials.
+# DCO is absent on push/manual; those events must still run CI.
+depends_on:
+  - name: dco
+    optional: true
+
 labels:
   noumena-local: "true"
 
