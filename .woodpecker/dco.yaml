@@ -6,7 +6,7 @@ labels:
   noumena-local: "true"
 
 clone:
-  - name: clone
+  - name: fetch-main
     image: woodpeckerci/plugin-git:2.11.0@sha256:9802cb7852dcf31f9c5c1d1ddeadfb9002d4fae85751f7b6a792eedb267bcc59
     backend_options:
       kubernetes: &rootless
@@ -20,6 +20,15 @@ clone:
             drop: ["ALL"]
           seccompProfile:
             type: RuntimeDefault
+    settings:
+      depth: 0
+      partial: false
+      home: /tmp
+      ref: refs/heads/main
+  - name: clone
+    image: woodpeckerci/plugin-git:2.11.0@sha256:9802cb7852dcf31f9c5c1d1ddeadfb9002d4fae85751f7b6a792eedb267bcc59
+    backend_options:
+      kubernetes: *rootless
     settings:
       depth: 0
       partial: false
