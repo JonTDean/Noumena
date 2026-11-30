@@ -87,6 +87,19 @@ class ClusterTests(unittest.TestCase):
                 self.assertLessEqual(sum(map(mib, limits)), quota * 1024)
 
 
+    def test_kaniko_inherits_its_bundled_public_ca_directory(self):
+        pod = spec("kaniko", "kaniko", credentials=True)
+        env = {item["name"]: item["value"] for item in pod["containers"][0]["env"]}
+        self.assertNotIn("SSL_CERT_DIR", env)
+        self.assertEqual(env["DOCKER_CONFIG"], "/registry")
+
+
+    def test_registry_helper_keeps_public_and_private_ca_directories(self):
+        pod = spec("ci-tools", "registry", credentials=True)
+        env = {item["name"]: item["value"] for item in pod["containers"][0]["env"]}
+        self.assertEqual(env["SSL_CERT_DIR"], "/etc/ssl/certs:/registry")
+
+
     def test_turnover_waits_for_absence_after_finalizer_patch(self):
         existing = self.response({})
         self.transport.side_effect = [existing, b"", b"", existing, existing, b""]
