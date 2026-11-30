@@ -20,6 +20,7 @@ class HarborReleasePromotionTests(TestCase):
         self.cluster.execute.side_effect = self.registry
         self.writes = []
         self.existing = False
+        self.missing_error = b"MANIFEST_UNKNOWN"
         self.object = TAG_OBJECT
         self.after_smoke = TAG_OBJECT
         self.after_version = TAG_OBJECT
@@ -70,7 +71,7 @@ class HarborReleasePromotionTests(TestCase):
                 if self.version_lookups == 2 and self.on_promotion_lookup != TAG_OBJECT:
                     self.object = self.on_promotion_lookup
                 if not self.existing and destination not in self.writes:
-                    raise subprocess.CalledProcessError(1, "crane", stderr=b"MANIFEST_UNKNOWN")
+                    raise subprocess.CalledProcessError(1, "crane", stderr=self.missing_error)
             return DIGEST.encode()
         else:
             self.fail(f"unexpected registry command {command}")
@@ -106,6 +107,13 @@ class HarborReleasePromotionTests(TestCase):
 
     def test_unchanged_tag_promotes_version_and_latest(self):
         run(self.cluster, self.opts, SOURCE)
+        self.assertEqual(self.writes, [self.opts.tag, "latest"])
+
+    def test_harbor_missing_artifact_builds_before_promotion(self):
+        self.missing_error = b"NOT_FOUND: artifact noumena/noumena-server:1.2.3 not found\n"
+        with patch("image.build_candidates", return_value=(DIGEST, INDEX)) as build:
+            run(self.cluster, self.opts, SOURCE)
+        build.assert_called_once()
         self.assertEqual(self.writes, [self.opts.tag, "latest"])
 
     def test_version_promotion_requires_a_matching_release_tag_argument(self):
