@@ -12,6 +12,11 @@ All of Noumena's names, art, characters and lore are original.
 [expectation doc](docs/versions), the [architecture decisions](docs/adr), the
 [versioning policy](docs/versioning.md) and the [foundation design](docs/design/2026-11-28-foundation-design.md).
 
+Development, issues, pull requests and Linux releases live on
+[Gitea](https://git.obaven.org/jdean/Noumena). Woodpecker runs automatic CI; Harbor
+hosts server images. [GitHub](https://github.com/JonTDean/Noumena) is an optional
+manual CI and release destination. See [the CI guide](docs/ci.md).
+
 ## Quickstart
 
 ```sh

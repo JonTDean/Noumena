@@ -14,7 +14,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: noumena-server
-          image: ghcr.io/jontdean/noumena-server
+          image: registry.internal.obaven.org/noumena/noumena-server
           envFrom:
             - configMapRef:
                 name: noumena-server-config
