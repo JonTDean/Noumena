@@ -72,6 +72,7 @@ jobs:
           HEAD: ${{ github.event.pull_request.head.sha }}
           # Renovate's own PRs are exempt for its bot commits only; see tools/dco-check.sh.
           PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          PR_FORGE: github
         run: tools/dco-check.sh "$BASE" "$HEAD"
 
   image:

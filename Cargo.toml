@@ -1,4 +1,5 @@
 [workspace]
+exclude = ["tools/ci"] # Python stdlib automation, not a Cargo package.
 members = ["crates/*", "tools/*"]
 resolver = "3"
 
