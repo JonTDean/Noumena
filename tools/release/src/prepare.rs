@@ -125,6 +125,6 @@ pub fn run(repo: &Path, next: &Version) -> Result<(), PrepareError> {
         "git",
         &["tag", "--annotate", &tag, "-m", &format!("Noumena {tag}")],
     )?;
-    println!("tagged {tag}; publish with: git push gh main --follow-tags");
+    println!("tagged {tag}; publish with: git push gitea main {tag}");
     Ok(())
 }

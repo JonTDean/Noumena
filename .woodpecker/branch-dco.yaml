@@ -1,0 +1,46 @@
+# Separate status for feature pushes without a bot exemption.
+when:
+  - event: push
+    branch:
+      exclude: [main]
+
+labels:
+  noumena-local: "true"
+
+clone:
+  - name: fetch-main
+    image: woodpeckerci/plugin-git:2.11.0@sha256:9802cb7852dcf31f9c5c1d1ddeadfb9002d4fae85751f7b6a792eedb267bcc59
+    backend_options:
+      kubernetes: &rootless
+        securityContext:
+          runAsNonRoot: true
+          runAsUser: 1000
+          runAsGroup: 1000
+          fsGroup: 1000
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop: ["ALL"]
+          seccompProfile:
+            type: RuntimeDefault
+    settings:
+      depth: 0
+      partial: false
+      home: /tmp
+      ref: refs/heads/main
+  - name: clone
+    image: woodpeckerci/plugin-git:2.11.0@sha256:9802cb7852dcf31f9c5c1d1ddeadfb9002d4fae85751f7b6a792eedb267bcc59
+    backend_options:
+      kubernetes: *rootless
+    settings:
+      depth: 0
+      partial: false
+      home: /tmp
+
+steps:
+  - name: dco
+    image: registry.internal.obaven.org/noumena/ci-tools:local-first-20261129@sha256:e9d949450e45a900f9bae33db71d9391c6b304a0fb97b20f72b49ec2d7fed2e5
+    backend_options:
+      kubernetes:
+        <<: *rootless
+    commands:
+      - timeout --kill-after=120s 5m bash tools/ci/woodpecker.sh dco
