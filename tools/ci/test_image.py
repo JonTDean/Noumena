@@ -72,6 +72,28 @@ class ImageTests(unittest.TestCase):
                         tag_digest(crane, f"{REPO}:1.2.3")
                     self.assertEqual(out.getvalue(), status.decode() + "\n")
 
+    def test_harbor_missing_artifact_is_an_absent_tag(self):
+        stderr = (
+            b"HEAD request failed, falling back on GET: unexpected status code 404 Not Found\n"
+            b"Error: GET https://registry.example/v2/noumena-server/manifests/ci-new: "
+            b"NOT_FOUND: artifact noumena-server:ci-new not found\n"
+            b"command terminated with exit code 1\n"
+        )
+        crane = Mock(side_effect=subprocess.CalledProcessError(1, "kubectl", stderr=stderr))
+        with redirect_stdout(StringIO()) as out:
+            self.assertIsNone(tag_digest(crane, f"{REPO}:ci-new"))
+        self.assertEqual(out.getvalue(), "")
+        crane.assert_called_once_with("digest", f"{REPO}:ci-new")
+
+    def test_unrelated_not_found_responses_remain_errors(self):
+        for stderr in (b"NOT_FOUND", b"unexpected status code 404 Not Found",
+                       b"NOT_FOUND: project noumena not found",
+                       b"NOT_FOUND: artifact lookup unavailable"):
+            crane = Mock(side_effect=subprocess.CalledProcessError(1, "kubectl", stderr=stderr))
+            with self.subTest(stderr=stderr), redirect_stdout(StringIO()):
+                with self.assertRaises(subprocess.CalledProcessError):
+                    tag_digest(crane, f"{REPO}:ci-new")
+
     def test_conflicting_version_tag_is_never_overwritten(self):
         crane = Mock(return_value=("sha256:" + "b" * 64).encode())
         with self.assertRaisesRegex(ValueError, "another index"):
