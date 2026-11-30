@@ -675,7 +675,7 @@ dependencies = [
 
 [[package]]
 name = "noumena_core"
-version = "0.0.1"
+version = "0.2.0"
 dependencies = [
  "bevy_ecs",
  "rand_chacha",
@@ -685,7 +685,7 @@ dependencies = [
 
 [[package]]
 name = "noumena_save"
-version = "0.0.1"
+version = "0.2.0"
 dependencies = [
  "postcard",
  "serde",
@@ -695,7 +695,7 @@ dependencies = [
 
 [[package]]
 name = "noumena_world"
-version = "0.0.1"
+version = "0.2.0"
 dependencies = [
  "bevy_ecs",
  "bevy_math",

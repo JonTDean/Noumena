@@ -12,11 +12,23 @@ where it matters.
 
 ## Game version
 
-- All workspace crates share one version until 1.0.
+- All workspace crates inherit the exact `[workspace.package].version` until 1.0.
+  The release tag must be `v` followed by that full version, including any prerelease or build
+  suffix. Client/server binaries and the client HUD report that package version; a mismatch fails
+  the release gate.
+  Container tags alone encode `+` as `_`, because OCI tags exclude `+` and SemVer excludes `_`;
+  release evidence records both spellings. Git tags, archive names and binaries keep the full version.
 - Before 1.0, each **minor** version is a roadmap milestone (`0.1.0`, `0.2.0`, …), and **patch**
   versions are fixes within it.
-- Tags are `vX.Y.Z`. `moon run root:release -- X.Y.Z` bumps the version, regenerates `CHANGELOG.md`,
-  commits with a sign-off and creates the annotated tag; pushing the tag publishes the release.
+- Prepare a reviewable release commit with `moon run root:release -- X.Y.Z --no-tag`. It bumps
+  the workspace and lockfile versions and regenerates `CHANGELOG.md`, without creating a tag.
+  An incomplete exit checklist does not prevent preparing this commit; it still prevents tagging.
+- After the release commit is merged and its checks and exit checklist pass, run
+  `cargo run --locked -p noumena_release -- tag X.Y.Z --remote gitea` from the clean matching
+  Gitea `main` commit. It checks the committed package version and creates one annotated local tag.
+  Pushing that specific tag is the separate publication step.
+- The legacy `prepare` command without `--no-tag` also creates a local tag and therefore requires
+  the completed release checklist before changing files.
 - The release gate requires `docs/versions/vX.Y.md` for every tag, and a fully ticked exit checklist
   for every tag that isn't a pre-release.
 

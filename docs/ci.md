@@ -31,9 +31,14 @@ Benchmarks run on the reference machine and compare with the previous baseline.
 
 ## Local releases
 
-Prepare a version through `moon run root:release -- VERSION`, review the change,
-and publish the exact release commit/tag to Gitea. The version-doc gate runs
-before build/publication. Do not move an existing release tag.
+Prepare a version through `moon run root:release -- VERSION --no-tag`, then
+review and merge the release commit through Gitea. Complete the milestone
+checklist from evidence before merging its final update. From the clean checkout
+matching Gitea main, run `noumena-release tag VERSION --remote gitea`; this
+fetches main and validates its committed version and checklist before creating
+the local tag. Publish only that exact tag with `git push gitea vVERSION`.
+The release pipeline repeats the version-doc gate before build/publication.
+Do not move an existing release tag.
 
 The local pipeline builds these archives:
 

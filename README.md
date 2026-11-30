@@ -8,7 +8,7 @@ discovers. Every world keeps living while the player is elsewhere, and dedicated
 
 All of Noumena's names, art, characters and lore are original.
 
-**Status:** pre-alpha — v0.1 world core implemented; v0.2 life is in progress. See the [roadmap](docs/roadmap.md), each version's
+**Status:** v0.2 life is implemented and locally validated; release `v0.2.0` is being prepared. See the [roadmap](docs/roadmap.md), each version's
 [expectation doc](docs/versions), the [architecture decisions](docs/adr), the
 [versioning policy](docs/versioning.md) and the [foundation design](docs/design/2026-11-28-foundation-design.md).
 
@@ -56,10 +56,10 @@ can import this JSON with `noumena-perf run --include /tmp/view.json`.
 ## Release preparation
 
 Prepare a release for review with `noumena-release prepare <version> --no-tag`.
-After its commit is merged, `noumena-release tag <version> --remote gh` fetches
-that remote's main branch, validates the committed manifest/checklist, and
-creates an annotated local tag only when HEAD matches. Select `--remote gitea`
-when that forge is authoritative. These commands never push. A preparation
+After its commit is merged, `noumena-release tag <version>` fetches
+Gitea's main branch, validates the committed manifest/checklist, and
+creates an annotated local tag only when HEAD matches. An explicit `--remote`
+selects another reviewed source when needed. These commands never push. A preparation
 failure may leave local manifest, lockfile or changelog edits for inspection.
 Actual publication remains an explicitly authorized release operation.
 
