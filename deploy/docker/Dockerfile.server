@@ -14,6 +14,7 @@ ARG RUNTIME_IMAGE=gcr.io/distroless/cc-debian12:nonroot@sha256:9dac0a79194e45a7d
 FROM --platform=$BUILDPLATFORM ${RUST_IMAGE} AS chef
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 ARG TARGETARCH
+ARG CARGO_BUILD_JOBS
 WORKDIR /src
 COPY rust-toolchain.toml ./
 # hadolint ignore=DL3008
@@ -35,6 +36,7 @@ COPY . .
 RUN cargo chef prepare --recipe-path recipe.json
 
 FROM chef AS builder
+ARG CARGO_BUILD_JOBS
 COPY --from=planner /src/recipe.json recipe.json
 RUN cargo chef cook --release --locked -p noumena_server --target "$(cat /rust-target)" --recipe-path recipe.json
 COPY . .
