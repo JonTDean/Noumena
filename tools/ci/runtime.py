@@ -46,9 +46,10 @@ def main():
     if not command:
         parser.error("provide a command after --")
     try:
+        # kubectl's request-timeout override bypasses in-cluster config fallback.
+        # Bound the process instead, retaining service-account authentication.
         raw = subprocess.check_output([
             "kubectl", "-n", PIPELINES, "get", "configmap", CONFIG, "-o", "json",
-            "--request-timeout=20s",
         ], timeout=25)
         config = json.loads(raw)
         data = validate(config["data"])
