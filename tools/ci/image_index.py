@@ -15,7 +15,10 @@ def tag_digest(crane, ref):
     try:
         return check_digest(crane("digest", ref))
     except subprocess.CalledProcessError as exc:
-        if re.search(rb"\b(?:MANIFEST_UNKNOWN|NAME_UNKNOWN)\b", exc.stderr or b""):
+        # Harbor reports absent artifacts with its own NOT_FOUND error code.
+        missing = (rb"\b(?:MANIFEST_UNKNOWN|NAME_UNKNOWN)\b|"
+                   rb"\bNOT_FOUND: artifact [^\r\n]+ not found(?:\r?\n|$)")
+        if re.search(missing, exc.stderr or b""):
             return None
         if exc.stderr:
             print(exc.stderr.decode(errors="replace").strip())
