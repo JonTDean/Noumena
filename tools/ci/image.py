@@ -5,8 +5,10 @@ import re
 import subprocess
 import time
 
-from workload import spec, workspace
+from gitea import Gitea, token, verify_tag
 from image_index import check_digest, check_platform, publish_index, tag_digest, verify_index
+from source import RELEASE_TAG, release_tag_object, release_version
+from workload import spec, workspace
 
 PARITY = ["--seed", "42", "--ticks", "600", "--unlimited"]
 
@@ -96,11 +98,31 @@ def record_image(path, sha, repo, tag, digest, platforms, result):
     print(path.read_text(), end="")
 
 
+def gitea_release_check(opts, sha):
+    tag = opts.release_tag
+    if tag is None:
+        if (opts.publish_latest or os.environ.get("CI_PIPELINE_EVENT") == "tag"
+                or RELEASE_TAG.fullmatch("v" + opts.tag)):
+            raise ValueError("release image promotion requires --release-tag")
+        return None
+    if release_version(tag) != opts.tag:
+        raise ValueError("image version must match --release-tag")
+    tag_object = release_tag_object(tag, sha)
+    api = Gitea(token("GITEA_RELEASE_TOKEN"))
+
+    def check():
+        verify_tag(api, tag, tag_object)
+
+    check()
+    return check
+
+
 def run(cluster, opts, sha):
     validate_tag(opts.tag, opts.publish_latest)
     platforms = opts.platforms.split(",")
     if sorted(platforms) not in (["linux/amd64"], ["linux/amd64", "linux/arm64"]):
         raise ValueError("platforms must include linux/amd64 and optionally linux/arm64")
+    check = gitea_release_check(opts, sha)
     registry = os.environ["NOUMENA_REGISTRY"]
     repo = f"{registry}/noumena/noumena-server"
     candidate = f"{repo}:candidate-{sha[:12]}-{os.environ['NOUMENA_CI_RUN_ID']}"
@@ -117,8 +139,9 @@ def run(cluster, opts, sha):
     if built is not None and indexed != built:
         raise ValueError("candidate index differs from verified platform images")
     result = verify(cluster, f"{repo}@{indexed['linux/amd64']}", sha)
-    publish_index(crane, repo, opts.tag, digest)
+    publish_index(crane, repo, opts.tag, digest, before_promotion=check)
     if opts.publish_latest:
+        check()
         crane("tag", f"{repo}@{digest}", "latest")
         if check_digest(crane("digest", f"{repo}:latest")) != digest:
             raise ValueError("promotion verification failed: latest")

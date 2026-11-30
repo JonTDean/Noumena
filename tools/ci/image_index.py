@@ -46,10 +46,12 @@ def verify_index(crane, repo, digest, platforms, sha):
     return indexed
 
 
-def publish_index(crane, repo, tag, digest):
+def publish_index(crane, repo, tag, digest, *, before_promotion=None):
     current = tag_digest(crane, f"{repo}:{tag}")
     if current is not None and current != digest:
         raise ValueError(f"image tag {repo}:{tag} points to another index")
+    if before_promotion is not None:
+        before_promotion()
     if current is None:
         crane("tag", f"{repo}@{digest}", tag)
     if check_digest(crane("digest", f"{repo}:{tag}")) != digest:

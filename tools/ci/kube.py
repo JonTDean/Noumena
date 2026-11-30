@@ -16,6 +16,7 @@ def main():
     commands = parser.add_subparsers(dest="action", required=True)
     build = commands.add_parser("image")
     build.add_argument("--tag", required=True)
+    build.add_argument("--release-tag", help="canonical Gitea tag to verify for release promotion")
     build.add_argument("--platforms", default="linux/amd64")
     build.add_argument("--publish-latest", action="store_true")
     build = commands.add_parser("release-build")

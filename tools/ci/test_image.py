@@ -1,3 +1,5 @@
+from contextlib import redirect_stdout
+from io import StringIO
 import json
 import subprocess
 import unittest
@@ -29,9 +31,10 @@ class ImageTests(unittest.TestCase):
     def test_parity_failure_skips_stop(self):
         host = b"tick=600 hash=1234567890abcdef\n"
         self.transport.side_effect = [b"", self.response({"running": {}}), b"different\n"]
-        with patch("image.subprocess.check_output", return_value=host):
+        with patch("image.subprocess.check_output", return_value=host), redirect_stdout(StringIO()) as out:
             with self.assertRaisesRegex(RuntimeError, "parity failed"):
                 verify(self.cluster, "registry.example/server", "a" * 40)
+        self.assertRegex(out.getvalue(), r"^Created noumena-server-[0-9a-f]{16} for a{40}\n$")
         self.assertEqual(self.transport.call_count, 3)
 
 
@@ -60,12 +63,14 @@ class ImageTests(unittest.TestCase):
         for status in (b"MANIFEST_UNKNOWN", b"NAME_UNKNOWN", b"UNAUTHORIZED", b"503"):
             error = subprocess.CalledProcessError(1, "crane", stderr=status)
             crane = Mock(side_effect=error)
-            with self.subTest(status=status):
+            with self.subTest(status=status), redirect_stdout(StringIO()) as out:
                 if status.endswith(b"_UNKNOWN"):
                     self.assertIsNone(tag_digest(crane, f"{REPO}:1.2.3"))
+                    self.assertEqual(out.getvalue(), "")
                 else:
                     with self.assertRaises(subprocess.CalledProcessError):
                         tag_digest(crane, f"{REPO}:1.2.3")
+                    self.assertEqual(out.getvalue(), status.decode() + "\n")
 
     def test_conflicting_version_tag_is_never_overwritten(self):
         crane = Mock(return_value=("sha256:" + "b" * 64).encode())
