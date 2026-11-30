@@ -65,15 +65,17 @@ def verify(cluster, image, sha):
     if host != logs or not re.fullmatch(rb"tick=600 hash=[0-9a-f]{16}\n", logs):
         raise RuntimeError(f"parity failed: host={host!r}, image={logs!r}")
     cluster.execute(pod, "/usr/local/bin/noumena-server", "healthcheck")
-    before = cluster.pod(pod)
-    state = before["status"]["containerStatuses"][0]["state"]
-    if "running" not in state:
-        raise RuntimeError("server exited before stop")
-    start = time.monotonic()
-    cluster.delete(pod, before["metadata"]["uid"])
-    terminal = cluster.wait(pod, "terminated", 15)
-    ms = int((time.monotonic() - start) * 1000)
-    check_stop(ms, terminal["exitCode"], cluster.call("logs", pod))
+    # Attach before deletion: kubelet may remove the terminated container's logs.
+    with cluster.follow_logs(pod) as capture:
+        before = cluster.pod(pod)
+        state = before["status"]["containerStatuses"][0]["state"]
+        if "running" not in state:
+            raise RuntimeError("server exited before stop")
+        start = time.monotonic()
+        cluster.delete(pod, before["metadata"]["uid"])
+        terminal = cluster.wait(pod, "terminated", 15)
+        ms = int((time.monotonic() - start) * 1000)
+        check_stop(ms, terminal["exitCode"], capture.finish())
     return {"parity": logs.decode().strip(), "stop_ms": ms}
 
 

@@ -5,6 +5,8 @@ import subprocess
 import time
 import uuid
 
+from logstream import LogStream
+
 FINALIZER = "ci.noumena.org/collect"
 NAMESPACE = "noumena-ci-jobs"
 
@@ -107,3 +109,7 @@ class Cluster:
 
     def execute(self, name, *args, **kw):
         return self.call("exec", "-i", name, "--", *args, timeout=7200, **kw)
+
+    def follow_logs(self, name):
+        self.pod(name)
+        return LogStream(["kubectl", "-n", NAMESPACE, "logs", "--follow", name])
