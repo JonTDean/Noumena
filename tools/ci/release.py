@@ -17,6 +17,9 @@ def run(cluster, opts, sha):
     packages = ["noumena-server", "noumena-client"] if native else ["noumena-server"]
     target = opts.target if native else ARM + ".2.28"
     args = ["cargo", "build" if native else "zigbuild", "--release", "--locked", "--target", target]
+    jobs = os.environ.get("CARGO_BUILD_JOBS")
+    if jobs is not None:
+        args.extend(["--jobs", jobs])
     for package in packages:
         args.extend(["-p", package.replace("-", "_")])
     cluster.execute(pod, *args, stdout=None)

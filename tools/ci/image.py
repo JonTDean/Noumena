@@ -20,15 +20,18 @@ def validate_tag(tag, latest):
         raise ValueError("latest requires a stable version")
 
 
-def kaniko_args(arch, rust, runtime, candidate, sha):
+def kaniko_args(arch, rust, runtime, candidate, sha, *, jobs=None):
     registry = candidate.split("/")[0]
-    return ["/kaniko/executor", "--context=dir:///workspace",
+    args = ["/kaniko/executor", "--context=dir:///workspace",
             "--dockerfile=/workspace/deploy/docker/Dockerfile.server",
             f"--destination={candidate}", f"--custom-platform=linux/{arch}",
             "--build-arg=BUILDPLATFORM=linux/amd64", f"--build-arg=TARGETARCH={arch}",
             f"--build-arg=RUST_IMAGE={rust}", f"--build-arg=RUNTIME_IMAGE={runtime}",
             f"--label=org.opencontainers.image.revision={sha}",
             f"--registry-certificate={registry}=/registry/ca.crt"]
+    if jobs is not None:
+        args.append(f"--build-arg=CARGO_BUILD_JOBS={jobs}")
+    return args
 
 
 def check_stop(ms, code, log):
@@ -70,6 +73,7 @@ def build_candidates(cluster, crane, candidate, platforms, sha):
         return re.search(r"^ARG " + arg + r"=([^\s]+)$", dockerfile, re.M)[1]
 
     rust = resolve(base("RUST_IMAGE"), "linux/amd64")
+    jobs = os.environ.get("CARGO_BUILD_JOBS")
     images = {}
     for platform in platforms:
         arch = platform.split("/")[1]
@@ -77,7 +81,7 @@ def build_candidates(cluster, crane, candidate, platforms, sha):
         pod = workspace(cluster, "build-" + arch, os.environ["NOUMENA_KANIKO_IMAGE"], sha,
                         kind="kaniko", credentials=True)
         tag = candidate + "-" + arch
-        cluster.execute(pod, *kaniko_args(arch, rust, runtime, tag, sha), stdout=None)
+        cluster.execute(pod, *kaniko_args(arch, rust, runtime, tag, sha, jobs=jobs), stdout=None)
         ref = resolve(tag, platform)
         check_platform(crane, ref, platform, sha)
         images[platform] = ref

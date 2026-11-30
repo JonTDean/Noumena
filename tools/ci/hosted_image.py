@@ -27,6 +27,7 @@ def build(repo, candidate, sha, out):
         metadata = out / f"buildx-{arch}.json"
         subprocess.run(["docker", "buildx", "build", "--platform", platform,
                         "--provenance=false", "--sbom=false",
+                        "--build-arg", "CARGO_BUILD_JOBS",
                         "--file", "deploy/docker/Dockerfile.server", "--metadata-file", str(metadata),
                         "--label", f"org.opencontainers.image.revision={sha}",
                         "--label", "org.opencontainers.image.source=https://github.com/JonTDean/Noumena",
@@ -75,8 +76,7 @@ def run(out):
     if built is not None and indexed != built:
         raise ValueError("candidate index differs from the BuildKit results")
     result = smoke(f"{repo}@{indexed['linux/amd64']}")
-    verify_tag(tag, tag_object)
-    publish_index(crane, repo, version, digest)
+    publish_index(crane, repo, version, digest, before_promotion=lambda: verify_tag(tag, tag_object))
     record_image(out / "image.json", sha, repo, version, digest, indexed, result)
 
 
