@@ -77,8 +77,9 @@ tasks:
   # Lints the container, Kubernetes and CI definitions.
   lint-infra:
     script: |
+      set -e
       actionlint
-      woodpecker-cli lint .woodpecker/
+      woodpecker-cli --disable-update-check lint --strict .woodpecker/
       # The cluster's admission policy rejects any CI pod without allowPrivilegeEscalation:
       # false, including Woodpecker's default clone step, so every pipeline declares its own
       # clone and every step (clone included) sets it.
@@ -86,9 +87,10 @@ tasks:
         if ! grep -q 'woodpeckerci/plugin-git' "$f"; then
           echo "lint-infra: $f has no explicit clone step"; exit 1
         fi
-        images=$(grep -cE '^ +image: ' "$f"); guarded=$(grep -c 'allowPrivilegeEscalation: false' "$f")
-        if [ "$images" -ne "$guarded" ]; then
-          echo "lint-infra: $f has $images steps but $guarded set allowPrivilegeEscalation: false"; exit 1
+        images=$(grep -cE '^ +image: ' "$f")
+        guarded=$(grep -cE '^ +(allowPrivilegeEscalation: false|kubernetes: \*rootless|<<: \*rootless)$' "$f")
+        if [ "$images" -ne "$guarded" ] || ! grep -q 'allowPrivilegeEscalation: false' "$f"; then
+          echo "lint-infra: $f must apply the rootless security context to every step"; exit 1
         fi
       done
       # Woodpecker substitutes $VAR and ${VAR} itself; shell variables must be written $$VAR.
@@ -96,9 +98,10 @@ tasks:
         echo "lint-infra: unescaped shell variables in .woodpecker/ (write a double dollar sign)"
         exit 1
       fi
-      hadolint deploy/docker/Dockerfile.server deploy/ci-image/Containerfile
-      kubectl kustomize deploy/k8s | kubeconform -strict -summary -
-    inputs: ['deploy/**/*', '.github/workflows/*', '.woodpecker/*']
+      hadolint deploy/docker/Dockerfile.server deploy/ci-image/Containerfile*
+      manifests=$(kubectl kustomize deploy/k8s)
+      printf '%s\n' "$manifests" | kubeconform -strict -summary -
+    inputs: ['deploy/**/*', '.github/**/*', '.woodpecker/*']
 
   # Prepares a release: `moon run root:release -- 0.0.1`. Bumps the version, regenerates the
   # changelog, commits and tags; never pushes.
@@ -113,21 +116,37 @@ tasks:
     command: 'cargo run -q --locked -p noumena_release -- lint-docs docs/versions'
     inputs: ['docs/versions/**/*', '@group(rust)']
 
-  # Both CI systems must run the same task, and every place that installs cargo tools must
-  # read the one pinned list, so local runs and CI can't drift apart.
+  # Woodpecker is automatic. GitHub workflows only run on explicit dispatch.
   ci-parity:
     script: |
-      for f in .github/workflows/ci.yml .woodpecker/ci.yaml; do
+      for f in tools/ci/hosted_checks.sh tools/ci/woodpecker.sh; do
         if ! grep -qF 'moon run :ci' "$f"; then echo "ci-parity: $f does not run 'moon run :ci'"; exit 1; fi
       done
-      for f in .github/workflows/ci.yml .github/workflows/nightly.yml deploy/ci-image/Containerfile; do
-        if ! grep -qF 'tools/cargo-tools.txt' "$f"; then echo "ci-parity: $f does not install from tools/cargo-tools.txt"; exit 1; fi
-      done
+      if ! grep -qF 'COPY tools/cargo-tools.txt /tmp/cargo-tools.txt' deploy/ci-image/Containerfile ||
+         ! grep -qF 'xargs cargo install --locked < /tmp/cargo-tools.txt' deploy/ci-image/Containerfile; then
+        echo "ci-parity: the shared CI image must install from tools/cargo-tools.txt"
+        exit 1
+      fi
       if ! grep -qE '^ +xargs cargo install --locked < tools/cargo-tools[.]txt$' moon.yml; then
-        echo "ci-parity: root:setup does not install from tools/cargo-tools.txt"; exit 1
+        echo "ci-parity: root:setup does not install from tools/cargo-tools.txt"
+        exit 1
+      fi
+      for f in .github/workflows/*.yml; do
+        events=$(awk '/^on:$/ { active=1; next } /^[^ ]/ { active=0 } active && /^  [^ ]/ { print }' "$f")
+        if [ "$events" != '  workflow_dispatch:' ]; then
+          echo "ci-parity: $f must only allow workflow_dispatch"; exit 1
+        fi
+      done
+      if grep -nE 'self-hosted|noumena-linux|tools/ci/kube[.]py|NOUMENA_REGISTRY' .github/workflows/*.yml; then
+        echo "ci-parity: GitHub workflows must run independently on hosted runners"
+        exit 1
       fi
       echo "ci-parity: ok"
-    inputs: ['moon.yml', '.github/workflows/*', '.woodpecker/ci.yaml', 'deploy/ci-image/Containerfile']
+    inputs: ['moon.yml', '.github/workflows/*', '.woodpecker/*', 'deploy/ci-image/*', 'tools/ci/*.sh', 'tools/cargo-tools.txt']
+
+  ci-backend-test:
+    command: 'python3 -B -m unittest discover -s tools/ci'
+    inputs: ['tools/ci/*.py', 'tools/ci/*.sh', 'tools/dco-check.sh', '.github/workflows/*', '.woodpecker/*', 'deploy/ci-image/*', 'deploy/docker/Dockerfile.server']
 
   # Builds the server image, checks it reports the same state hash as the host build, and
   # checks a running container stops within 5 s. CONTAINER_ENGINE defaults to podman.
@@ -145,8 +164,7 @@ tasks:
       echo "image: ok ($image)"
     options:
       cache: false
-      # Not part of `ci` (Woodpecker pods can't run containers), but GitHub's `image` job runs
-      # it directly, so it must be allowed when CI=true.
+      # Optional container check. Woodpecker builds and checks images in Kubernetes.
       runInCI: true
 
   # Installs the pinned tools CI uses, from the same lists CI reads. reuse runs through uv,
@@ -160,7 +178,7 @@ tasks:
       runInCI: false
 
   ci:
-    deps: ['~:fmt', '~:lint', '~:test', '~:governance', '~:deny', '~:reuse', '~:boundary', '~:smoke', '~:lint-infra', '~:ci-parity', '~:docs-check']
+    deps: ['~:fmt', '~:lint', '~:test', '~:governance', '~:deny', '~:reuse', '~:boundary', '~:smoke', '~:lint-infra', '~:ci-parity', '~:ci-backend-test', '~:docs-check']
     options:
       runInCI: true
 
