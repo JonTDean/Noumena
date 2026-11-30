@@ -1,0 +1,71 @@
+# Bootstrap canonical Gitea checks before integrating the local delivery stack.
+when:
+  - event: pull_request
+
+labels:
+  noumena-local: "true"
+
+clone:
+  - name: fetch-main
+    image: woodpeckerci/plugin-git:2.11.0@sha256:9802cb7852dcf31f9c5c1d1ddeadfb9002d4fae85751f7b6a792eedb267bcc59
+    backend_options:
+      kubernetes:
+        securityContext:
+          runAsNonRoot: true
+          runAsUser: 1000
+          runAsGroup: 1000
+          fsGroup: 1000
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop: ["ALL"]
+          seccompProfile:
+            type: RuntimeDefault
+    settings:
+      depth: 0
+      partial: false
+      home: /tmp
+      ref: refs/heads/main
+  - name: clone
+    image: woodpeckerci/plugin-git:2.11.0@sha256:9802cb7852dcf31f9c5c1d1ddeadfb9002d4fae85751f7b6a792eedb267bcc59
+    backend_options:
+      kubernetes:
+        securityContext:
+          runAsNonRoot: true
+          runAsUser: 1000
+          runAsGroup: 1000
+          fsGroup: 1000
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop: ["ALL"]
+          seccompProfile:
+            type: RuntimeDefault
+    settings:
+      depth: 0
+      partial: false
+      home: /tmp
+      fetch-target-branch: true
+
+steps:
+  - name: dco
+    image: registry.internal.obaven.org/noumena/ci-tools:local-first-20261129@sha256:e9d949450e45a900f9bae33db71d9391c6b304a0fb97b20f72b49ec2d7fed2e5
+    environment:
+      CARGO_BUILD_JOBS: "4"
+    backend_options:
+      kubernetes:
+        securityContext:
+          runAsNonRoot: true
+          runAsUser: 1000
+          runAsGroup: 1000
+          fsGroup: 1000
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop: ["ALL"]
+          seccompProfile:
+            type: RuntimeDefault
+        resources:
+          requests: {cpu: "2", memory: 6Gi, ephemeral-storage: 2Gi}
+          limits: {cpu: "8", memory: 12Gi, ephemeral-storage: 32Gi}
+    commands:
+      - git config --global --add safe.directory "$CI_WORKSPACE"
+      - test "$$(git rev-parse HEAD)" = "$CI_COMMIT_SHA"
+      - timeout --kill-after=120s 5m bash tools/dco-check.sh "refs/remotes/origin/$CI_COMMIT_TARGET_BRANCH" "$CI_COMMIT_SHA"
