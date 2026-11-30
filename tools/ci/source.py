@@ -4,9 +4,11 @@ import os
 import re
 import subprocess
 
+NUMBER = r"(?:0|[1-9][0-9]*)"
+PRERELEASE = r"(?:0|[1-9][0-9]*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*)"
 RELEASE_TAG = re.compile(
-    r"v(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)"
-    r"(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?"
+    rf"v{NUMBER}\.{NUMBER}\.{NUMBER}(?:-{PRERELEASE}(?:\.{PRERELEASE})*)?"
+    r"(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?"
 )
 
 
@@ -16,8 +18,17 @@ def git(*args):
 
 def release_version(tag):
     if len(tag) > 129 or not RELEASE_TAG.fullmatch(tag):
-        raise ValueError("expected a vX.Y.Z release tag with an optional prerelease")
+        raise ValueError("expected a v-prefixed SemVer release tag (at most 129 characters)")
     return tag[1:]
+
+
+def release_image_tag(tag):
+    # OCI excludes '+', while SemVer excludes '_': this encoding is reversible.
+    return release_version(tag).replace("+", "_")
+
+
+def is_prerelease(tag):
+    return "-" in release_version(tag).split("+", 1)[0]
 
 
 def matches_woodpecker_tag(event_sha, head):

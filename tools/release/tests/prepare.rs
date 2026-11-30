@@ -127,3 +127,33 @@ pkg = { path = "../pkg" }
     assert_eq!(git(root, &["status", "--porcelain"]), "");
     assert_eq!(git(root, &["tag", "--list"]), "");
 }
+
+#[test]
+fn no_tag_prepares_pending_release_while_tagging_stays_gated() {
+    let repo = fixture_repo();
+    let root = repo.path();
+    fs::write(
+        root.join("docs/versions/v0.0.md"),
+        "## Exit checklist\n\n- [ ] human playtest\n",
+    )
+    .unwrap();
+    git(root, &["add", "docs/versions/v0.0.md"]);
+    git(root, &["commit", "-qm", "docs: record pending playtest"]);
+    let before = git(root, &["rev-parse", "HEAD"]);
+    assert!(matches!(run(root, &v("0.0.1")), Err(PrepareError::Gate(_))));
+    assert_eq!(git(root, &["rev-parse", "HEAD"]), before);
+    assert_eq!(git(root, &["status", "--porcelain"]), "");
+    noumena_release::prepare::run_no_tag(root, &v("0.0.1")).unwrap();
+    let manifest = fs::read_to_string(root.join("Cargo.toml")).unwrap();
+    noumena_release::gate::check_workspace_version(&v("0.0.1"), &manifest).unwrap();
+    assert!(
+        noumena_release::gate::check_release(&v("0.0.1"), &root.join("docs/versions")).is_err()
+    );
+    git(root, &["remote", "add", "gitea", "."]);
+    assert!(matches!(
+        noumena_release::tag::run(root, &v("0.0.1"), "gitea"),
+        Err(PrepareError::Gate(_))
+    ));
+    assert_eq!(git(root, &["tag", "--list"]), "");
+    assert_eq!(git(root, &["status", "--porcelain"]), "");
+}

@@ -8,7 +8,7 @@ import subprocess
 from urllib.parse import quote
 
 from release_assets import MANIFEST, release_arguments, verify
-from source import release_tag_object, source
+from source import is_prerelease, release_tag_object, source
 
 REPO = "JonTDean/Noumena"
 ENDPOINT = f"repos/{REPO}"
@@ -104,7 +104,7 @@ def publish(tag, sha, tag_object, dist, assets, notes):
     if release is None:
         api("releases", method="POST", data={
             "tag_name": tag, "target_commitish": sha, "name": f"Noumena {tag}",
-            "draft": True, "prerelease": "-" in tag, "body": f"{marker}\n\n{notes}",
+            "draft": True, "prerelease": is_prerelease(tag), "body": f"{marker}\n\n{notes}",
         })
         release = lookup(tag)
     release_id = check_release(release, tag, marker)

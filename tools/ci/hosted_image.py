@@ -10,7 +10,7 @@ from github_release import check_repository, selected_tag_object, verify_tag
 from image import PARITY, record_image
 from image_index import check_digest, check_platform, publish_index, tag_digest, verify_index
 from release_assets import GHCR_REPOSITORY
-from source import release_version, source
+from source import release_image_tag, release_version, source
 
 PLATFORMS = ("linux/amd64", "linux/arm64")
 
@@ -66,18 +66,20 @@ def run(out):
     tag_object = selected_tag_object(tag, sha)
     verify_tag(tag, tag_object)
     version = release_version(tag)
+    destination = release_image_tag(tag)
     repo = GHCR_REPOSITORY
     run_label = f"{os.environ['GITHUB_RUN_ID']}-{os.environ['GITHUB_RUN_ATTEMPT']}"
     candidate = f"{repo}:candidate-{sha[:12]}-{run_label}"
     out.mkdir(parents=True, exist_ok=False)
-    existing = tag_digest(crane, f"{repo}:{version}")
+    existing = tag_digest(crane, f"{repo}:{destination}")
     digest, built = (existing, None) if existing else build(repo, candidate, sha, out)
     indexed = verify_index(crane, repo, digest, PLATFORMS, sha)
     if built is not None and indexed != built:
         raise ValueError("candidate index differs from the BuildKit results")
     result = smoke(f"{repo}@{indexed['linux/amd64']}")
-    publish_index(crane, repo, version, digest, before_promotion=lambda: verify_tag(tag, tag_object))
-    record_image(out / "image.json", sha, repo, version, digest, indexed, result)
+    publish_index(crane, repo, destination, digest, before_promotion=lambda: verify_tag(tag, tag_object))
+    record_image(out / "image.json", sha, repo, version, digest, indexed, result,
+                 registry_tag=destination)
 
 
 if __name__ == "__main__":

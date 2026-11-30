@@ -4,6 +4,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 from unittest import TestCase
+from urllib.parse import quote
 from unittest.mock import patch
 
 from hosted_image import build, run
@@ -17,12 +18,12 @@ INDEX = {"linux/amd64": "sha256:" + "d" * 64, "linux/arm64": "sha256:" + "e" * 6
 
 
 class HostedImageTests(TestCase):
-    def run_image(self, after_lookup):
+    def run_image(self, after_lookup, tag=TAG):
         self.writes = []
         self.reads = 0
         self.ref = TAG_OBJECT
         self.version = None
-        version_ref = f"{GHCR_REPOSITORY}:1.2.3"
+        version_ref = f"{GHCR_REPOSITORY}:" + tag[1:].replace("+", "_")
 
         def registry(command, *args):
             if command == "tag":
@@ -38,13 +39,13 @@ class HostedImageTests(TestCase):
             return self.version.encode()
 
         def github(path):
-            self.assertEqual(path, f"git/ref/tags/{TAG}")
+            self.assertEqual(path, "git/ref/tags/" + quote(tag, safe=""))
             if self.ref is None:
                 raise ValueError("GitHub tag lookup returned HTTP 404")
-            return {"ref": f"refs/tags/{TAG}", "object": {"type": "tag", "sha": self.ref}}
+            return {"ref": f"refs/tags/{tag}", "object": {"type": "tag", "sha": self.ref}}
 
         env = {
-            "GITHUB_REPOSITORY": "JonTDean/Noumena", "GITHUB_REF_NAME": TAG,
+            "GITHUB_REPOSITORY": "JonTDean/Noumena", "GITHUB_REF_NAME": tag,
             "NOUMENA_RELEASE_TAG_OBJECT": TAG_OBJECT, "GITHUB_RUN_ID": "31",
             "GITHUB_RUN_ATTEMPT": "1",
         }
@@ -97,3 +98,10 @@ class HostedImageTests(TestCase):
               patch("hosted_image.check_platform")):
             self.assertEqual(build(GHCR_REPOSITORY, candidate, SOURCE, Path(output)), (DIGEST, INDEX))
             self.assertEqual(invoke.call_count, 2)
+
+    def test_full_version_maps_only_the_registry_tag(self):
+        try:
+            self.run_image(TAG_OBJECT, "v1.2.3-rc.1+build.7")
+        except ValueError as error:
+            self.fail(f"full release version cannot be exported: {error}")
+        self.assertEqual(self.writes, [(f"{GHCR_REPOSITORY}@{DIGEST}", "1.2.3-rc.1_build.7")])

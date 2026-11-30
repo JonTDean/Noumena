@@ -105,6 +105,7 @@ pub fn run(repo: &Path, next: &Version) -> Result<(), PrepareError> {
 }
 
 /// Prepares a reviewable release commit without creating a tag.
+/// Pending exit-checklist items remain enforced by the later tagging step.
 pub fn run_no_tag(repo: &Path, next: &Version) -> Result<(), PrepareError> {
     prepare(repo, next, false)
 }
@@ -133,7 +134,11 @@ fn prepare(repo: &Path, next: &Version, create_tag: bool) -> Result<(), PrepareE
     let manifest_path = repo.join("Cargo.toml");
     let manifest = std::fs::read_to_string(&manifest_path).map_err(PrepareError::Io)?;
     validate_next(&current_version(&manifest)?, next)?;
-    check_release(next, &repo.join("docs/versions")).map_err(PrepareError::Gate)?;
+    if let Err(error) = check_release(next, &repo.join("docs/versions"))
+        && (create_tag || !matches!(error, GateError::Unchecked { .. }))
+    {
+        return Err(PrepareError::Gate(error));
+    }
     std::fs::write(&manifest_path, set_workspace_version(&manifest, next)?)
         .map_err(PrepareError::Io)?;
     run_command(repo, "cargo", &["update", "--workspace", "--offline"])?;

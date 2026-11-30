@@ -69,7 +69,7 @@ case "${1:?workflow action required}" in
     test ! -e "$image"
     export NOUMENA_CI_RUN_ID="$run-release-image"
     args=(image --tag "${tag#v}" --release-tag "$tag" --platforms linux/amd64,linux/arm64)
-    case "$tag" in *-*) ;; *) args+=(--publish-latest) ;; esac
+    case "${tag%%+*}" in *-*) ;; *) args+=(--publish-latest) ;; esac
     kube "${args[@]}"
     ;;
   release-publish)

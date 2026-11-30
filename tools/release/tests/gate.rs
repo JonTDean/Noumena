@@ -114,3 +114,17 @@ fn tag_must_match_workspace_version() {
         other => panic!("expected VersionMismatch, got {other:?}"),
     }
 }
+
+#[test]
+fn tag_matching_includes_prerelease_and_build_metadata() {
+    for version in ["0.2.0", "0.2.0-beta.1", "0.2.0-rc.1+build.7"] {
+        let manifest = format!("[workspace.package]\nversion = \"{version}\"\n");
+        assert!(check_workspace_version(&Version::parse(version).unwrap(), &manifest).is_ok());
+        for mismatch in ["0.2.1", "0.2.0-beta.2", "0.2.0-rc.1+build.8"] {
+            assert!(matches!(
+                check_workspace_version(&Version::parse(mismatch).unwrap(), &manifest),
+                Err(GateError::VersionMismatch { .. })
+            ));
+        }
+    }
+}
