@@ -28,8 +28,10 @@ def spec(image, kind="tool", args=None, credentials=False):
                         "items": [{"key": "config.json", "path": "config.json"},
                                   {"key": "ca.crt", "path": "ca.crt"}]}})
         mounts.append({"name": "registry", "mountPath": "/registry", "readOnly": True})
-        env = [{"name": "DOCKER_CONFIG", "value": "/registry"},
-               {"name": "SSL_CERT_DIR", "value": "/etc/ssl/certs:/registry"}]
+        env = [{"name": "DOCKER_CONFIG", "value": "/registry"}]
+        # Kaniko inherits /kaniko/ssl/certs; its private CA is passed per registry.
+        if not kaniko:
+            env.append({"name": "SSL_CERT_DIR", "value": "/etc/ssl/certs:/registry"})
     container = {"name": "work", "image": image, "securityContext": security,
                  "volumeMounts": mounts, "env": env, "workingDir": mount,
                  "resources": {"requests": requests, "limits": limits}}
