@@ -1,3 +1,6 @@
+#[path = "admission/data.rs"]
+mod data;
+
 use noumena_mod_host::package::{PackageError, PackageSet};
 use std::{fs, path::PathBuf};
 use tempfile::TempDir;

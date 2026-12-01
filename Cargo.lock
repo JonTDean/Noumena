@@ -4230,6 +4230,7 @@ dependencies = [
 name = "noumena_mod_host"
 version = "0.2.0"
 dependencies = [
+ "noumena_mod_sdk",
  "rustix 1.1.6",
  "semver",
  "serde",

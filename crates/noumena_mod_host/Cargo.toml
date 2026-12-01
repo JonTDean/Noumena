@@ -11,6 +11,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+noumena_mod_sdk = { path = "../noumena_mod_sdk" }
 semver = { workspace = true, features = ["serde"] }
 serde.workspace = true
 toml.workspace = true

@@ -2,10 +2,12 @@
 mod load;
 mod manifest;
 mod order;
+mod registry;
 
 pub use load::{Package, PackageSet};
 pub use manifest::{ApiVersion, Manifest};
 pub use order::{Phase, System};
+pub use registry::{EcologyConfig, Material};
 
 use std::{error::Error, fmt, io, path::PathBuf};
 
@@ -17,6 +19,7 @@ pub enum PackageError {
     Manifest(String),
     Dependency(String),
     System(String),
+    Data(String),
 }
 
 impl fmt::Display for PackageError {
@@ -25,7 +28,9 @@ impl fmt::Display for PackageError {
             Self::Path(path) => write!(f, "invalid package path: {path}"),
             Self::Limit(reason) => write!(f, "package limit exceeded: {reason}"),
             Self::Io { path, source } => write!(f, "{}: {source}", path.display()),
-            Self::Dependency(reason) | Self::System(reason) => f.write_str(reason),
+            Self::Dependency(reason) | Self::System(reason) | Self::Data(reason) => {
+                f.write_str(reason)
+            }
             Self::Manifest(reason) => write!(f, "invalid package manifest: {reason}"),
         }
     }

@@ -97,6 +97,7 @@ impl PackageSet {
         for path in paths {
             let package = Package::load(path)?;
             let id = package.manifest().id.clone();
+            super::registry::parse(&package)?;
             if packages.insert(id.clone(), package).is_some() {
                 return Err(PackageError::Manifest(format!("duplicate package ID {id}")));
             }
