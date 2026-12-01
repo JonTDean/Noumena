@@ -17,7 +17,7 @@ An `NC01` command frame contains magic, command count (u32), then tagged command
 | 5 | Edit terrain | coordinate, packed tile u32 |
 | 6 | Emit event | topic definition u32, payload blob |
 
-A receipt contains reserved entity IDs in spawn order. Subsequent staged calls may use those IDs. All calls in an invocation share one transaction. A packed tile contains a 12-bit material index, 4-bit shape, 2-bit liquid kind, 3-bit depth and 11 flag bits, least significant first. The material definition's `packed-index` (the u16 in the WIT material case) maps a public registry entry to the 12-bit index. The adapter validates shape, liquid and material availability.
+A receipt contains reserved entity IDs in spawn order. Subsequent staged calls may use those IDs. All calls in an invocation share one transaction. A packed tile contains a 12-bit material index, 4-bit shape, 2-bit liquid kind, 3-bit depth and 11 flag bits, least significant first. The material definition's u16 payload (`packed_index` in Rust) maps a public registry entry to the 12-bit index. The adapter validates shape, liquid and material availability.
 
 ## Species and schema payloads
 
@@ -35,7 +35,7 @@ Event sequence numbers begin at one per tick. Event reads select the specified r
 
 Terrain returns one packed tile per requested coordinate in order. Spatial returns one record page per request in order, selected by component, bounds, inclusive squared-distance radius about center, and membership. The edible membership selects plant records with positive biomass. Results follow the same ID ordering and cursor rules as component queries. Paths return one outcome per request. A found path includes the start and goal in traversal order. Unreachable and per-search budget outcomes are ordinary results. Bounds include the entire admitted search domain. At most 64 paths are requested per call, with at most 2,048 visited nodes and 256 returned steps per path. Random values depend on the host seed, package, system, tick, stream and explicit counter.
 
-All service list counts are bounded by 4,096 unless the path, command or receipt limit applies. The record cap applies to total records returned by one call. The host checks nested and aggregate byte lengths before copying. A call has a 4 MiB cap, an invocation has 256 calls and 16 MiB of aggregate input/output, and one transaction permits 131,072 cumulative commands. Empty lists and zero-length component/event blobs have their normal WIT representations, subject to the declared schema.
+Lists of logical service items are bounded by 4,096 unless the path, command or receipt limit applies. Byte lists use their respective byte budgets. The record cap applies to total records returned by one call. The host checks nested and aggregate byte lengths before copying. A call has a 4 MiB cap, an invocation has 256 calls and 16 MiB of aggregate input/output, and one transaction permits 131,072 cumulative commands. Empty lists and zero-length component/event blobs have their normal WIT representations, subject to the declared schema.
 
 ## Lifecycle publications
 
