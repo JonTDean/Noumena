@@ -1,9 +1,11 @@
 //! Complete package candidates built from a manifest and the files it declares.
 mod load;
 mod manifest;
+mod order;
 
 pub use load::{Package, PackageSet};
 pub use manifest::{ApiVersion, Manifest};
+pub use order::{Phase, System};
 
 use std::{error::Error, fmt, io, path::PathBuf};
 
@@ -13,6 +15,8 @@ pub enum PackageError {
     Limit(String),
     Io { path: PathBuf, source: io::Error },
     Manifest(String),
+    Dependency(String),
+    System(String),
 }
 
 impl fmt::Display for PackageError {
@@ -21,6 +25,7 @@ impl fmt::Display for PackageError {
             Self::Path(path) => write!(f, "invalid package path: {path}"),
             Self::Limit(reason) => write!(f, "package limit exceeded: {reason}"),
             Self::Io { path, source } => write!(f, "{}: {source}", path.display()),
+            Self::Dependency(reason) | Self::System(reason) => f.write_str(reason),
             Self::Manifest(reason) => write!(f, "invalid package manifest: {reason}"),
         }
     }

@@ -1,6 +1,7 @@
-use super::PackageError;
-use semver::Version;
+use super::{PackageError, System};
+use semver::{Version, VersionReq};
 use serde::Deserialize;
+use std::collections::BTreeMap;
 
 pub(super) const MANIFEST: &str = "package.toml";
 pub(super) const MAX_DATA_BYTES: usize = 1 << 20;
@@ -32,6 +33,10 @@ pub struct Manifest {
     pub assets: Vec<String>,
     pub server: Option<String>,
     pub client: Option<String>,
+    #[serde(default)]
+    pub dependencies: BTreeMap<String, VersionReq>,
+    #[serde(default)]
+    pub systems: Vec<System>,
 }
 
 impl Manifest {
@@ -70,8 +75,13 @@ fn package_id(id: &str) -> bool {
     id.contains('.') && id.split('.').all(identifier)
 }
 
-fn identifier(value: &str) -> bool {
+pub(super) fn identifier(value: &str) -> bool {
     let mut bytes = value.bytes();
     bytes.next().is_some_and(|b| b.is_ascii_lowercase())
         && bytes.all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'_')
+}
+
+pub(super) fn stable_name(value: &str) -> Option<(&str, &str)> {
+    let (package, local) = value.split_once(':')?;
+    (package_id(package) && identifier(local)).then_some((package, local))
 }

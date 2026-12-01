@@ -1,5 +1,7 @@
 mod path;
 
+use super::order::{self, SystemOrder};
+
 use super::{
     Manifest, PackageError,
     manifest::{MANIFEST, MAX_DATA_BYTES},
@@ -81,6 +83,8 @@ impl Package {
 #[derive(Debug)]
 pub struct PackageSet {
     packages: BTreeMap<String, Package>,
+    package_order: Vec<String>,
+    systems: SystemOrder,
 }
 
 impl PackageSet {
@@ -97,7 +101,37 @@ impl PackageSet {
                 return Err(PackageError::Manifest(format!("duplicate package ID {id}")));
             }
         }
-        Ok(Self { packages })
+        let package_order = order::packages(&packages)?;
+        let systems = SystemOrder::build(&packages)?;
+        Ok(Self {
+            packages,
+            package_order,
+            systems,
+        })
+    }
+
+    /// Dependency-first order with ties broken by package ID.
+    pub fn package_order(&self) -> &[String] {
+        &self.package_order
+    }
+
+    /// Active system IDs in phase and dependency order.
+    pub fn systems(&self) -> &[String] {
+        &self.systems.ids
+    }
+
+    /// The final active system replacing a declared ID, if any.
+    pub fn replacement(&self, id: &str) -> Option<&str> {
+        self.systems.replacements.get(id).map(String::as_str)
+    }
+
+    pub fn system(&self, id: &str) -> Option<&super::System> {
+        let (owner, _) = id.split_once(':')?;
+        self.package(owner)?
+            .manifest()
+            .systems
+            .iter()
+            .find(|system| system.id == id)
     }
 
     pub fn packages(&self) -> impl Iterator<Item = &Package> {
