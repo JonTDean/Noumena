@@ -1,9 +1,11 @@
 from pathlib import Path
 import shutil
 import tempfile
+import tarfile
+import zipfile
 from unittest import TestCase
 
-from release_archive import archive_name, inspect_archive, pack
+from release_archive import REPO, archive_name, inspect_archive, pack, stem
 
 TAG = "v1.2.3"
 SHA = "a" * 40
@@ -64,3 +66,25 @@ class ReleaseArchiveTests(TestCase):
                 shutil.copyfile(archive, renamed)
                 with self.assertRaises(ValueError):
                     inspect_archive(renamed, tag, sha, platform)
+
+    def test_archive_contains_the_base_package_in_sorted_path_order(self):
+        base = tuple(f"content/base/{name}" for name in (
+            "package.toml", "data/materials.toml", "data/ecology.toml",
+            "assets/meadow_grass.toml", "assets/meadow_grazer.toml",
+        ))
+        for platform in (X86, WINDOWS):
+            with self.subTest(platform=platform):
+                archive = self.package(platform)
+                prefix = stem(TAG, platform)
+                if platform == WINDOWS:
+                    with zipfile.ZipFile(archive) as zipped:
+                        names = zipped.namelist()
+                        self.assertEqual(names, sorted(names))
+                        for name in base:
+                            self.assertEqual(zipped.read(f"{prefix}/{name}"), (REPO / name).read_bytes())
+                else:
+                    with tarfile.open(archive) as tar:
+                        names = tar.getnames()
+                        self.assertEqual(names, sorted(names))
+                        for name in base:
+                            self.assertEqual(tar.extractfile(f"{prefix}/{name}").read(), (REPO / name).read_bytes())

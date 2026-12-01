@@ -8,6 +8,7 @@ import shutil
 import stat
 import tarfile
 import tempfile
+import tomllib
 import zipfile
 
 from source import release_version
@@ -23,6 +24,7 @@ BINARIES = {
 DOCS = ("LICENSE", "LICENSE-EXCEPTION.md", "README.md")
 REPO = Path(__file__).resolve().parents[2]
 IDENTITY = "release.json"
+BASE = "content/base"
 
 
 def stem(tag, platform):
@@ -86,13 +88,36 @@ def write_archive(dest, prefix, platform, entries):
                     archive.addfile(member, src)
 
 
+def base_files():
+    manifest = REPO / BASE / "package.toml"
+    with manifest.open("rb") as stream:
+        package = tomllib.load(stream)
+    names = (
+        "package.toml", *package["data"], *package["assets"],
+        *(package[key] for key in ("server", "client") if key in package),
+    )
+    if len(set(names)) != len(names):
+        raise ValueError("duplicate bundled package paths")
+    for name in names:
+        path = REPO / BASE
+        for part in name.split("/"):
+            if part in ("", ".", "..") or any(c in part for c in "\\:\0"):
+                raise ValueError(f"invalid bundled package path: {name}")
+            path /= part
+            if path.is_symlink():
+                raise ValueError(f"symlink in bundled package path: {name}")
+        if not path.is_file():
+            raise ValueError(f"invalid bundled package file: {name}")
+    return {f"{BASE}/{name}" for name in names}
+
+
 def pack(tag, sha, platform, binaries, dist):
     prefix = stem(tag, platform)
     paths = {name: binaries / name for name in BINARIES[platform]}
-    paths.update({name: REPO / name for name in DOCS})
+    paths.update({name: REPO / name for name in (*DOCS, *base_files())})
 
     def entries():
-        for name, file in paths.items():
+        for name, file in sorted(paths.items()):
             with file.open("rb") as src:
                 mode = 0o644
                 if name in BINARIES[platform]:
@@ -115,19 +140,25 @@ def pack(tag, sha, platform, binaries, dist):
 
 def check_contents(members, opener, tag, sha, platform):
     prefix = stem(tag, platform)
-    expected = {f"{prefix}/{name}" for name in (*BINARIES[platform], *DOCS, IDENTITY)}
-    if len(members) != len(expected) or {name for name, _ in members} != expected:
+    base = base_files()
+    expected = sorted(f"{prefix}/{name}" for name in (*BINARIES[platform], *DOCS, *base, IDENTITY))
+    if [name for name, _ in members] != expected:
         raise ValueError(f"unexpected contents in {prefix}")
     for name, size in members:
         if not size:
             raise ValueError(f"empty archive entry: {name}")
         with opener(name) as stream:
-            if name.endswith(f"/{IDENTITY}"):
+            relative = name.removeprefix(f"{prefix}/")
+            if relative == IDENTITY:
                 data = identity(tag, sha, platform)
                 if size != len(data) or stream.read(len(data) + 1) != data:
                     raise ValueError(f"archive source or tag differs: {prefix}")
-            elif name.rsplit("/", 1)[1] in BINARIES[platform]:
+            elif relative in BINARIES[platform]:
                 check_binary(stream, name, platform)
+            elif relative in base:
+                source = REPO / relative
+                if size != source.stat().st_size or hashlib.file_digest(stream, "sha256").hexdigest() != digest(source):
+                    raise ValueError(f"bundled base package differs: {name}")
 
 
 def inspect_archive(path, tag, sha, platform):
