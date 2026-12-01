@@ -1,0 +1,62 @@
+use super::PackageError;
+use semver::Version;
+use serde::Deserialize;
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct ApiVersion {
+    pub major: u32,
+    pub minor: u32,
+}
+
+impl ApiVersion {
+    /// Major and minor from the public `noumena:api@0.1.0` WIT package.
+    pub const SUPPORTED: Self = Self { major: 0, minor: 1 };
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Manifest {
+    pub id: String,
+    pub version: Version,
+    pub api: ApiVersion,
+    pub name: Option<String>,
+    pub license: Option<String>,
+    #[serde(default)]
+    pub data: Vec<String>,
+    #[serde(default)]
+    pub assets: Vec<String>,
+    pub server: Option<String>,
+    pub client: Option<String>,
+}
+
+impl Manifest {
+    /// Parse manifest metadata and enforce identity, SemVer and the public API version.
+    pub fn parse(bytes: &[u8]) -> Result<Self, PackageError> {
+        let manifest: Self =
+            toml::from_slice(bytes).map_err(|e| PackageError::Manifest(e.to_string()))?;
+        if !package_id(&manifest.id) {
+            return Err(PackageError::Manifest(format!(
+                "invalid package ID {}",
+                manifest.id
+            )));
+        }
+        if manifest.api != ApiVersion::SUPPORTED {
+            return Err(PackageError::Manifest(format!(
+                "unsupported API for {}",
+                manifest.id
+            )));
+        }
+        Ok(manifest)
+    }
+}
+
+fn package_id(id: &str) -> bool {
+    id.contains('.') && id.split('.').all(identifier)
+}
+
+fn identifier(value: &str) -> bool {
+    let mut bytes = value.bytes();
+    bytes.next().is_some_and(|b| b.is_ascii_lowercase())
+        && bytes.all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'_')
+}
