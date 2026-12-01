@@ -93,7 +93,7 @@ def base_files():
     with manifest.open("rb") as stream:
         package = tomllib.load(stream)
     names = (
-        "package.toml", *package["data"], *package["assets"],
+        "package.toml", *package.get("data", ()), *package.get("assets", ()),
         *(package[key] for key in ("server", "client") if key in package),
     )
     if len(set(names)) != len(names):

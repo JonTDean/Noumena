@@ -1,8 +1,15 @@
-use super::PackageError;
+#[cfg(windows)]
+use super::platform::windows_open;
+#[cfg(unix)]
+use super::platform::{open_directory, unix_error};
+use super::{
+    PackageError,
+    platform::{io_error, is_link, path_error},
+};
 use std::{
     fs::{self, File},
     io::Read,
-    path::{Path, PathBuf},
+    path::{Component, Path, PathBuf},
 };
 
 pub(super) struct PackageRoot {
@@ -15,7 +22,29 @@ pub(super) struct PackageRoot {
 
 impl PackageRoot {
     pub(super) fn open(path: &Path) -> Result<Self, PackageError> {
-        let normalized: PathBuf = path.components().collect();
+        let mut normalized = PathBuf::new();
+        for part in path.components() {
+            if part == Component::ParentDir
+                && matches!(
+                    normalized.components().next_back(),
+                    Some(Component::Normal(_))
+                )
+            {
+                let meta = fs::symlink_metadata(&normalized).map_err(|e| io_error(path, e))?;
+                if !meta.is_dir() || is_link(&meta) {
+                    return Err(path_error(path));
+                }
+                normalized.pop();
+            } else {
+                normalized.push(part);
+            }
+        }
+        if matches!(
+            normalized.components().next_back(),
+            Some(Component::ParentDir)
+        ) {
+            return Err(path_error(path));
+        }
         // Canonicalize ancestors while retaining the selected package root for a no-follow open.
         let canonical = |part: &Path| part.canonicalize().map_err(|source| io_error(path, source));
         let path = match normalized.parent().zip(normalized.file_name()) {
@@ -138,65 +167,4 @@ impl PackageRoot {
         }
         File::open(&candidate).map_err(|source| io_error(&candidate, source))
     }
-}
-
-fn is_link(metadata: &fs::Metadata) -> bool {
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::MetadataExt;
-        return metadata.file_attributes() & 0x400 != 0; // FILE_ATTRIBUTE_REPARSE_POINT
-    }
-    #[cfg(not(windows))]
-    metadata.is_symlink()
-}
-
-fn path_error(path: &Path) -> PackageError {
-    PackageError::Path(path.display().to_string())
-}
-
-fn io_error(path: &Path, source: std::io::Error) -> PackageError {
-    PackageError::Io {
-        path: path.into(),
-        source,
-    }
-}
-
-#[cfg(unix)]
-fn unix_error(path: &Path, error: rustix::io::Errno) -> PackageError {
-    match error {
-        rustix::io::Errno::LOOP | rustix::io::Errno::NOTDIR => path_error(path),
-        _ => io_error(path, error.into()),
-    }
-}
-
-#[cfg(unix)]
-fn open_directory(path: &Path) -> Result<File, PackageError> {
-    use rustix::fs::{Mode, OFlags, open, openat};
-    let flags = OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC;
-    let mut fd = open("/", flags, Mode::empty()).map_err(|e| unix_error(path, e))?;
-    for part in path.components().skip(1) {
-        fd =
-            openat(&fd, part.as_os_str(), flags, Mode::empty()).map_err(|e| unix_error(path, e))?;
-    }
-    Ok(fd.into())
-}
-
-#[cfg(windows)]
-fn windows_open(path: &Path, directory: bool) -> Result<File, PackageError> {
-    use std::os::windows::fs::OpenOptionsExt;
-    const SHARE_READ: u32 = 1;
-    const OPEN_REPARSE_POINT: u32 = 0x0020_0000;
-    const BACKUP_SEMANTICS: u32 = 0x0200_0000;
-    let flags = OPEN_REPARSE_POINT | if directory { BACKUP_SEMANTICS } else { 0 };
-    let file = fs::OpenOptions::new()
-        .read(true)
-        .share_mode(SHARE_READ)
-        .custom_flags(flags)
-        .open(path)
-        .map_err(|source| io_error(path, source))?;
-    let metadata = file.metadata().map_err(|source| io_error(path, source))?;
-    if is_link(&metadata) || directory != metadata.is_dir() {
-        return Err(path_error(path));
-    }
-    Ok(file)
 }

@@ -87,6 +87,7 @@ fn rejects_parent_absolute_and_noncanonical_paths() {
 fn rejects_root_manifest_file_and_ancestor_symlinks() {
     use std::os::unix::fs::symlink;
     let source = Package::new("");
+    fs::create_dir(source.path().join("sub")).unwrap();
     source.write("asset", "bytes");
     let package = Package::new("assets = ['link']");
     symlink(source.path().join("asset"), package.path().join("link")).unwrap();
@@ -96,7 +97,12 @@ fn rejects_root_manifest_file_and_ancestor_symlinks() {
     assert!(matches!(package.load(), Err(PackageError::Path(..))));
     let root_link = package.path().join("root");
     symlink(source.path(), &root_link).unwrap();
-    for root in [root_link.clone(), root_link.join("."), root_link.join("")] {
+    for root in [
+        root_link.clone(),
+        root_link.join("."),
+        root_link.join(""),
+        root_link.join("sub/.."),
+    ] {
         assert!(matches!(
             PackageSet::load(&[root]),
             Err(PackageError::Path(..))

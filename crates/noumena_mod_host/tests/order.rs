@@ -1,3 +1,6 @@
+#[path = "order/invalid.rs"]
+mod invalid;
+
 use noumena_mod_host::package::{PackageError, PackageSet};
 use std::{fs, path::PathBuf};
 use tempfile::TempDir;
@@ -60,7 +63,8 @@ fn orders_phases_edges_ties_and_transitive_replacements_deterministically() {
         "base",
         "test.base",
         "systems = [\n\
-        { id = 'test.base:root', phase = 'plants', after = ['test.a:work'] },\n\
+        { id = 'test.base:early', phase = 'plants', after = ['test.a:work'] },\n\
+        { id = 'test.base:root', phase = 'plants', after = ['test.base:early'] },\n\
         { id = 'test.base:done', phase = 'animals', after = ['test.base:root'] },\n\
         { id = 'test.base:follow', phase = 'plants', after = ['test.base:root'] }]",
     );
@@ -78,7 +82,7 @@ fn orders_phases_edges_ties_and_transitive_replacements_deterministically() {
         "rep",
         "test.rep",
         "dependencies = { 'test.base' = '^1.0' }\n\
-        systems = [{ id = 'test.rep:root', phase = 'plants', replaces = ['test.base:root'] }]",
+        systems = [{ id = 'test.rep:root', phase = 'plants', replaces = ['test.base:early', 'test.base:root'] }]",
     );
     let second = f.package(
         "second",
@@ -102,94 +106,14 @@ fn orders_phases_edges_ties_and_transitive_replacements_deterministically() {
     );
     assert_eq!(first.systems(), reordered.systems());
     assert_eq!(
+        first.replacement("test.base:early"),
+        Some("test.second:root")
+    );
+    assert_eq!(
         first.replacement("test.base:root"),
         Some("test.second:root")
     );
     assert_eq!(first.replacement("test.rep:root"), Some("test.second:root"));
     assert_eq!(first.replacement("test.base:done"), None);
     assert_eq!(first.package_order(), reordered.package_order());
-}
-
-#[test]
-fn rejects_ambiguous_unauthorized_or_cross_phase_replacement() {
-    let f = Fixtures::new();
-    let base = f.package(
-        "base",
-        "test.base",
-        "systems = [{ id = 'test.base:run', phase = 'plants' }]",
-    );
-    for (dependencies, phase, target) in [
-        ("", "plants", "run"),
-        ("dependencies = { 'test.base' = '*' }\n", "animals", "run"),
-        (
-            "dependencies = { 'test.base' = '*' }\n",
-            "plants",
-            "missing",
-        ),
-    ] {
-        let path = f.package("mod", "test.mod", &format!("{dependencies}systems = [{{ id = 'test.mod:rep', phase = '{phase}', replaces = ['test.base:{target}'] }}]"));
-        let result = PackageSet::load(&[base.clone(), path]);
-        assert!(
-            matches!(result, Err(PackageError::System(..))),
-            "{result:?}"
-        );
-    }
-    let paths = ["test.first", "test.second"].map(|id| f.package(id, id, &format!("dependencies = {{ 'test.base' = '*' }}\nsystems = [{{ id = '{id}:rep', phase = 'plants', replaces = ['test.base:run'] }}]")));
-    let result = PackageSet::load(&[base, paths[0].clone(), paths[1].clone()]);
-    assert!(
-        matches!(result, Err(PackageError::System(..))),
-        "{result:?}"
-    );
-}
-
-#[test]
-fn rejects_duplicate_foreign_unknown_and_cyclic_systems() {
-    let f = Fixtures::new();
-    for systems in [
-        "{ id = 'test.other:run', phase = 'plants' }",
-        "{ id = 'test.mod:run', phase = 'plants' }, { id = 'test.mod:run', phase = 'plants' }",
-        "{ id = 'test.mod:run', phase = 'plants', before = ['test.mod:unknown'] }",
-        "{ id = 'test.mod:one', phase = 'plants', after = ['test.mod:two'] }, { id = 'test.mod:two', phase = 'plants', after = ['test.mod:one'] }",
-        "{ id = 'test.mod:one', phase = 'plants', after = ['test.mod:two'] }, { id = 'test.mod:two', phase = 'animals' }",
-    ] {
-        let path = f.package("mod", "test.mod", &format!("systems = [{systems}]"));
-        let result = PackageSet::load(&[path]);
-        assert!(
-            matches!(result, Err(PackageError::System(..))),
-            "{result:?}"
-        );
-    }
-}
-
-#[test]
-fn enforces_session_system_limit_across_packages() {
-    let f = Fixtures::new();
-    let files = |count| {
-        (0..2)
-            .map(|p| {
-                let id = format!("test.p{p}");
-                let systems: Vec<_> = (0..count + p)
-                    .map(|n| format!("{{ id = '{id}:s{n}', phase = 'plants' }}"))
-                    .collect();
-                f.package(&id, &id, &format!("systems = [{}]", systems.join(",")))
-            })
-            .collect::<Vec<_>>()
-    };
-    let boundary = files(63);
-    let extra = f.package(
-        "extra",
-        "test.extra",
-        "systems = [{ id = 'test.extra:s', phase = 'liquids' }]",
-    );
-    assert_eq!(
-        PackageSet::load(&[boundary[0].clone(), boundary[1].clone(), extra])
-            .unwrap()
-            .systems()
-            .len(),
-        128
-    );
-    assert!(matches!(
-        PackageSet::load(&files(64)),
-        Err(PackageError::Limit(..))
-    ));
 }

@@ -94,11 +94,11 @@ impl SystemOrder {
         for &(key, system) in systems.values() {
             for target in &system.before {
                 let other = target_key(system, target, &systems)?;
-                add_edge(&mut graph, active(key), active(other))?;
+                add_edge(&mut graph, (key, active(key)), (other, active(other)))?;
             }
             for target in &system.after {
                 let other = target_key(system, target, &systems)?;
-                add_edge(&mut graph, active(other), active(key))?;
+                add_edge(&mut graph, (other, active(other)), (key, active(key)))?;
             }
         }
         let order = sorted(graph).map_err(|key| invalid(key.2, "ordering cycle"))?;
@@ -125,14 +125,17 @@ fn target_key<'a>(
 
 fn add_edge<'a>(
     graph: &mut BTreeMap<Key<'a>, BTreeSet<Key<'a>>>,
-    before: Key<'a>,
-    after: Key<'a>,
+    (raw_before, before): (Key<'a>, Key<'a>),
+    (raw_after, after): (Key<'a>, Key<'a>),
 ) -> Result<(), PackageError> {
     if before.0 > after.0 {
         return Err(invalid(
             after.2,
             &format!("phase conflicts with {}", before.2),
         ));
+    }
+    if before == after && raw_before != raw_after && raw_before != before && raw_after != after {
+        return Ok(());
     }
     graph.get_mut(&after).expect("active system").insert(before);
     Ok(())
