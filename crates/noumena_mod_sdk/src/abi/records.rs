@@ -29,6 +29,13 @@ impl<'a> Reader<'a> {
     pub fn u32(&mut self) -> HostResult<u32> {
         Ok(u32::from_le_bytes(self.array()?))
     }
+    pub fn coord(&mut self) -> HostResult<crate::Coord> {
+        Ok(crate::Coord {
+            x: i32::from_le_bytes(self.array()?),
+            y: i32::from_le_bytes(self.array()?),
+            z: i32::from_le_bytes(self.array()?),
+        })
+    }
     pub fn id(&mut self) -> HostResult<EntityId> {
         EntityId::new(u64::from_le_bytes(self.array()?))
     }

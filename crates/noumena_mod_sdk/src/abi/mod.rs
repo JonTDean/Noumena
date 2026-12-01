@@ -1,4 +1,6 @@
 //! Checked, contiguous, little-endian wire formats. See wit/api/WIRE.md.
+mod commands;
+pub use commands::*;
 mod query;
 mod records;
 pub use query::*;
