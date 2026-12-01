@@ -1,5 +1,9 @@
+#[path = "storage/pagination.rs"]
+mod pagination;
 #[path = "storage/rollback.rs"]
 mod rollback;
+#[path = "storage/snapshot/mod.rs"]
+mod snapshot;
 #[path = "storage/validation.rs"]
 mod validation;
 
