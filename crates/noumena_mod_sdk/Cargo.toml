@@ -1,0 +1,12 @@
+[package]
+name = "noumena_mod_sdk"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish.workspace = true
+license = "MIT OR Apache-2.0"
+description = "Public value types and component contract for Noumena mods"
+
+[lints]
+workspace = true

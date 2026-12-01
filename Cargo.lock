@@ -4198,6 +4198,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "noumena_mod_sdk"
+version = "0.2.0"
+
+[[package]]
 name = "noumena_navigation"
 version = "0.2.0"
 dependencies = [
