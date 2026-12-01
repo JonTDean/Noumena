@@ -71,3 +71,28 @@ fn oversized_count_rejected_even_without_a_body_and_lengths_cannot_wrap() {
     assert!(Records::decode(&bad).is_err());
     assert!(Records::decode(&vec![0; 4 * 1024 * 1024 + 1]).is_err());
 }
+
+#[test]
+fn first_page_uses_zero_only_as_an_exclusive_cursor() {
+    use noumena_mod_sdk::{Bounds, Coord, Query};
+    assert!(EntityId::new(0).is_err());
+    let mut query = Query {
+        component: ComponentId(0),
+        after: EntityId::START,
+        limit: 4096,
+        due: Some(0),
+        bounds: None,
+    };
+    assert_eq!(query.after.get(), 0);
+    assert!(query.validate().is_ok());
+    for limit in [0, 4097, u32::MAX] {
+        query.limit = limit;
+        assert!(query.validate().is_err());
+    }
+    query.limit = 1;
+    query.bounds = Some(Bounds {
+        min: Coord { x: 1, y: 0, z: -2 },
+        max: Coord { x: 1, y: 2, z: 0 },
+    });
+    assert!(query.validate().is_err());
+}

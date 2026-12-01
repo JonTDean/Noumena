@@ -1,0 +1,100 @@
+#[cfg(feature = "guest")]
+pub mod bindings;
+use crate::{
+    abi::Command,
+    schema::{Definition, DefinitionKey, Draw, InputEvent, Instance},
+    *,
+};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WorldInfo {
+    pub extent: Bounds,
+    pub habitat: Option<Bounds>,
+    pub active: Option<Bounds>,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct EventQuery {
+    pub tick: u64,
+    pub topic: Option<u32>,
+    pub after: u32,
+    pub limit: u32,
+}
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Event {
+    pub sequence: u32,
+    pub topic: u32,
+    pub payload: Vec<u8>,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Membership {
+    All,
+    Edible,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SpatialQuery {
+    pub component: ComponentId,
+    pub bounds: Bounds,
+    pub center: Coord,
+    pub radius: u32,
+    pub membership: Membership,
+    pub after: EntityId,
+    pub limit: u32,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PathRequest {
+    pub bounds: Bounds,
+    pub start: Coord,
+    pub goal: Coord,
+    pub max_nodes: u32,
+    pub max_steps: u32,
+}
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PathOutcome {
+    Found(Vec<Coord>),
+    Unreachable,
+    Budget,
+}
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Receipt {
+    pub spawned: Vec<EntityId>,
+}
+
+/// Phase-safe native planning. Implementations may meter these shared reads.
+pub trait PlanHost {
+    fn context(&self) -> HostResult<Context>;
+    fn world(&self) -> HostResult<WorldInfo>;
+    fn definitions(&self, keys: &[DefinitionKey]) -> HostResult<Vec<Option<Definition>>>;
+    fn query(&self, query: Query) -> HostResult<Batch>;
+}
+pub trait Host: PlanHost {
+    fn events(&self, query: EventQuery) -> HostResult<Vec<Event>>;
+    fn terrain(&self, positions: &[Coord]) -> HostResult<Vec<u32>>;
+    fn spatial(&self, queries: &[SpatialQuery]) -> HostResult<Vec<Batch>>;
+    fn paths(&self, requests: &[PathRequest]) -> HostResult<Vec<PathOutcome>>;
+    fn random(&self, stream: u64, counter: u64) -> HostResult<u64>;
+    fn submit(&mut self, commands: &[Command<'_>]) -> HostResult<Receipt>;
+}
+pub trait MigrationHost: PlanHost {
+    /// Only puts/removals of the package's owned schemas during candidate load.
+    fn submit_migration(&mut self, commands: &[Command<'_>]) -> HostResult<()>;
+}
+pub trait Rule {
+    fn initialize(&self, host: &mut dyn Host) -> HostResult<Vec<u8>>;
+    fn plan(&self, host: &dyn PlanHost, system: &str, state: &[u8]) -> HostResult<Vec<Chunk>>;
+    fn run(&self, host: &mut dyn Host, system: &str, state: &[u8]) -> HostResult<Vec<u8>>;
+    fn migrate(
+        &self,
+        host: &mut dyn MigrationHost,
+        from: u32,
+        to: u32,
+        state: &[u8],
+    ) -> HostResult<Vec<u8>>;
+}
+pub trait ClientRule {
+    fn present(
+        &self,
+        tick: u64,
+        instances: &[Instance],
+        input: &[InputEvent],
+    ) -> HostResult<Vec<Draw>>;
+}

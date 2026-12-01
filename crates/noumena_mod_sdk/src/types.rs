@@ -56,3 +56,17 @@ pub struct Batch {
     pub bytes: Vec<u8>,
     pub next: Option<EntityId>,
 }
+
+impl Query {
+    pub fn validate(&self) -> HostResult<()> {
+        if self.limit == 0 || self.limit as usize > crate::abi::MAX_RECORDS {
+            return Err(HostError::limit("query limit"));
+        }
+        if let Some(Bounds { min, max }) = self.bounds
+            && (min.x >= max.x || min.y >= max.y || min.z >= max.z)
+        {
+            return Err(HostError::malformed("empty query bounds"));
+        }
+        Ok(())
+    }
+}
