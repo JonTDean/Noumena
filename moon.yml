@@ -47,8 +47,16 @@ tasks:
         echo "$bad"
         exit 1
       fi
+      sdk=$(cargo tree --locked --all-features --target all -p noumena_mod_sdk -e normal --prefix none) || exit 2
+      forbidden=$(printf '%s\n' "$sdk" | grep -E '^(bevy(_[^ ]+)?|noumena_[^ ]+|wasmtime(-[^ ]+)?|wasmer(-[^ ]+)?) ' | grep -v '^noumena_mod_sdk ' | sort -u)
+      if [ -n "$forbidden" ]; then
+        echo "boundary: engine or runtime dependencies in the mod SDK:"
+        echo "$forbidden"
+        exit 1
+      fi
+      cargo deny --locked --all-features --exclude-dev --manifest-path crates/noumena_mod_sdk/Cargo.toml --config tools/ci/sdk-deny.toml check licenses || exit 1
       echo "boundary: ok"
-    inputs: ['@group(rust)']
+    inputs: ['@group(rust)', 'tools/ci/sdk-deny.toml']
 
   # Two identical server runs must print the same well-formed status line.
   smoke:

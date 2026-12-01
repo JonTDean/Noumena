@@ -13,3 +13,9 @@ path = ["content/**", "docs/**"]
 precedence = "override"
 SPDX-FileCopyrightText = "2026 Noumena contributors"
 SPDX-License-Identifier = "CC-BY-SA-4.0"
+
+[[annotations]]
+path = ["crates/noumena_mod_sdk/**", "wit/api/**"]
+precedence = "override"
+SPDX-FileCopyrightText = "2026 Noumena contributors"
+SPDX-License-Identifier = "MIT OR Apache-2.0"
