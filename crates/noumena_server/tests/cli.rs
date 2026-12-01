@@ -89,6 +89,19 @@ fn levels_configure_world() {
 }
 
 #[test]
+fn speed_flag_accepts_paused_to_3x() {
+    for speed in ["1", "2", "3"] {
+        let line = stdout_of(&["--speed", speed, "--ticks", "5", "--unlimited"]);
+        assert!(line.starts_with("tick=5 "), "{speed}: {line:?}");
+    }
+    server()
+        .args(["--speed", "4", "--ticks", "1"])
+        .assert()
+        .code(2)
+        .stderr(predicate::str::contains("speed"));
+}
+
+#[test]
 fn max_u64_seed_accepted() {
     let line = stdout_of(&[
         "--seed",

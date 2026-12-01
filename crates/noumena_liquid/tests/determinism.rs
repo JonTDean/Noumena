@@ -90,3 +90,80 @@ fn transfers_never_chain_within_a_tick() {
         assert_eq!(column, want, "the unit moves one level per tick");
     }
 }
+
+/// A flood run to tick 600 at 60 ticks/s with 100 ms updates, switching speed as `changes` says
+/// (a number of updates at each speed), then at 1× to the end. Returns the world's content hash.
+fn flood_with_speeds(changes: &[(u32, noumena_sim::SimSpeed)]) -> u64 {
+    use bevy_app::App;
+    use bevy_ecs::prelude::Mut;
+    use noumena_sim::{SimPlugin, SimSpeed, TickPacing, WorldPlugin};
+    use noumena_world::{ChunkStore, LiquidKind, MaterialRegistry, WorldGen, world_hash};
+    let mut app = App::new();
+    app.add_plugins(bevy_time::TimePlugin)
+        .insert_resource(bevy_time::TimeUpdateStrategy::ManualDuration(
+            std::time::Duration::from_millis(100),
+        ))
+        .add_plugins((
+            SimPlugin {
+                seed: 1,
+                pacing: TickPacing::Fixed {
+                    ticks_per_second: 60,
+                },
+                max_ticks: Some(600),
+            },
+            WorldPlugin {
+                seed: 1,
+                config: common::config(),
+            },
+            noumena_liquid::LiquidPlugin,
+        ));
+    app.update();
+    app.world_mut()
+        .resource_scope(|world, mut store: Mut<ChunkStore>| {
+            let world_gen = world.resource::<WorldGen>();
+            let granite = world
+                .resource::<MaterialRegistry>()
+                .index_of("noumena.base:granite")
+                .unwrap();
+            let floor = noumena_world::Tile::new(granite, noumena_world::Shape::Solid);
+            for y in 90..=110 {
+                for x in 90..=110 {
+                    store.set_tile(world_gen, v(x, y, 21), floor);
+                }
+            }
+            let water = store
+                .tile(world_gen, v(100, 100, 22))
+                .with_liquid(LiquidKind::Water, 7);
+            for z in 22..=28 {
+                store.set_tile(world_gen, v(100, 100, z), water);
+            }
+        });
+    for (updates, speed) in changes.iter().copied().chain([(u32::MAX, SimSpeed::X1)]) {
+        app.insert_resource(speed);
+        for _ in 0..updates {
+            if app.should_exit().is_some() {
+                break;
+            }
+            app.update();
+        }
+    }
+    let world = app.world();
+    assert_eq!(world.resource::<noumena_core::SimTick>().get(), 600);
+    world_hash(
+        world.resource::<WorldGen>(),
+        world.resource::<MaterialRegistry>(),
+        world.resource::<ChunkStore>(),
+    )
+}
+
+#[test]
+fn outcome_independent_of_speed() {
+    use noumena_sim::SimSpeed;
+    let steady = flood_with_speeds(&[]);
+    let changing =
+        flood_with_speeds(&[(10, SimSpeed::X3), (5, SimSpeed::Paused), (7, SimSpeed::X2)]);
+    assert_eq!(
+        steady, changing,
+        "speed changes how fast ticks run, never what they do"
+    );
+}

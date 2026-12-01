@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 use bevy_app::{App, AppExit, PluginsState};
 use noumena_core::DEFAULT_TICKS_PER_SECOND;
 use noumena_liquid::LiquidPlugin;
-use noumena_sim::{SimPlugin, TickPacing, WorldPlugin};
+use noumena_sim::{SimPlugin, SimSpeed, TickPacing, WorldPlugin};
 use noumena_world::WorldConfig;
 
 pub use status::{ServerStatus, add_status_sender, add_tick_mirror, status};
@@ -23,6 +23,8 @@ pub struct ServerConfig {
     pub pacing: TickPacing,
     pub max_ticks: Option<u64>,
     pub world: WorldConfig,
+    /// The speed the simulation starts at.
+    pub speed: SimSpeed,
 }
 
 impl Default for ServerConfig {
@@ -34,6 +36,7 @@ impl Default for ServerConfig {
             },
             max_ticks: None,
             world: WorldConfig::default(),
+            speed: SimSpeed::X1,
         }
     }
 }
@@ -56,7 +59,8 @@ pub fn build_server_app(config: &ServerConfig) -> App {
             config: config.world.clone(),
         },
         LiquidPlugin,
-    ));
+    ))
+    .insert_resource(config.speed);
     app
 }
 
