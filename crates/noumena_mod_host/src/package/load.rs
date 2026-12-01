@@ -3,8 +3,9 @@ mod path;
 use super::order::{self, SystemOrder};
 
 use super::{
-    Manifest, PackageError,
+    Manifest, PackageError, Registry,
     manifest::{MANIFEST, MAX_DATA_BYTES},
+    registry,
 };
 use std::{
     collections::BTreeMap,
@@ -85,6 +86,7 @@ pub struct PackageSet {
     packages: BTreeMap<String, Package>,
     package_order: Vec<String>,
     systems: SystemOrder,
+    registry: Registry,
 }
 
 impl PackageSet {
@@ -94,20 +96,23 @@ impl PackageSet {
             return Err(PackageError::Limit("package count".into()));
         }
         let mut packages = BTreeMap::new();
+        let mut records = BTreeMap::new();
         for path in paths {
             let package = Package::load(path)?;
             let id = package.manifest().id.clone();
-            super::registry::parse(&package)?;
+            records.insert(id.clone(), registry::parse(&package)?);
             if packages.insert(id.clone(), package).is_some() {
                 return Err(PackageError::Manifest(format!("duplicate package ID {id}")));
             }
         }
         let package_order = order::packages(&packages)?;
         let systems = SystemOrder::build(&packages)?;
+        let registry = Registry::build(&packages, records)?;
         Ok(Self {
             packages,
             package_order,
             systems,
+            registry,
         })
     }
 
@@ -133,6 +138,15 @@ impl PackageSet {
             .systems
             .iter()
             .find(|system| system.id == id)
+    }
+
+    pub fn registry(&self) -> &Registry {
+        &self.registry
+    }
+
+    pub fn appearance_asset(&self, id: u32) -> Option<&[u8]> {
+        let (owner, path) = self.registry.appearance(id)?;
+        self.package(owner)?.file(path)
     }
 
     pub fn packages(&self) -> impl Iterator<Item = &Package> {

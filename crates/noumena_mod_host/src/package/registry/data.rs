@@ -3,7 +3,7 @@ use crate::package::{
     manifest::{identifier, stable_name},
 };
 use noumena_mod_sdk::abi::MAX_CALL_BYTES;
-use noumena_mod_sdk::schema::{Schema, SchemaKind};
+use noumena_mod_sdk::schema::{Profile, Schema, SchemaKind};
 use serde::Deserialize;
 use std::collections::BTreeMap;
 
@@ -105,6 +105,19 @@ pub(super) struct ProfileData {
     pub name: String,
     #[serde(default)]
     pub parameters: BTreeMap<String, i64>,
+}
+
+impl ProfileData {
+    pub fn profile(&self) -> Profile {
+        Profile {
+            name: self.name.clone(),
+            parameters: self
+                .parameters
+                .iter()
+                .map(|(key, value)| (key.clone(), *value))
+                .collect(),
+        }
+    }
 }
 
 fn validate(record: &Record, package: &Package) -> Result<(), PackageError> {

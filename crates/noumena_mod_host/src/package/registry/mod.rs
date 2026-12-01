@@ -1,3 +1,84 @@
+mod build;
 mod data;
+mod lookup;
+
 pub(super) use data::parse;
 pub use data::{EcologyConfig, Material};
+use noumena_mod_sdk::schema::DefinitionKind;
+use std::collections::BTreeMap;
+
+/// The immutable definition table for one candidate package set.
+#[derive(Debug)]
+pub struct Registry {
+    by_name: BTreeMap<String, u32>,
+    entries: Vec<Entry>,
+}
+
+#[derive(Debug)]
+struct Entry {
+    name: String,
+    provider: String,
+    value: Value,
+}
+
+#[derive(Debug)]
+enum Value {
+    Public(DefinitionKind),
+    Appearance(String),
+    Material(Material),
+    Ecology(EcologyConfig),
+}
+
+impl Registry {
+    /// Canonical stable names in runtime ID order, suitable for persisting as a name table.
+    pub fn names(&self) -> impl Iterator<Item = &str> {
+        self.entries.iter().map(|entry| entry.name.as_str())
+    }
+
+    pub fn id(&self, name: &str) -> Option<u32> {
+        self.by_name.get(name).copied()
+    }
+
+    pub fn name(&self, id: u32) -> Option<&str> {
+        self.entries
+            .get(id as usize)
+            .map(|entry| entry.name.as_str())
+    }
+
+    /// The effective provider of a definition, including any explicit override.
+    pub fn provider(&self, id: u32) -> Option<&str> {
+        self.entries
+            .get(id as usize)
+            .map(|entry| entry.provider.as_str())
+    }
+
+    pub fn material(&self, name: &str) -> Option<&Material> {
+        let Value::Material(value) = &self.entries.get(self.id(name)? as usize)?.value else {
+            return None;
+        };
+        Some(value)
+    }
+
+    pub fn materials(&self) -> impl Iterator<Item = (&str, &Material)> {
+        self.entries.iter().filter_map(|entry| match &entry.value {
+            Value::Material(value) => Some((entry.name.as_str(), value)),
+            _ => None,
+        })
+    }
+
+    pub fn ecology(&self, name: &str) -> Option<&EcologyConfig> {
+        let Value::Ecology(value) = &self.entries.get(self.id(name)? as usize)?.value else {
+            return None;
+        };
+        Some(value)
+    }
+
+    /// The package ID and accepted relative asset path for a presentation definition.
+    pub fn appearance(&self, id: u32) -> Option<(&str, &str)> {
+        let entry = self.entries.get(id as usize)?;
+        let Value::Appearance(path) = &entry.value else {
+            return None;
+        };
+        Some((&entry.provider, path))
+    }
+}
