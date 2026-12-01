@@ -1,0 +1,110 @@
+mod path;
+
+use super::{
+    Manifest, PackageError,
+    manifest::{MANIFEST, MAX_DATA_BYTES},
+};
+use std::{
+    collections::BTreeMap,
+    path::{Path, PathBuf},
+};
+use xxhash_rust::xxh3::Xxh3;
+
+const MAX_PACKAGES: usize = 64;
+const MAX_FILES: usize = 256;
+const MAX_PACKAGE_BYTES: usize = 64 << 20;
+
+/// The exact validated bytes of a package, indexed by canonical manifest path.
+#[derive(Debug)]
+pub struct Package {
+    manifest: Manifest,
+    files: BTreeMap<String, Vec<u8>>,
+    fingerprint: u128,
+}
+
+impl Package {
+    pub fn manifest(&self) -> &Manifest {
+        &self.manifest
+    }
+
+    pub fn file(&self, path: &str) -> Option<&[u8]> {
+        self.files.get(path).map(Vec::as_slice)
+    }
+
+    pub fn files(&self) -> impl Iterator<Item = (&str, &[u8])> {
+        self.files
+            .iter()
+            .map(|(key, bytes)| (key.as_str(), bytes.as_slice()))
+    }
+
+    /// XXH3-128 over versioned framing, sorted relative paths and exact file bytes.
+    pub fn fingerprint(&self) -> u128 {
+        self.fingerprint
+    }
+
+    fn load(root: &Path) -> Result<Self, PackageError> {
+        let root = path::PackageRoot::open(root)?;
+        let bytes = root.read(MANIFEST, MAX_DATA_BYTES)?;
+        let mut remaining = MAX_PACKAGE_BYTES - bytes.len();
+        let manifest = Manifest::parse(&bytes)?;
+        let mut files = BTreeMap::from([(MANIFEST.to_owned(), bytes)]);
+        for (relative, limit) in manifest.files() {
+            if files.contains_key(relative) {
+                return Err(PackageError::Manifest(format!(
+                    "file declared twice: {relative}"
+                )));
+            }
+            if files.len() == MAX_FILES {
+                return Err(PackageError::Limit(format!("files in {}", manifest.id)));
+            }
+            let bytes = root.read(relative, limit.min(remaining))?;
+            remaining -= bytes.len();
+            files.insert(relative.to_owned(), bytes);
+        }
+        let mut hash = Xxh3::new();
+        hash.update(b"noumena:package:1\0");
+        for (path, bytes) in &files {
+            for part in [path.as_bytes(), bytes] {
+                hash.update(&(part.len() as u64).to_le_bytes());
+                hash.update(part);
+            }
+        }
+        Ok(Self {
+            manifest,
+            files,
+            fingerprint: hash.digest128(),
+        })
+    }
+}
+
+/// An immutable package set sorted by stable package ID.
+#[derive(Debug)]
+pub struct PackageSet {
+    packages: BTreeMap<String, Package>,
+}
+
+impl PackageSet {
+    /// Load a candidate from package roots. An error leaves any existing set untouched.
+    pub fn load(paths: &[PathBuf]) -> Result<Self, PackageError> {
+        if paths.len() > MAX_PACKAGES {
+            return Err(PackageError::Limit("package count".into()));
+        }
+        let mut packages = BTreeMap::new();
+        for path in paths {
+            let package = Package::load(path)?;
+            let id = package.manifest().id.clone();
+            if packages.insert(id.clone(), package).is_some() {
+                return Err(PackageError::Manifest(format!("duplicate package ID {id}")));
+            }
+        }
+        Ok(Self { packages })
+    }
+
+    pub fn packages(&self) -> impl Iterator<Item = &Package> {
+        self.packages.values()
+    }
+
+    pub fn package(&self, id: &str) -> Option<&Package> {
+        self.packages.get(id)
+    }
+}

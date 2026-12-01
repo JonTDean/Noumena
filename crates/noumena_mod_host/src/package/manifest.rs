@@ -2,6 +2,10 @@ use super::PackageError;
 use semver::Version;
 use serde::Deserialize;
 
+pub(super) const MANIFEST: &str = "package.toml";
+pub(super) const MAX_DATA_BYTES: usize = 1 << 20;
+pub(super) const MAX_COMPONENT_BYTES: usize = 16 << 20;
+
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct ApiVersion {
@@ -48,6 +52,17 @@ impl Manifest {
             )));
         }
         Ok(manifest)
+    }
+
+    pub(super) fn files(&self) -> impl Iterator<Item = (&str, usize)> {
+        let data = self.data.iter().map(|p| (p.as_str(), MAX_DATA_BYTES));
+        let assets = self.assets.iter().map(|p| (p.as_str(), usize::MAX));
+        let components = self
+            .server
+            .iter()
+            .chain(self.client.iter())
+            .map(|p| (p.as_str(), MAX_COMPONENT_BYTES));
+        data.chain(assets).chain(components)
     }
 }
 
