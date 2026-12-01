@@ -1,0 +1,191 @@
+mod apply;
+mod query;
+mod stage;
+
+use super::{ComponentStore, EventLog, table::StoredRecord};
+use crate::package::Registry;
+use apply::check_projected;
+use noumena_mod_sdk::{
+    ComponentId, Coord, EntityId, FaultCode, HostError, HostResult, abi::Command, guest::Receipt,
+};
+use std::collections::{BTreeMap, BTreeSet};
+
+#[derive(Clone, Debug)]
+pub(super) enum TouchEntity {
+    Despawned,
+    Active {
+        added: BTreeSet<ComponentId>,
+        removed: BTreeSet<ComponentId>,
+    },
+}
+
+/// Owned invocation-wide delta staging with no borrows into engine resources.
+#[derive(Clone, Debug)]
+pub struct Transaction {
+    pub(super) tick: u64,
+    pub(super) poison: Option<HostError>,
+    pub(super) base_last_id: Option<u64>,
+    pub(super) next_last_id: Option<u64>,
+    pub(super) command_count: usize,
+    pub(super) live_delta: isize,
+    pub(super) session_delta: isize,
+    pub(super) package_deltas: BTreeMap<String, isize>,
+    pub(super) records: BTreeMap<ComponentId, BTreeMap<EntityId, Option<StoredRecord>>>,
+    pub(super) entities: BTreeMap<EntityId, TouchEntity>,
+    pub(super) events: Vec<(u32, Vec<u8>)>,
+    pub(super) event_bytes_delta: usize,
+    pub(super) terrain_edits: Vec<(Coord, u32)>,
+    pub(super) terrain_overlay: BTreeMap<Coord, u32>,
+}
+
+/// Sealed token proving all staged mutations passed store, schema, and quota validation.
+#[derive(Debug)]
+pub struct ValidatedTransaction {
+    pub(super) inner: Transaction,
+}
+
+impl ValidatedTransaction {
+    pub fn terrain_edits(&self) -> &[(Coord, u32)] {
+        &self.inner.terrain_edits
+    }
+}
+
+impl Transaction {
+    pub fn new(tick: u64) -> Self {
+        Self {
+            tick,
+            poison: None,
+            base_last_id: None,
+            next_last_id: None,
+            command_count: 0,
+            live_delta: 0,
+            session_delta: 0,
+            package_deltas: BTreeMap::new(),
+            records: BTreeMap::new(),
+            entities: BTreeMap::new(),
+            events: Vec::new(),
+            event_bytes_delta: 0,
+            terrain_edits: Vec::new(),
+            terrain_overlay: BTreeMap::new(),
+        }
+    }
+
+    pub fn tick(&self) -> u64 {
+        self.tick
+    }
+
+    pub fn command_count(&self) -> usize {
+        self.command_count
+    }
+
+    pub fn terrain_at(&self, position: Coord) -> Option<u32> {
+        self.terrain_overlay.get(&position).copied()
+    }
+
+    pub fn terrain_edits(&self) -> &[(Coord, u32)] {
+        &self.terrain_edits
+    }
+
+    pub fn latch_fault(&mut self, error: HostError) {
+        if self.poison.is_none() {
+            self.poison = Some(error);
+        }
+    }
+
+    pub fn fault(&self) -> Option<&HostError> {
+        self.poison.as_ref()
+    }
+
+    pub fn submit(
+        &mut self,
+        store: &ComponentStore,
+        events: &EventLog,
+        registry: &Registry,
+        commands: &[Command<'_>],
+    ) -> HostResult<Receipt> {
+        self.submit_with(store, events, registry, commands, |_, _| Ok(()))
+    }
+
+    pub fn submit_with(
+        &mut self,
+        store: &ComponentStore,
+        events: &EventLog,
+        registry: &Registry,
+        commands: &[Command<'_>],
+        mut check_terrain: impl FnMut(Coord, u32) -> HostResult<()>,
+    ) -> HostResult<Receipt> {
+        if let Some(err) = &self.poison {
+            return Err(err.clone());
+        }
+        let mut draft = self.clone();
+        match draft.apply_batch(store, events, registry, None, commands, &mut check_terrain) {
+            Ok(receipt) => {
+                *self = draft;
+                Ok(receipt)
+            }
+            Err(err) => {
+                self.latch_fault(err.clone());
+                Err(err)
+            }
+        }
+    }
+
+    pub fn submit_migration(
+        &mut self,
+        store: &ComponentStore,
+        events: &EventLog,
+        registry: &Registry,
+        owner_package: &str,
+        commands: &[Command<'_>],
+    ) -> HostResult<()> {
+        if let Some(err) = &self.poison {
+            return Err(err.clone());
+        }
+        let mut draft = self.clone();
+        match draft.apply_batch(
+            store,
+            events,
+            registry,
+            Some(owner_package),
+            commands,
+            &mut |_, _| Ok(()),
+        ) {
+            Ok(_) => {
+                *self = draft;
+                Ok(())
+            }
+            Err(err) => {
+                self.latch_fault(err.clone());
+                Err(err)
+            }
+        }
+    }
+
+    pub fn validate(
+        self,
+        store: &ComponentStore,
+        events: &EventLog,
+        _registry: &Registry,
+    ) -> HostResult<ValidatedTransaction> {
+        if let Some(err) = self.poison {
+            return Err(err);
+        }
+        if self
+            .base_last_id
+            .is_some_and(|b| b != store.last_entity_id())
+        {
+            return Err(HostError::new(
+                FaultCode::InvalidTransition,
+                "underlying store allocator changed during transaction",
+            ));
+        }
+        if !self.events.is_empty() && events.current_tick() != self.tick {
+            return Err(HostError::new(
+                FaultCode::InvalidTransition,
+                "underlying event log tick changed during transaction",
+            ));
+        }
+        check_projected(store, events, &self)?;
+        Ok(ValidatedTransaction { inner: self })
+    }
+}

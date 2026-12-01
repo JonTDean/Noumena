@@ -1,0 +1,157 @@
+use super::{TouchEntity, Transaction};
+use crate::{
+    package::Registry,
+    storage::{
+        ComponentStore, EventLog,
+        table::{StoredRecord, in_bounds},
+    },
+};
+use noumena_mod_sdk::{
+    Batch, EntityId, FaultCode, HostError, HostResult, Query,
+    abi::{Record, encode_records},
+    guest::{Event, EventQuery},
+    schema::SchemaKind,
+};
+use std::{
+    collections::BTreeSet,
+    ops::Bound::{Excluded, Unbounded},
+};
+
+impl Transaction {
+    pub fn query(
+        &self,
+        store: &ComponentStore,
+        registry: &Registry,
+        query: Query,
+    ) -> HostResult<Batch> {
+        query.validate()?;
+        let Some((_, schema)) = registry.component(query.component) else {
+            return Err(HostError::new(FaultCode::InvalidId, "unknown component"));
+        };
+        if schema.kind == SchemaKind::Opaque && (query.due.is_some() || query.bounds.is_some()) {
+            return Err(HostError::new(
+                FaultCode::InvalidTransition,
+                "opaque component has no deadline or spatial index",
+            ));
+        }
+        let limit = query.limit as usize;
+        let candidates = self.collect_candidates(store, query, limit + 1);
+        let has_more = candidates.len() > limit;
+        let selected = &candidates[..candidates.len().min(limit)];
+        let next = has_more.then(|| selected.last().expect("positive limit").0);
+        let refs: Vec<_> = selected
+            .iter()
+            .map(|(entity, rec)| Record {
+                entity: *entity,
+                payload: &rec.payload,
+            })
+            .collect();
+        let bytes = encode_records(query.component, schema.version, &refs)?;
+        Ok(Batch { bytes, next })
+    }
+
+    pub fn events(
+        &self,
+        events: &EventLog,
+        registry: &Registry,
+        query: EventQuery,
+    ) -> HostResult<Vec<Event>> {
+        events.query_with_staged(registry, query, Some((self.tick, &self.events)))
+    }
+
+    fn collect_candidates<'a>(
+        &'a self,
+        store: &'a ComponentStore,
+        query: Query,
+        cap: usize,
+    ) -> Vec<(EntityId, &'a StoredRecord)> {
+        let matches = |rec: &StoredRecord| {
+            query
+                .due
+                .is_none_or(|d| rec.next_update.is_some_and(|t| t <= d))
+                && query
+                    .bounds
+                    .is_none_or(|b| rec.position.is_some_and(|p| in_bounds(p, b)))
+        };
+        if let Some(due_tick) = query.due {
+            let mut ids = BTreeSet::new();
+            if let Some(table) = store.table(query.component) {
+                for &(_, eid) in table
+                    .by_due
+                    .range(..=(due_tick, EntityId::new(u64::MAX).unwrap()))
+                {
+                    if eid > query.after {
+                        ids.insert(eid);
+                    }
+                }
+            }
+            if let Some(staged) = self.records.get(&query.component) {
+                for (&eid, opt) in staged.range((Excluded(query.after), Unbounded)) {
+                    if opt.is_some() {
+                        ids.insert(eid);
+                    } else {
+                        ids.remove(&eid);
+                    }
+                }
+            }
+            let mut out = Vec::with_capacity(cap.min(ids.len()));
+            for eid in ids {
+                if let Some(rec) = self.effective_record(store, query.component, eid)
+                    && matches(rec)
+                {
+                    out.push((eid, rec));
+                    if out.len() == cap {
+                        break;
+                    }
+                }
+            }
+            return out;
+        }
+        let mut out = Vec::new();
+        let mut c_iter = store
+            .table(query.component)
+            .map(|t| t.records.range((Excluded(query.after), Unbounded)))
+            .into_iter()
+            .flatten()
+            .peekable();
+        let mut s_iter = self
+            .records
+            .get(&query.component)
+            .map(|m| m.range((Excluded(query.after), Unbounded)))
+            .into_iter()
+            .flatten()
+            .peekable();
+        loop {
+            if out.len() == cap {
+                break;
+            }
+            let next_pair = match (c_iter.peek(), s_iter.peek()) {
+                (Some(&(cid, _)), Some(&(sid, _))) if sid < cid => {
+                    let (&eid, opt) = s_iter.next().unwrap();
+                    opt.as_ref().map(|r| (eid, r))
+                }
+                (Some(&(cid, _)), Some(&(sid, _))) if sid == cid => {
+                    c_iter.next();
+                    let (&eid, opt) = s_iter.next().unwrap();
+                    opt.as_ref().map(|r| (eid, r))
+                }
+                (Some(_), _) => {
+                    let (&eid, rec) = c_iter.next().unwrap();
+                    (!matches!(self.entities.get(&eid), Some(TouchEntity::Despawned)))
+                        .then_some((eid, rec))
+                }
+                (None, Some(_)) => {
+                    let (&eid, opt) = s_iter.next().unwrap();
+                    opt.as_ref().map(|r| (eid, r))
+                }
+                (None, None) => break,
+            };
+            if let Some((eid, rec)) = next_pair
+                && matches(rec)
+            {
+                out.push((eid, rec));
+            }
+        }
+        out
+    }
+}

@@ -4,7 +4,10 @@ mod lookup;
 
 pub(super) use data::parse;
 pub use data::{EcologyConfig, Material};
-use noumena_mod_sdk::schema::DefinitionKind;
+use noumena_mod_sdk::{
+    ComponentId, SpeciesId,
+    schema::{DefinitionKind, Schema, SpeciesDefinition},
+};
 use std::collections::BTreeMap;
 
 /// The immutable definition table for one candidate package set.
@@ -80,5 +83,31 @@ impl Registry {
             return None;
         };
         Some((&entry.provider, path))
+    }
+
+    /// O(1) lookup of a component schema and its owning package namespace.
+    pub fn component(&self, id: ComponentId) -> Option<(&str, Schema)> {
+        let entry = self.entries.get(id.0 as usize)?;
+        let Value::Public(DefinitionKind::Component(schema)) = &entry.value else {
+            return None;
+        };
+        Some((&entry.provider, schema.clone()))
+    }
+
+    /// O(1) lookup of a validated species definition.
+    pub fn species(&self, id: SpeciesId) -> Option<&SpeciesDefinition> {
+        let entry = self.entries.get(id.0 as usize)?;
+        let Value::Public(DefinitionKind::Species(species)) = &entry.value else {
+            return None;
+        };
+        Some(species)
+    }
+
+    /// Whether `id` names a declared event topic.
+    pub fn is_event(&self, id: u32) -> bool {
+        matches!(
+            self.entries.get(id as usize).map(|e| &e.value),
+            Some(Value::Public(DefinitionKind::Event))
+        )
     }
 }
