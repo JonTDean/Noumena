@@ -37,8 +37,19 @@ pub struct SpatialQuery {
     pub center: Coord,
     pub radius: u32,
     pub membership: Membership,
-    pub after: EntityId,
+    /// Absent on the first page, otherwise the last emitted positive identity.
+    pub after: Option<EntityId>,
     pub limit: u32,
+}
+impl SpatialQuery {
+    /// Checked exclusive lower bound for the spatial index scan.
+    pub fn after_bound(&self) -> HostResult<std::ops::Bound<EntityId>> {
+        use std::ops::Bound::{Excluded, Unbounded};
+        match self.after {
+            None => Ok(Unbounded),
+            Some(id) => EntityId::new(id.get()).map(Excluded),
+        }
+    }
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PathRequest {

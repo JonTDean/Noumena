@@ -96,3 +96,36 @@ fn first_page_uses_zero_only_as_an_exclusive_cursor() {
     });
     assert!(query.validate().is_err());
 }
+
+#[test]
+fn spatial_pages_include_the_first_entity_and_exclude_a_present_cursor() {
+    use noumena_mod_sdk::{Bounds, Coord, Membership, SpatialQuery};
+    use std::{collections::BTreeSet, ops::Bound::Unbounded};
+    let first = EntityId::new(1).unwrap();
+    let second = EntityId::new(2).unwrap();
+    let ids = BTreeSet::from([first, second]);
+    let center = Coord { x: 0, y: 0, z: 0 };
+    let mut query = SpatialQuery {
+        component: ComponentId(0),
+        bounds: Bounds {
+            min: center,
+            max: Coord { x: 1, y: 1, z: 1 },
+        },
+        center,
+        radius: 1,
+        membership: Membership::All,
+        after: None,
+        limit: 1,
+    };
+    assert_eq!(
+        ids.range((query.after_bound().unwrap(), Unbounded)).next(),
+        Some(&first)
+    );
+    query.after = Some(first);
+    assert_eq!(
+        ids.range((query.after_bound().unwrap(), Unbounded)).next(),
+        Some(&second)
+    );
+    query.after = Some(EntityId::START);
+    assert_eq!(query.after_bound().unwrap_err().code, FaultCode::InvalidId);
+}

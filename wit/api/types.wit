@@ -31,7 +31,7 @@ interface types {
     enum membership { all, edible }
     record spatial-query {
         component: u32, bounds: bounds, center: coord, radius: u32,
-        membership: membership, after: u64, limit: u32,
+        membership: membership, after: option<u64>, limit: u32,
     }
     record path-request { bounds: bounds, start: coord, goal: coord, max-nodes: u32, max-steps: u32 }
     variant path-outcome { found(list<coord>), unreachable, budget }
