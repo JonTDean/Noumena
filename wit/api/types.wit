@@ -1,0 +1,42 @@
+package noumena:api@0.1.0;
+
+interface types {
+    record coord { x: s32, y: s32, z: s32 }
+    record bounds { min: coord, max: coord }
+    record context { seed: u64, tick: u64 }
+    record world-info { extent: bounds, habitat: option<bounds>, active: option<bounds> }
+    enum fault-code {
+        malformed, invalid-id, limit, unavailable, read-only, invalid-transition,
+        footprint, protocol, trap, fuel, memory, watchdog, incompatible,
+    }
+    record host-error { code: fault-code, message: string }
+
+    enum schema-kind { plant, animal, opaque }
+    record schema { kind: schema-kind, version: u32, max-bytes: u32 }
+    record profile { name: string, parameters: list<tuple<string, s64>> }
+    record species-definition {
+        species: u32, component: u32, schema: schema, profile: profile, appearance: u32,
+    }
+    variant definition-kind {
+        component(schema), species(species-definition), appearance(string), material(u16), event,
+    }
+    record definition { id: u32, name: string, kind: definition-kind }
+    variant definition-key { name(string), id(u32) }
+    record query {
+        component: u32, after: u64, limit: u32, due: option<u64>, bounds: option<bounds>,
+    }
+    record batch { bytes: list<u8>, next: option<u64> }
+    record event-query { tick: u64, topic: option<u32>, after: u32, limit: u32 }
+    record event { sequence: u32, topic: u32, payload: list<u8> }
+    enum membership { all, edible }
+    record spatial-query {
+        component: u32, bounds: bounds, center: coord, radius: u32,
+        membership: membership, after: u64, limit: u32,
+    }
+    record path-request { bounds: bounds, start: coord, goal: coord, max-nodes: u32, max-steps: u32 }
+    variant path-outcome { found(list<coord>), unreachable, budget }
+    record receipt { spawned: list<u64> }
+
+    record instance { entity: u64, species: u32, appearance: u32, position: coord, state: list<u8> }
+    record input-event { kind: u32, value: s32, position: option<coord> }
+}

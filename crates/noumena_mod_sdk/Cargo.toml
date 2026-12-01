@@ -14,3 +14,12 @@ workspace = true
 [[test]]
 name = "outputs"
 path = "tests/contract/outputs.rs"
+
+[features]
+guest = ["dep:wit-bindgen"]
+
+[dependencies]
+wit-bindgen = { workspace = true, optional = true }
+
+[dev-dependencies]
+wit-parser.workspace = true

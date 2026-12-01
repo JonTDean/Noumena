@@ -1,0 +1,35 @@
+interface server {
+    use types.{context, world-info, definition-key, definition, query, batch, host-error,
+        event-query, event, coord, spatial-query, path-request, path-outcome, receipt};
+    get-context: func() -> result<context, host-error>;
+    get-world: func() -> result<world-info, host-error>;
+    definitions: func(keys: list<definition-key>) -> result<list<option<definition>>, host-error>;
+    query-components: func(request: query) -> result<batch, host-error>;
+    events: func(request: event-query) -> result<list<event>, host-error>;
+    terrain: func(positions: list<coord>) -> result<list<u32>, host-error>;
+    spatial: func(requests: list<spatial-query>) -> result<list<batch>, host-error>;
+    paths: func(requests: list<path-request>) -> result<list<path-outcome>, host-error>;
+    random: func(stream-id: u64, counter: u64) -> result<u64, host-error>;
+    submit: func(commands: list<u8>) -> result<receipt, host-error>;
+    submit-migration: func(commands: list<u8>) -> result<_, host-error>;
+    publish-footprint: func(bytes: list<u8>) -> u32;
+    publish-state: func(bytes: list<u8>) -> u32;
+}
+
+world server-mod {
+    import server;
+    export initialize: func() -> u32;
+    export plan: func(system: string, state: list<u8>) -> u32;
+    export run-system: func(system: string, state: list<u8>) -> u32;
+    export migrate-state: func(from-version: u32, to-version: u32, state: list<u8>) -> u32;
+}
+
+interface client {
+    publish-draws: func(bytes: list<u8>) -> u32;
+}
+
+world client-mod {
+    use types.{instance, input-event};
+    import client;
+    export present: func(tick: u64, instances: list<instance>, input: list<input-event>) -> u32;
+}
