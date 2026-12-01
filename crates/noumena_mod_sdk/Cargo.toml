@@ -10,3 +10,7 @@ description = "Public value types and component contract for Noumena mods"
 
 [lints]
 workspace = true
+
+[[test]]
+name = "outputs"
+path = "tests/contract/outputs.rs"
