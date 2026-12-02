@@ -83,6 +83,10 @@ pub fn encode_footprint(chunks: &[Chunk]) -> HostResult<Vec<u8>> {
     }
     Ok(bytes)
 }
+/// The length `encode_footprint` produces for `chunks` chunks, computed without encoding.
+pub fn footprint_wire_len(chunks: usize) -> usize {
+    chunks.saturating_mul(12).saturating_add(8)
+}
 pub fn decode_footprint(bytes: &[u8]) -> HostResult<Vec<Chunk>> {
     let (mut r, count) = body(bytes, b"NF01", 12)?;
     let mut chunks = Vec::with_capacity(count);

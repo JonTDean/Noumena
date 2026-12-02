@@ -1,6 +1,6 @@
 use noumena_mod_sdk::{
     ComponentId, Coord, EntityId, FaultCode,
-    abi::{Command, Commands, encode_commands},
+    abi::{Command, Commands, commands_wire_len, encode_commands},
 };
 
 #[test]
@@ -29,6 +29,10 @@ fn commands_round_trip_in_order_and_despawn_matches_fixture() {
         Command::Despawn { entity },
     ];
     let bytes = encode_commands(&commands).unwrap();
+    for n in 0..=commands.len() {
+        let encoded = encode_commands(&commands[..n]).unwrap();
+        assert_eq!(commands_wire_len(&commands[..n]), encoded.len());
+    }
     assert_eq!(
         Commands::decode(&bytes).unwrap().iter().collect::<Vec<_>>(),
         commands

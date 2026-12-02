@@ -1,6 +1,8 @@
 use noumena_mod_sdk::{
     Chunk, Coord, EntityId, FaultCode,
-    schema::{Draw, decode_draws, decode_footprint, encode_draws, encode_footprint},
+    schema::{
+        Draw, decode_draws, decode_footprint, encode_draws, encode_footprint, footprint_wire_len,
+    },
 };
 #[test]
 fn footprints_are_canonical_and_bounded_before_allocation() {
@@ -8,6 +10,8 @@ fn footprints_are_canonical_and_bounded_before_allocation() {
     let a = Chunk { x: -4, y: 1, z: 6 };
     let b = Chunk { x: 0, y: 0, z: 0 };
     let bytes = encode_footprint(&[a, b]).unwrap();
+    assert_eq!(footprint_wire_len(2), bytes.len());
+    assert_eq!(footprint_wire_len(0), encode_footprint(&[]).unwrap().len());
     assert_eq!(decode_footprint(&bytes).unwrap(), [a, b]);
     assert!(encode_footprint(&[b, a]).is_err());
     let mut duplicate = bytes;

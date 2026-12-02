@@ -122,6 +122,20 @@ fn put_entity(out: &mut Vec<u8>, tag: u8, entity: EntityId) -> HostResult<()> {
     append(out, &[tag])?;
     append(out, &entity.get().to_le_bytes())
 }
+/// The length `encode_commands` produces, computed without encoding: what a host charges for
+/// commands that arrive already typed.
+pub fn commands_wire_len(commands: &[Command<'_>]) -> usize {
+    let body: usize = (commands.iter())
+        .map(|command| match command {
+            Command::Spawn { payload, .. } | Command::Event { payload, .. } => 9 + payload.len(),
+            Command::Despawn { .. } => 9,
+            Command::Put { payload, .. } => 17 + payload.len(),
+            Command::Remove { .. } => 13,
+            Command::Terrain { .. } => 17,
+        })
+        .fold(0, usize::saturating_add);
+    body.saturating_add(8)
+}
 fn put_payload(out: &mut Vec<u8>, key: u32, bytes: &[u8]) -> HostResult<()> {
     let size = u32::try_from(bytes.len()).map_err(|_| HostError::limit("command payload"))?;
     append(out, &key.to_le_bytes())?;
