@@ -145,6 +145,19 @@ fn a_tick_refused_at_admission_commits_no_plan_fault_and_runs_no_mod() {
 }
 
 #[test]
+fn a_terrain_write_faults_its_system_and_commits_none_of_its_batch() {
+    let rule = TestMod {
+        terraform: true,
+        ..TestMod::default()
+    };
+    let mut app = app(rule);
+    ticks(&mut app, 1);
+    assert_eq!(status(&app, "t.m:sow"), disabled(FaultCode::Unavailable, 1));
+    let storage = app.world().resource::<ModStorage>();
+    assert_eq!(storage.components.live_entity_count(), 0, "nor its spawn");
+}
+
+#[test]
 fn moving_the_clock_back_refuses_ticks_until_mods_are_reinstalled() {
     let rule = TestMod::default();
     let mut app = app(rule.clone());

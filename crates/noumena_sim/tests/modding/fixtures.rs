@@ -8,8 +8,8 @@ use noumena_mod_host::{
     runtime::{NativeRule, Runtime, SandboxEngine},
 };
 use noumena_mod_sdk::{
-    Chunk, ComponentId, EntityId, FaultCode, Host, HostError, HostResult, MigrationHost, PlanHost,
-    Query, Rule,
+    Chunk, ComponentId, Coord, EntityId, FaultCode, Host, HostError, HostResult, MigrationHost,
+    PlanHost, Query, Rule,
     abi::{Command, Records},
     schema::DefinitionKey,
 };
@@ -29,7 +29,7 @@ schema = { kind = 'opaque', version = 1, max_bytes = 64 }
 ";
 
 /// Each run as (tick, system); footprints by system; a system whose plan fails; a system and the
-/// code its run fails with; whether `sow` spawns nothing.
+/// code its run fails with; whether `sow` spawns nothing; whether it also edits terrain.
 #[derive(Clone, Default)]
 pub struct TestMod {
     pub log: Arc<Mutex<Vec<(u64, String)>>>,
@@ -37,6 +37,7 @@ pub struct TestMod {
     pub fail_plan: Option<&'static str>,
     pub fail_run: Option<(&'static str, FaultCode)>,
     pub quiet: bool,
+    pub terraform: bool,
 }
 
 impl TestMod {
@@ -66,7 +67,12 @@ impl Rule for TestMod {
         let component = note(host)?;
         if system == "t.m:sow" && !self.quiet {
             let payload = &[tick as u8; 8];
-            host.submit(&[Command::Spawn { component, payload }])?;
+            let spawn = Command::Spawn { component, payload };
+            let (position, tile) = (Coord { x: 0, y: 0, z: 0 }, 0);
+            match self.terraform {
+                true => host.submit(&[spawn, Command::Terrain { position, tile }])?,
+                false => host.submit(&[spawn])?,
+            };
         }
         if system == "t.m:graze" {
             let (after, limit, due, bounds) = (EntityId::START, 64, None, None);

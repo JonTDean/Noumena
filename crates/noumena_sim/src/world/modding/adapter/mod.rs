@@ -3,8 +3,8 @@
 //! stages each invocation in one transaction that commits only through the scheduler.
 //!
 //! This slice serves context, world metadata, definitions, random numbers, and generic mod
-//! components and events. Terrain, spatial and path services answer `Unavailable` until their
-//! engine services land.
+//! components and events. Terrain reads and writes, spatial and path services answer
+//! `Unavailable` until their engine services land.
 mod lease;
 pub(crate) use lease::Lease;
 
@@ -120,13 +120,11 @@ impl Host for EngineAdapter {
     fn submit(&mut self, commands: &[Command<'_>]) -> HostResult<Receipt> {
         let missing = || HostError::new(FaultCode::Protocol, "no open invocation");
         let txn = self.staged.as_mut().ok_or_else(missing)?;
-        let storage = &self.storage;
-        txn.submit(
-            &storage.components,
-            &storage.events,
-            self.packages.registry(),
-            commands,
-        )
+        let (storage, registry) = (&self.storage, self.packages.registry());
+        let (components, events) = (&storage.components, &storage.events);
+        // Refused until terrain services land, so no terrain edit is accepted and then lost.
+        let terrain = |_, _| Self::unavailable("terrain writes");
+        txn.submit_with(components, events, registry, commands, terrain)
     }
 }
 
