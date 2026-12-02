@@ -1,3 +1,5 @@
+pub mod packages;
+pub mod store;
 mod wat;
 pub use wat::*;
 

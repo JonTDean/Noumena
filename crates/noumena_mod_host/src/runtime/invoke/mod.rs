@@ -1,6 +1,7 @@
 pub mod classify;
 pub mod client;
 pub(crate) mod compiled;
+pub mod schedule;
 
 pub use compiled::StoreOptions;
 
