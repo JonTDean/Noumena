@@ -70,10 +70,14 @@ pub fn register_services<H: InvocationHost + 'static>(
                 }
                 cx.data_mut().charge_bytes(requests.len() * 64)?;
                 let mut decoded = Vec::with_capacity(requests.len());
+                // The record cap covers the whole call, so the requested limits together must fit
+                // before the host builds any batch.
+                let mut requested = 0usize;
                 for item in requests.iter(&mut cx).map_err(lift_err)? {
                     let q = item.map_err(lift_err)?;
-                    if q.limit == 0 || q.limit as usize > MAX_RECORDS {
-                        return Err(HostError::new(FaultCode::Limit, "spatial limit"));
+                    requested += q.limit as usize;
+                    if q.limit == 0 || requested > MAX_RECORDS {
+                        return Err(HostError::new(FaultCode::Limit, "spatial call record cap"));
                     }
                     let after = q.after.map(EntityId::new).transpose()?;
                     decoded.push(SpatialQuery {

@@ -122,3 +122,33 @@ fn invalid_queries_are_refused_before_reaching_the_host() {
         assert_eq!(slot.as_ref().unwrap().reads.get(), 0);
     }
 }
+
+#[test]
+fn spatial_requests_share_one_record_cap_before_reaching_the_host() {
+    let engine = SandboxEngine::new().expect("sandbox engine");
+    // Two 72-byte spatial-query records at 4096; each `limit` field is at offset 64.
+    for (first, second, refused) in [(2048, 2048, false), (4096, 1, true), (4096, 4096, true)] {
+        let wasm = core_server_wat(
+            r#"(import "noumena:api/server@0.1.0" "spatial" (func $sp (param i32 i32 i32)))"#,
+            &format!(
+                "{CORE_STUB_ENTRYPOINTS}
+                (func (export \"run-system\") (param i32 i32 i32 i32) (result i32)
+                  (i32.store (i32.const 4160) (i32.const {first}))
+                  (i32.store (i32.const 4232) (i32.const {second}))
+                  (call $sp (i32.const 4096) (i32.const 2) (i32.const 2048))
+                  (call $pub_state (i32.const 0) (i32.const 0)))"
+            ),
+        );
+        let compiled = CompiledMod::compile(&engine, &wasm).expect("compile guest");
+        let mut slot = HostSlot::new(TestHost::with_population(2));
+        let res = compiled.invoke_run(&mut slot, meta(), &[]);
+        let reads = slot.as_ref().unwrap().reads.get();
+        if refused {
+            assert_eq!(res.expect_err("over the call cap").code, FaultCode::Limit);
+            assert_eq!(reads, 0, "{first} + {second} reached the host");
+        } else {
+            res.expect("4096 records in total fit");
+            assert_eq!(reads, 1);
+        }
+    }
+}

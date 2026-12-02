@@ -108,6 +108,7 @@ impl Host for TestHost {
     }
 
     fn spatial(&self, queries: &[SpatialQuery]) -> HostResult<Vec<Batch>> {
+        self.reads.set(self.reads.get() + 1);
         let mut out = Vec::with_capacity(queries.len());
         for q in queries {
             q.after_bound()?;
