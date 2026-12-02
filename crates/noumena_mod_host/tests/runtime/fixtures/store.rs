@@ -23,6 +23,8 @@ pub struct StoreHost {
     pub aborts: usize,
     /// Refuse every transaction at validation.
     pub fail_validate: bool,
+    /// Panic inside `validate`, as an engine invariant failure would.
+    pub panic_on_validate: bool,
     /// Panic inside `terrain`, as an engine invariant failure would.
     pub panic_on_terrain: bool,
 }
@@ -38,6 +40,7 @@ impl StoreHost {
             commits: 0,
             aborts: 0,
             fail_validate: false,
+            panic_on_validate: false,
             panic_on_terrain: false,
         }
     }
@@ -131,6 +134,7 @@ impl InvocationHost for StoreHost {
     fn validate(&mut self) -> HostResult<()> {
         let txn = (self.staged.take())
             .ok_or_else(|| HostError::new(FaultCode::Protocol, "no open transaction"))?;
+        assert!(!self.panic_on_validate, "simulated validation failure");
         if self.fail_validate {
             return Err(HostError::new(
                 FaultCode::InvalidTransition,

@@ -1,12 +1,16 @@
 //! Every way an invocation can end returns the borrowed host to its slot unchanged. Population
-//! allocation is compared by pointer; `host_alloc` bounds what an invocation copies.
+//! allocation is compared by pointer; `host_alloc` bounds what an invocation copies. A host
+//! failure or a missing host is an engine failure, never a mod fault.
 use super::fixtures::{
-    CORE_STUB_ENTRYPOINTS, STUB_ENTRYPOINTS, TestHost, core_server_wat, server_wat,
+    CORE_STUB_ENTRYPOINTS, STUB_ENTRYPOINTS, TestHost, core_server_wat,
+    packages::{Probe, RunFn, ignore, probe},
+    server_wat, step,
+    store::StoreHost,
 };
 use noumena_mod_host::runtime::{
-    CompiledMod, HostSlot, InvocationMeta, SandboxEngine, StoreOptions,
+    CompiledMod, HostSlot, InvocationMeta, SandboxEngine, StoreOptions, SystemStatus,
 };
-use noumena_mod_sdk::FaultCode;
+use noumena_mod_sdk::{FaultCode, Host};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 fn meta() -> InvocationMeta<'static> {
@@ -128,4 +132,74 @@ fn recovers_host_slot_after_every_kind_of_failure() {
     assert_eq!(slot.as_ref().unwrap().population.as_ptr(), orig_ptr);
     slot.as_mut().unwrap().panic_on_context = false;
     assert!(ok_mod.invoke_run(&mut slot, meta(), &[]).is_ok());
+}
+
+/// Makes the test host fail in one way.
+type Fail = fn(&mut StoreHost);
+
+#[test]
+fn host_failures_are_engine_errors_never_mod_faults() {
+    // A refused validation aborts the invocation and disables the system with the host's code.
+    let (mut runtime, mut slot) = probe(Probe {
+        run: Box::new(|_| Ok(vec![1])),
+        plan: Vec::new(),
+    });
+    slot.as_mut().unwrap().fail_validate = true;
+    let faults = step(&mut runtime, &mut slot, 1);
+    assert_eq!(faults[0].code, FaultCode::InvalidTransition);
+    assert_eq!(runtime.state().package("t.p"), Some(&[][..]));
+
+    // A panic inside the trusted host, or in validation, aborts the invocation and keeps
+    // unwinding with the host kept, even when the rule catches it.
+    let caught = |again: bool| -> RunFn {
+        Box::new(move |h: &mut dyn Host| {
+            let _ = catch_unwind(AssertUnwindSafe(|| h.terrain(&[])));
+            ignore(again.then(|| h.context()).transpose())
+        })
+    };
+    let cases: [(RunFn, Fail); 4] = [
+        (Box::new(|h: &mut dyn Host| ignore(h.terrain(&[]))), |h| {
+            h.panic_on_terrain = true
+        }),
+        (caught(false), |h| h.panic_on_terrain = true),
+        (caught(true), |h| h.panic_on_terrain = true),
+        (Box::new(|_| Ok(vec![1])), |h| h.panic_on_validate = true),
+    ];
+    for (index, (run, fail)) in cases.into_iter().enumerate() {
+        let (mut runtime, mut slot) = probe(Probe {
+            run,
+            plan: Vec::new(),
+        });
+        fail(slot.as_mut().unwrap());
+        let (commits, aborts) = slot.as_ref().map(|h| (h.commits, h.aborts)).unwrap();
+        assert!(catch_unwind(AssertUnwindSafe(|| step(&mut runtime, &mut slot, 1))).is_err());
+        let host = slot.as_ref().expect("host kept");
+        assert_eq!(
+            (host.commits, host.aborts),
+            (commits, aborts + 2),
+            "case {index}"
+        );
+        assert_eq!(runtime.state().system("t.p:x"), Some(SystemStatus::Enabled));
+        assert_eq!(runtime.state().package("t.p"), Some(&[][..]));
+    }
+
+    // A missing host is refused before any rule runs.
+    let (mut runtime, mut slot) = probe(Probe {
+        run: Box::new(|_| Ok(vec![1])),
+        plan: Vec::new(),
+    });
+    let pass = runtime.plan(&mut slot, 1).expect("occupied slot");
+    let planned = runtime.commit_plan(pass).expect("a fresh plan");
+    let mut empty = HostSlot::<StoreHost>::empty();
+    let refused = runtime.initialize(&mut empty, 1).unwrap_err();
+    assert_eq!(refused.code, FaultCode::Protocol);
+    assert_eq!(
+        runtime.plan(&mut empty, 2).unwrap_err().code,
+        FaultCode::Protocol
+    );
+    assert_eq!(
+        runtime.run(&mut empty, planned).unwrap_err().code,
+        FaultCode::Protocol
+    );
+    assert_eq!(runtime.state().system("t.p:x"), Some(SystemStatus::Enabled));
 }
