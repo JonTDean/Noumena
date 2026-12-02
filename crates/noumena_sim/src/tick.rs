@@ -91,6 +91,8 @@ pub(crate) struct SimDriver {
     /// Elapsed nanoseconds multiplied by the tick rate, so tick counts are exact integers.
     accumulated: u128,
     finished: bool,
+    /// Counts clock resets, so state bound to one clock can tell it has been replaced.
+    epoch: u64,
 }
 
 impl SimDriver {
@@ -100,7 +102,12 @@ impl SimDriver {
             max_ticks,
             accumulated: 0,
             finished: false,
+            epoch: 0,
         }
+    }
+
+    pub(crate) fn epoch(&self) -> u64 {
+        self.epoch
     }
 
     /// How many ticks are due this update, given the elapsed time and speed. A pause accrues no
@@ -152,6 +159,7 @@ pub fn reset_clock(world: &mut World, seed: u64, tick: u64, speed: SimSpeed) {
     let mut driver = world.resource_mut::<SimDriver>();
     driver.accumulated = 0;
     driver.finished = false;
+    driver.epoch = driver.epoch.wrapping_add(1);
 }
 
 /// Resolves required saved inputs, then runs and advances one tick. False means no tick ran.

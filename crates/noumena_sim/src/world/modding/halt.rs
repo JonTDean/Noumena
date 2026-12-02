@@ -2,7 +2,7 @@
 //! the mods continue from. Both are derived when a tick is asked for, so nothing is latched and
 //! reinstalling mods clears them. Faults are kept for reporting either way.
 use super::ModRuntime;
-use crate::SimSpeed;
+use crate::{SimSpeed, tick::SimDriver};
 use bevy_ecs::prelude::*;
 use noumena_core::SimTick;
 use noumena_mod_host::runtime::Diagnostic;
@@ -22,17 +22,24 @@ pub struct ModDiagnostics(pub VecDeque<Diagnostic>);
 #[derive(Resource, Clone, Debug)]
 pub struct ModWatchdog(pub Diagnostic);
 
-/// Why mods stop the simulation, if they do: a watchdog fault, or a clock that is not at the tick
-/// the mods continue from, as after moving the clock or loading another world. Ticks are refused
-/// without latching anything, and reinstalling mods clears both.
+/// Why mods stop the simulation, if they do: a watchdog fault, a clock reset since they were
+/// installed (loading or creating a world resets it, even at the same tick), or a clock that is
+/// not at the tick they continue from. Ticks are refused without latching anything, and
+/// reinstalling mods clears every one.
 pub fn mods_halted(world: &World) -> Option<String> {
     if let Some(ModWatchdog(fault)) = world.get_resource::<ModWatchdog>() {
         return Some(format!("a mod watchdog stopped the simulation: {fault}"));
     }
-    let next = world.get_resource::<ModRuntime>()?.next;
-    let tick = world.resource::<SimTick>().get().saturating_add(1);
-    let message = format!("mods continue at tick {next}; reinstall them to run tick {tick}");
-    (tick != next).then_some(message)
+    let mods = world.get_resource::<ModRuntime>()?;
+    if mods.epoch != world.resource::<SimDriver>().epoch() {
+        return Some("the clock was reset since mods were installed; reinstall them".into());
+    }
+    let (next, tick) = (
+        mods.next,
+        world.resource::<SimTick>().get().saturating_add(1),
+    );
+    (tick != next)
+        .then(|| format!("mods continue at tick {next}; reinstall them to run tick {tick}"))
 }
 
 /// Keeps `faults` for reporting. A watchdog fault also pauses the simulation.

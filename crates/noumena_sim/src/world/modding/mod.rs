@@ -11,7 +11,7 @@ pub use adapter::{EngineAdapter, ModStorage};
 pub use halt::{MAX_MOD_DIAGNOSTICS, ModDiagnostics, ModWatchdog, mods_halted};
 pub(crate) use preflight::admit;
 
-use crate::{SimTickSchedule, StateHashAppExt, WorldSet};
+use crate::{SimTickSchedule, StateHashAppExt, WorldSet, tick::SimDriver};
 use adapter::Lease;
 use bevy_app::{App, Plugin};
 use bevy_ecs::prelude::*;
@@ -32,12 +32,13 @@ pub enum ModSet {
     Lifecycle,
 }
 
-/// The loaded mod runtime over its packages, the only tick it may plan next, and the committed
-/// plan while its tick runs.
+/// The loaded mod runtime over its packages, the clock epoch it was installed in, the only tick
+/// it may plan next, and the committed plan while its tick runs.
 #[derive(Resource)]
 pub struct ModRuntime {
     runtime: Runtime<EngineAdapter>,
     packages: Arc<PackageSet>,
+    epoch: u64,
     next: u64,
     planned: Option<PlannedTick>,
 }
@@ -93,12 +94,14 @@ pub fn install_mods(
         let faults = runtime.initialize(&mut lease.slot, tick);
         faults.expect("the leased host is in its slot")
     };
+    let epoch = world.resource::<SimDriver>().epoch();
     let (next, planned) = (tick.saturating_add(1), None);
     world.remove_resource::<ModWatchdog>();
     world.insert_resource(ModDiagnostics::default());
     world.insert_resource(ModRuntime {
         runtime,
         packages,
+        epoch,
         next,
         planned,
     });
@@ -108,19 +111,15 @@ pub fn install_mods(
 
 /// Plans every enabled mod system for `tick`, or `None` without mods. `run_tick` refuses a
 /// halted world first, so `tick` is always the one the mods continue from.
-pub(crate) fn plan(world: &mut World, tick: u64) -> Result<Option<PlanPass>, String> {
-    let Some(mods) = world.get_resource::<ModRuntime>() else {
-        return Ok(None);
-    };
-    if tick != mods.next {
-        return Err(format!("mods continue at tick {}, not {tick}", mods.next));
-    }
+pub(crate) fn plan(world: &mut World, tick: u64) -> Option<PlanPass> {
+    let mods = world.get_resource::<ModRuntime>()?;
+    assert_eq!(tick, mods.next, "run_tick refuses halted mods first");
     let pass = world.resource_scope(|world, mods: Mut<ModRuntime>| {
         let mut lease = Lease::take(world, mods.packages.clone(), tick, false);
         let pass = mods.runtime.plan(&mut lease.slot, tick);
         pass.expect("the leased host is in its slot")
     });
-    Ok(Some(pass))
+    Some(pass)
 }
 
 /// Commits an admitted plan: its faults disable their systems and its tick may run.
@@ -128,7 +127,7 @@ pub(crate) fn commit(world: &mut World, pass: PlanPass) {
     let (faults, tick) = (pass.faults().to_vec(), pass.tick());
     let mut mods = world.resource_mut::<ModRuntime>();
     let planned = mods.runtime.commit_plan(pass);
-    mods.planned = Some(planned.expect("planning refuses ticks already committed"));
+    mods.planned = Some(planned.expect("the next tick's plan, with none partly run"));
     mods.next = tick.saturating_add(1);
     record(world, &faults);
 }

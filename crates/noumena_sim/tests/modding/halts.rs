@@ -1,5 +1,6 @@
-//! Mods halt the simulation without latching anything: after the clock moves either way until
-//! they are reinstalled, and on the engine's own watchdog fault, which no mod can fake.
+//! Mods halt the simulation without latching anything: after the clock is reset, back, forward or
+//! in place, until they are reinstalled, and on the engine's own watchdog fault, which no mod can
+//! fake.
 use super::{
     disabled,
     fixtures::{SEED, TestMod, app, install},
@@ -11,11 +12,12 @@ use noumena_mod_sdk::FaultCode;
 use noumena_sim::{ModWatchdog, SimSpeed, WorldReadError, reset_clock, run_tick, simulation_error};
 
 #[test]
-fn ticks_wait_for_reinstalled_mods_after_the_clock_moves_either_way() {
+fn ticks_wait_for_reinstalled_mods_after_any_clock_reset() {
     let rule = TestMod::default();
     let mut app = app(rule.clone());
     ticks(&mut app, 2);
-    for tick in [1, 10] {
+    // Back, forward, then in place, as when loading a world saved at the current tick.
+    for tick in [1, 10, 11] {
         reset_clock(app.world_mut(), SEED, tick, SimSpeed::X1);
         assert!(!run_tick(app.world_mut()), "tick {tick}");
         let error = simulation_error(app.world()).expect("halted").into_owned();
@@ -29,6 +31,11 @@ fn ticks_wait_for_reinstalled_mods_after_the_clock_moves_either_way() {
         ticks(&mut app, 1);
         assert_eq!(rule.runs().last().map(|(at, _)| *at), Some(tick + 1));
     }
+    // A clock moved without a reset halts too, rather than planning the wrong tick.
+    app.insert_resource(SimTick(20));
+    assert!(!run_tick(app.world_mut()));
+    let error = simulation_error(app.world()).expect("halted").into_owned();
+    assert!(error.contains("continue at tick 13"), "{error}");
 }
 
 #[test]
@@ -44,14 +51,11 @@ fn a_watchdog_halts_every_tick_until_mods_are_reinstalled() {
         "epoch interrupt",
     );
     app.insert_resource(ModWatchdog(fault));
-    app.insert_resource(SimSpeed::X3);
+    app.insert_resource(SimSpeed::X1);
     app.update();
     assert!(!run_tick(app.world_mut()));
-    assert_eq!(
-        app.world().resource::<SimTick>().get(),
-        1,
-        "not even a catch-up tick"
-    );
+    let tick = app.world().resource::<SimTick>().get();
+    assert_eq!(tick, 1, "neither the driver nor a direct call runs one");
     assert_eq!(*app.world().resource::<SimSpeed>(), SimSpeed::Paused);
     let error = simulation_error(app.world()).expect("halted").into_owned();
     assert!(error.contains("watchdog"), "{error}");
