@@ -44,10 +44,16 @@ fn infinite_loop_traps_with_deterministic_fuel_and_watchdog_is_distinct() {
     assert_eq!(first.code, FaultCode::Fuel);
     assert_eq!(second.code, FaultCode::Fuel);
 
-    let watcher = engine.clone();
+    // Keep ticking until the invocation ends, so a tick that lands before the store sets its
+    // deadline cannot leave the loop running on effectively unlimited fuel.
+    assert_eq!(StoreOptions::default().epoch_deadline, 2);
+    let done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let (watcher, ticking) = (engine.clone(), done.clone());
     let handle = std::thread::spawn(move || {
-        std::thread::sleep(std::time::Duration::from_millis(15));
-        watcher.increment_epoch();
+        while !ticking.load(std::sync::atomic::Ordering::Relaxed) {
+            std::thread::sleep(std::time::Duration::from_millis(15));
+            watcher.increment_epoch();
+        }
     });
     let watchdog = compiled
         .with_options(StoreOptions {
@@ -57,6 +63,7 @@ fn infinite_loop_traps_with_deterministic_fuel_and_watchdog_is_distinct() {
         })
         .invoke_run(&mut slot, meta(), &[])
         .expect_err("watchdog fault");
+    done.store(true, std::sync::atomic::Ordering::Relaxed);
     handle.join().expect("epoch thread");
     assert_eq!(watchdog.code, FaultCode::Watchdog);
 }
