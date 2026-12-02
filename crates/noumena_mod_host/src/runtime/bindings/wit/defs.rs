@@ -194,21 +194,3 @@ pub enum WitDefinitionKey {
     #[component(name = "id")]
     Id(u32),
 }
-
-pub fn definition_wire_bytes(def: &Option<Definition>) -> usize {
-    let Some(d) = def else { return 4 };
-    let extra = match &d.kind {
-        DefinitionKind::Component(_) => 12,
-        DefinitionKind::Species(s) => {
-            32 + s.profile.name.len()
-                + s.profile
-                    .parameters
-                    .iter()
-                    .map(|(k, _)| k.len() + 16)
-                    .sum::<usize>()
-        }
-        DefinitionKind::Appearance { asset } => 8 + asset.len(),
-        DefinitionKind::Material { .. } | DefinitionKind::Event => 4,
-    };
-    16 + d.name.len() + extra
-}

@@ -1,10 +1,7 @@
 use super::{
     InvocationData,
     server_services::register_services,
-    wit::{
-        WitBatch, WitContext, WitDefinition, WitDefinitionKey, WitQuery, WitWorldInfo,
-        definition_wire_bytes,
-    },
+    wit::{WitBatch, WitContext, WitDefinition, WitDefinitionKey, WitQuery, WitWorldInfo, sizes},
 };
 use crate::runtime::{bounded_text, slot::InvocationHost};
 use noumena_mod_sdk::{
@@ -23,7 +20,7 @@ pub fn register_reads<H: InvocationHost + 'static>(
         let res = (|| -> HostResult<WitContext> {
             let data = cx.data_mut();
             data.begin_plan_read()?;
-            data.charge_bytes(16)?;
+            data.charge_bytes(sizes::CONTEXT)?;
             let ctx = data.host_ref()?.context()?;
             Ok(WitContext {
                 seed: ctx.seed,
@@ -38,7 +35,7 @@ pub fn register_reads<H: InvocationHost + 'static>(
         let res = (|| -> HostResult<WitWorldInfo> {
             let data = cx.data_mut();
             data.begin_plan_read()?;
-            data.charge_bytes(80)?; // canonical world-info
+            data.charge_bytes(sizes::WORLD_INFO)?;
             Ok(data.host_ref()?.world()?.into())
         })();
         Ok((cx.data_mut().map_read_result(res),))
@@ -51,7 +48,8 @@ pub fn register_reads<H: InvocationHost + 'static>(
             let res = (|| -> HostResult<Vec<Option<WitDefinition>>> {
                 cx.data_mut().begin_plan_read()?;
                 checks::definition_count(keys.len())?;
-                cx.data_mut().charge_bytes(keys.len() * 12)?;
+                cx.data_mut()
+                    .charge_bytes(keys.len() * sizes::DEFINITION_KEY)?;
                 // Lifting a name costs hostcall fuel per guest byte, so the remaining allowance
                 // bounds what can be lifted before anything is charged. A transcoded name (UTF-16
                 // or Latin-1 guests) can expand at most twofold before its decoded length is charged.
@@ -61,7 +59,7 @@ pub fn register_reads<H: InvocationHost + 'static>(
                 cx.set_hostcall_fuel(configured);
                 let decoded = decoded?;
                 let defs = cx.data_mut().host_ref()?.definitions(&decoded)?;
-                let out_bytes: usize = defs.iter().map(definition_wire_bytes).sum();
+                let out_bytes: usize = defs.iter().map(sizes::definition).sum();
                 cx.data_mut().charge_bytes(out_bytes)?;
                 Ok(defs.into_iter().map(|d| d.map(Into::into)).collect())
             })();
@@ -74,7 +72,7 @@ pub fn register_reads<H: InvocationHost + 'static>(
         let res = (|| -> HostResult<WitBatch> {
             let data = cx.data_mut();
             data.begin_plan_read()?;
-            data.charge_bytes(72)?; // canonical query
+            data.charge_bytes(sizes::QUERY)?;
             let after = if req.after == 0 {
                 EntityId::START
             } else {
@@ -89,7 +87,7 @@ pub fn register_reads<H: InvocationHost + 'static>(
             };
             query.validate()?;
             let batch = data.host_ref()?.query(query)?;
-            data.charge_bytes(batch.bytes.len() + 16)?;
+            data.charge_bytes(sizes::batch(&batch))?;
             Ok(WitBatch {
                 bytes: batch.bytes,
                 next: batch.next.map(EntityId::get),

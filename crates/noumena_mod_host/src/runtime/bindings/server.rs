@@ -1,7 +1,7 @@
 use super::{
     InvocationData, OutputSlot, PhaseKind,
     server_reads::register_reads,
-    wit::{WitHostError, WitReceipt},
+    wit::{WitHostError, WitReceipt, sizes},
 };
 use crate::runtime::{bounded_text, slot::InvocationHost};
 use noumena_mod_sdk::{
@@ -38,7 +38,8 @@ pub fn build_server_linker<H: InvocationHost + 'static>(
             let frame = Commands::decode(&raw)?;
             let list: Vec<Command<'_>> = frame.iter().collect();
             let receipt = cx.data_mut().host_mut()?.submit(&list)?;
-            cx.data_mut().charge_bytes(receipt.spawned.len() * 8)?;
+            cx.data_mut()
+                .charge_bytes(receipt.spawned.len() * sizes::SPAWNED_ID)?;
             Ok(WitReceipt {
                 spawned: receipt.spawned.into_iter().map(|id| id.get()).collect(),
             })

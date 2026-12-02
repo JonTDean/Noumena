@@ -3,12 +3,12 @@ use super::{
     server_reads::{lift_err, link_err},
     wit::{
         WitBatch, WitCoord, WitEvent, WitEventQuery, WitHostError, WitMembership, WitPathOutcome,
-        WitPathRequest, WitSpatialQuery,
+        WitPathRequest, WitSpatialQuery, sizes,
     },
 };
 use crate::runtime::slot::InvocationHost;
 use noumena_mod_sdk::{
-    ComponentId, Coord, EntityId, HostResult, Membership, PathOutcome, PathRequest, SpatialQuery,
+    ComponentId, Coord, EntityId, HostResult, Membership, PathRequest, SpatialQuery,
     guest::{EventQuery, checks},
 };
 use wasmtime::component::{LinkerInstance, WasmList};
@@ -20,7 +20,7 @@ pub fn register_services<H: InvocationHost + 'static>(
         let res = (|| -> HostResult<Vec<WitEvent>> {
             let data = cx.data_mut();
             data.begin_full_read()?;
-            data.charge_bytes(24)?;
+            data.charge_bytes(sizes::EVENT_QUERY)?;
             let query = EventQuery {
                 tick: req.tick,
                 topic: req.topic,
@@ -29,7 +29,7 @@ pub fn register_services<H: InvocationHost + 'static>(
             };
             checks::event_query(&query)?;
             let events = data.host_ref()?.events(query)?;
-            let out_bytes: usize = events.iter().map(|e| e.payload.len() + 16).sum();
+            let out_bytes: usize = events.iter().map(sizes::event).sum();
             data.charge_bytes(out_bytes)?;
             Ok(events.into_iter().map(Into::into).collect())
         })();
@@ -41,14 +41,14 @@ pub fn register_services<H: InvocationHost + 'static>(
         let res = (|| -> HostResult<Vec<u32>> {
             cx.data_mut().begin_full_read()?;
             checks::terrain_count(positions.len())?;
-            cx.data_mut().charge_bytes(positions.len() * 12)?;
+            cx.data_mut().charge_bytes(positions.len() * sizes::COORD)?;
             let coords: Vec<Coord> = positions
                 .iter(&mut cx)
                 .map_err(lift_err)?
                 .map(|r| r.map(Coord::from).map_err(lift_err))
                 .collect::<HostResult<_>>()?;
             let tiles = cx.data_mut().host_ref()?.terrain(&coords)?;
-            cx.data_mut().charge_bytes(tiles.len() * 4)?;
+            cx.data_mut().charge_bytes(tiles.len() * sizes::TILE)?;
             Ok(tiles)
         })();
         Ok((cx.data_mut().map_read_result(res),))
@@ -61,7 +61,8 @@ pub fn register_services<H: InvocationHost + 'static>(
             let res = (|| -> HostResult<Vec<WitBatch>> {
                 cx.data_mut().begin_full_read()?;
                 checks::spatial_count(requests.len())?;
-                cx.data_mut().charge_bytes(requests.len() * 72)?; // canonical spatial-query
+                cx.data_mut()
+                    .charge_bytes(requests.len() * sizes::SPATIAL_QUERY)?;
                 let mut decoded = Vec::with_capacity(requests.len());
                 // The record cap covers the whole call, so the requested limits together must fit
                 // before the host builds any batch.
@@ -85,7 +86,7 @@ pub fn register_services<H: InvocationHost + 'static>(
                 }
                 let batches = cx.data_mut().host_ref()?.spatial(&decoded)?;
                 checks::spatial_results(&batches)?;
-                let out_bytes = batches.iter().map(|b| b.bytes.len() + 16).sum();
+                let out_bytes = batches.iter().map(sizes::batch).sum();
                 cx.data_mut().charge_bytes(out_bytes)?;
                 Ok(batches
                     .into_iter()
@@ -106,7 +107,8 @@ pub fn register_services<H: InvocationHost + 'static>(
             let res = (|| -> HostResult<Vec<WitPathOutcome>> {
                 cx.data_mut().begin_full_read()?;
                 checks::path_count(requests.len())?;
-                cx.data_mut().charge_bytes(requests.len() * 56)?;
+                cx.data_mut()
+                    .charge_bytes(requests.len() * sizes::PATH_REQUEST)?;
                 let mut decoded = Vec::with_capacity(requests.len());
                 for item in requests.iter(&mut cx).map_err(lift_err)? {
                     let r = item.map_err(lift_err)?;
@@ -121,13 +123,7 @@ pub fn register_services<H: InvocationHost + 'static>(
                     decoded.push(request);
                 }
                 let outcomes = cx.data_mut().host_ref()?.paths(&decoded)?;
-                let out_bytes: usize = outcomes
-                    .iter()
-                    .map(|o| match o {
-                        PathOutcome::Found(steps) => 8 + steps.len() * 12,
-                        PathOutcome::Unreachable | PathOutcome::Budget => 4,
-                    })
-                    .sum();
+                let out_bytes: usize = outcomes.iter().map(sizes::path).sum();
                 cx.data_mut().charge_bytes(out_bytes)?;
                 Ok(outcomes.into_iter().map(Into::into).collect())
             })();
@@ -142,7 +138,7 @@ pub fn register_services<H: InvocationHost + 'static>(
             let res = (|| -> HostResult<u64> {
                 let data = cx.data_mut();
                 data.begin_full_read()?;
-                data.charge_bytes(24)?;
+                data.charge_bytes(sizes::RANDOM)?;
                 data.host_ref()?.random(stream, counter)
             })();
             Ok((cx.data_mut().map_read_result(res),))
