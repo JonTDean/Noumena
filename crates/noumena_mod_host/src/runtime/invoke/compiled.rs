@@ -195,4 +195,10 @@ impl InvocationHost for CompileCheckHost {
     fn submit_migration(&mut self, _: &[Command<'_>]) -> HostResult<()> {
         unreachable!()
     }
+    fn begin(&mut self, _: InvocationMeta<'_>) {}
+    fn validate(&mut self) -> HostResult<()> {
+        unreachable!()
+    }
+    fn commit(&mut self) {}
+    fn abort(&mut self) {}
 }

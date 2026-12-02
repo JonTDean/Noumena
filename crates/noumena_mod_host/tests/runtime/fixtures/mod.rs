@@ -3,7 +3,7 @@ pub use wat::*;
 
 use std::cell::Cell;
 
-use noumena_mod_host::runtime::{InvocationHost, deterministic_random};
+use noumena_mod_host::runtime::{InvocationHost, InvocationMeta, deterministic_random};
 use noumena_mod_sdk::{
     Batch, Bounds, Context, Coord, EntityId, FaultCode, Host, HostError, HostResult, PathOutcome,
     PathRequest, PlanHost, Query, Receipt, SpatialQuery, WorldInfo,
@@ -160,5 +160,18 @@ impl InvocationHost for TestHost {
             }
         }
         Ok(())
+    }
+
+    fn begin(&mut self, _: InvocationMeta<'_>) {}
+
+    fn validate(&mut self) -> HostResult<()> {
+        Ok(())
+    }
+
+    fn commit(&mut self) {}
+
+    fn abort(&mut self) {
+        self.staged_spawns = 0;
+        self.staged_migrations = 0;
     }
 }

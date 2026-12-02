@@ -1,10 +1,18 @@
-use super::bindings::InvocationData;
+use super::{InvocationMeta, bindings::InvocationData};
 use noumena_mod_sdk::{FaultCode, HostError, HostResult, abi::Command, guest::Host};
 use wasmtime::Store;
 
-/// Trusted host-side adapter trait extending `Host` with candidate migration submission.
+/// Trusted host-side adapter: the SDK `Host` plus candidate migration submission and one
+/// transaction per invocation. The scheduler calls `begin` before each invocation; reads then see
+/// committed data plus staged deltas, and `submit` only stages. Once the complete call has
+/// succeeded, `validate` checks every staged delta and `commit` applies them all and cannot
+/// fail. Any failure, or a panic while staged, calls `abort` instead, discarding every delta.
 pub trait InvocationHost: Host {
     fn submit_migration(&mut self, commands: &[Command<'_>]) -> HostResult<()>;
+    fn begin(&mut self, meta: InvocationMeta<'_>);
+    fn validate(&mut self) -> HostResult<()>;
+    fn commit(&mut self);
+    fn abort(&mut self);
 }
 
 /// Owned return slot ensuring engine resources are never lost across Wasmtime setup,
