@@ -68,7 +68,7 @@ pub fn snapshot(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ecology::{BaseSpecies, Plant};
+    use crate::ecology::{Animal, BaseSpecies, Plant};
     use noumena_mod_sdk::SpeciesId;
 
     #[test]
@@ -90,5 +90,13 @@ mod tests {
         // Saved as a byte, species 300 would come back as 44.
         state.insert_plant(2, plant(SpeciesId(300), 1));
         assert!(snapshot(&state, &config, view).is_err());
+        // Animals are checked the same way, against the base grazer.
+        let mut herd = EcologyState::default();
+        let animal = |species| Animal::founder(0, IVec3::ZERO, 0, species);
+        herd.herd.insert(1, animal(BaseSpecies::default().grazer));
+        let data = snapshot(&herd, &config, view).expect("only base species");
+        assert_eq!(data.animals[0].species, 0);
+        herd.herd.insert(2, animal(SpeciesId(300)));
+        assert!(snapshot(&herd, &config, view).is_err());
     }
 }

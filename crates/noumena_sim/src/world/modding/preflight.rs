@@ -57,7 +57,8 @@ mod tests {
         let chunk = |x, y, z| Chunk { x, y, z };
         let footprints = [
             ("a", vec![chunk(0, 0, 0), chunk(1, 1, 2)]),
-            ("outside", vec![chunk(1, 1, 2), chunk(4, 0, 0)]),
+            // Its in-world chunk is its own, so admitting part of it would show.
+            ("outside", vec![chunk(3, 1, 0), chunk(4, 0, 0)]),
             ("over", vec![chunk(2, 0, 0), chunk(3, 0, 0)]),
             ("shared", vec![chunk(1, 1, 2), chunk(2, 0, 0)]),
             // Each face of the world on its own.
