@@ -7,7 +7,7 @@ use noumena_mod_host::{
 };
 use noumena_mod_sdk::{
     Chunk, ComponentId, EntityId, FaultCode, Host, HostError, HostResult, MigrationHost, PlanHost,
-    Query, Rule, abi::Command,
+    Query, Rule, abi::Command, schema::DefinitionKey,
 };
 use std::{
     fs,
@@ -104,6 +104,20 @@ pub fn probe(probe: Probe) -> (Runtime<StoreHost>, HostSlot<StoreHost>) {
 /// A rule body that makes one host call, ignores its result and succeeds.
 pub fn ignore<T>(_: HostResult<T>) -> HostResult<Vec<u8>> {
     Ok(Vec::new())
+}
+
+/// A rule body making `calls` lookups of one `len`-byte definition name, then returning an
+/// `output`-byte state.
+pub fn lookups(
+    len: usize,
+    calls: usize,
+    output: usize,
+) -> impl Fn(&mut dyn Host) -> HostResult<Vec<u8>> + Send + Sync + 'static {
+    let keys = vec![DefinitionKey::Name("n".repeat(len))];
+    move |h: &mut dyn Host| {
+        (0..calls).try_for_each(|_| h.definitions(&keys).map(drop))?;
+        Ok(vec![0; output])
+    }
 }
 
 /// The fault code of running `run` once, or `None` when it commits.

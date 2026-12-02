@@ -1,15 +1,18 @@
-//! Native rules meet the guest's guarantees: the same request checks, call budget, latch and
-//! output bounds; an ignored fault or a panic commits nothing.
+//! Native rules meet the guest's guarantees: the same request checks, call and byte budget,
+//! latch and output bounds; an ignored fault or a panic commits nothing.
 use crate::{
     fixtures::{
-        packages::{Ignored, Probe, RunFn, Scripted, ignore, probe, run_code},
+        packages::{Ignored, Probe, RunFn, Scripted, ignore, lookups, probe, run_code},
         step,
     },
     schedule::runtime,
 };
 use noumena_mod_sdk::{
     Bounds, Chunk, ComponentId, Coord, FaultCode, Host, HostError, Membership, PathRequest,
-    SpatialQuery, abi::MAX_STATE_BYTES, guest::EventQuery,
+    SpatialQuery,
+    abi::{Command, MAX_STATE_BYTES},
+    guest::EventQuery,
+    schema::{Definition, DefinitionKind},
 };
 use std::sync::{
     Arc,
@@ -149,4 +152,60 @@ fn a_latched_fault_refuses_later_calls_and_outranks_a_panic() {
         "the latched fault, as for a trapping guest"
     );
     assert!(refused.load(Ordering::SeqCst));
+}
+
+#[test]
+fn native_transfers_meet_the_guest_byte_budget() {
+    const MIB: usize = 1 << 20;
+    let limit = Some(FaultCode::Limit);
+    assert_eq!(
+        run_code(lookups(4 * MIB, 1, 0)),
+        limit,
+        "a request over 4 MiB"
+    );
+    assert_eq!(
+        run_code(lookups(3 * MIB, 5, 0)),
+        None,
+        "15 MiB of requests fit"
+    );
+    assert_eq!(run_code(lookups(3 * MIB, 6, 0)), limit, "18 MiB do not");
+    assert_eq!(
+        run_code(lookups(3 * MIB, 5, MIB)),
+        limit,
+        "nor 15 MiB and a 1 MiB output"
+    );
+    // A command frame over 4 MiB, refused before the transaction sees its unknown component.
+    let payload = vec![0; 4 * MIB];
+    let component = ComponentId(u32::MAX);
+    let spawn = move |h: &mut dyn Host| {
+        ignore(h.submit(&[Command::Spawn {
+            component,
+            payload: &payload,
+        }]))
+    };
+    assert_eq!(run_code(spawn), limit);
+
+    // A response over 4 MiB.
+    let (mut runtime, mut slot) = probe(Probe {
+        run: Box::new(lookups(1, 1, 0)),
+        plan: Vec::new(),
+    });
+    let asset = "a".repeat(4 * MIB);
+    let kind = DefinitionKind::Appearance { asset };
+    slot.as_mut().unwrap().definition = Some(Definition {
+        id: 1,
+        name: "t.p:a".into(),
+        kind,
+    });
+    assert_eq!(step(&mut runtime, &mut slot, 1)[0].code, FaultCode::Limit);
+
+    // The input state counts: 14 MiB of requests and a 1 MiB state fit on the first tick, but
+    // not once that state is the next invocation's input.
+    let rule = Box::new(lookups(7 * MIB / 2, 4, MIB));
+    let (mut runtime, mut slot) = probe(Probe {
+        run: rule,
+        plan: Vec::new(),
+    });
+    assert!(step(&mut runtime, &mut slot, 1).is_empty());
+    assert_eq!(step(&mut runtime, &mut slot, 2)[0].code, FaultCode::Limit);
 }

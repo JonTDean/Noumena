@@ -1,21 +1,19 @@
 //! Native rules reach the host through [`NativeHost`], which applies what guest imports apply:
-//! the shared request checks, the per-invocation call count (the output counting as one call),
-//! and a latch, so the first host fault refuses every later call and fails the invocation even
-//! if the rule ignores it. Commands arrive typed, so there is no frame to decode; the
+//! the shared request checks; the guest's call and transfer budget ([`CallBudget`]), with the
+//! same canonical charges for input, each request and response, and the output; and a latch, so
+//! the first host fault refuses every later call and fails the invocation even if the rule
+//! ignores it. Commands arrive typed, so they are charged at their encoded frame length; the
 //! transaction enforces their count, as for guests.
-//!
-//! Not yet matched (a v0.3 Task 6 gate): the guest's transfer byte budget, 4 MiB per call and
-//! 16 MiB per invocation, including the 4 MiB command-frame bound.
 mod host;
 
 use crate::runtime::{
-    HostSlot, InvocationHost, InvocationMeta,
+    CallBudget, HostSlot, InvocationHost, InvocationMeta,
     invoke::classify::{Diagnostic, check_input_state},
 };
 use noumena_mod_sdk::{
     Chunk, FaultCode, HostError, HostResult, Rule,
-    abi::{MAX_HOST_CALLS, MAX_STATE_BYTES},
-    schema::encode_footprint,
+    abi::{Command, MAX_STATE_BYTES, commands_wire_len},
+    schema::{encode_footprint, footprint_wire_len},
 };
 use std::{
     cell::{Cell, RefCell},
@@ -25,7 +23,7 @@ use std::{
 pub(super) struct NativeHost<'h, H> {
     host: &'h mut H,
     latched: RefCell<Option<HostError>>,
-    calls: Cell<usize>,
+    budget: RefCell<CallBudget>,
     in_host: Cell<bool>,
 }
 
@@ -35,11 +33,13 @@ impl<H> NativeHost<'_, H> {
         if let Some(fault) = self.latched.borrow().clone() {
             return Err(fault);
         }
-        self.calls.set(self.calls.get() + 1);
-        if self.calls.get() > MAX_HOST_CALLS {
-            return Err(self.latch(HostError::new(FaultCode::Limit, "host call count")));
-        }
-        Ok(())
+        let charged = self.budget.borrow_mut().charge_call();
+        charged.map_err(|err| self.latch(err))
+    }
+
+    pub(super) fn charge(&self, len: usize) -> HostResult<()> {
+        let charged = self.budget.borrow_mut().charge_bytes(len);
+        charged.map_err(|err| self.latch(err))
     }
 
     fn latch(&self, error: HostError) -> HostError {
@@ -59,41 +59,59 @@ impl<H> NativeHost<'_, H> {
         })
     }
 
-    /// Checks the rule's request outside the host, so only a panic inside `call` counts as a
-    /// host panic.
+    /// `before` checks and charges the request in the guest import's order, outside the host,
+    /// so only a panic inside `call` counts as a host panic; `after` sizes the response.
     pub(super) fn read<T>(
         &self,
-        check: impl FnOnce() -> HostResult<()>,
+        before: impl FnOnce() -> HostResult<()>,
         call: impl FnOnce(&H) -> HostResult<T>,
+        after: impl FnOnce(&T) -> usize,
     ) -> HostResult<T> {
         self.admit()?;
-        check().map_err(|err| self.latch(err))?;
+        before().map_err(|err| self.latch(err))?;
         self.in_host.set(true);
-        self.settle(call(&*self.host), true)
+        let value = self.settle(call(&*self.host), true)?;
+        self.charge(after(&value))?;
+        Ok(value)
     }
 
-    pub(super) fn write<T>(&mut self, call: impl FnOnce(&mut H) -> HostResult<T>) -> HostResult<T> {
+    /// Charges `commands` at their frame length, then applies `check` outside the host.
+    pub(super) fn write<T>(
+        &mut self,
+        commands: &[Command<'_>],
+        check: impl FnOnce() -> HostResult<()>,
+        call: impl FnOnce(&mut H) -> HostResult<T>,
+    ) -> HostResult<T> {
         self.admit()?;
+        self.charge(commands_wire_len(commands))?;
+        check().map_err(|err| self.latch(err))?;
         self.in_host.set(true);
         let result = call(&mut *self.host);
         self.settle(result, false)
     }
 }
 
-/// Runs one native rule call against the slot's host. A panic inside the rule is a `Trap`
-/// fault; a panic inside the trusted host is an engine failure and keeps unwinding, even when
-/// the rule caught it. As for a
-/// guest, a latched host fault outranks whatever the rule then did, including a panic.
+/// Runs one native rule call against the slot's host, charging `input` bytes first and the
+/// output (one call of `output` bytes) only on success, as a guest's publication is. A panic
+/// inside the rule is a `Trap` fault; a panic inside the trusted host is an engine failure and
+/// keeps unwinding, even when the rule caught it. As for a guest, a latched host fault outranks
+/// whatever the rule then did, including a panic.
 fn call<H: InvocationHost, T>(
     slot: &mut HostSlot<H>,
     meta: InvocationMeta<'_>,
+    input: usize,
     rule: impl FnOnce(&mut NativeHost<'_, H>) -> HostResult<T>,
+    output: impl FnOnce(&T) -> usize,
 ) -> Result<T, Diagnostic> {
     let host = (slot.as_mut()).expect("the host slot is occupied around every invocation");
+    let mut budget = CallBudget::default();
+    budget
+        .charge_bytes(input)
+        .map_err(|err| meta.host_fault(err))?;
     let mut native = NativeHost {
         host,
         latched: RefCell::new(None),
-        calls: Cell::new(0),
+        budget: RefCell::new(budget),
         in_host: Cell::new(false),
     };
     let outcome = catch_unwind(AssertUnwindSafe(|| rule(&mut native)));
@@ -106,13 +124,17 @@ fn call<H: InvocationHost, T>(
     if let Some(fault) = native.latched.into_inner() {
         return Err(meta.host_fault(fault));
     }
-    // The required output is one more host call, charged only on success, as a guest's
-    // publication is: a rule that fails after its last allowed call keeps its own fault.
+    let mut budget = native.budget.into_inner();
+    let published = |value: &T| {
+        budget.charge_call()?;
+        budget.charge_bytes(output(value))
+    };
     match outcome {
-        Ok(_) if native.calls.get() >= MAX_HOST_CALLS => {
-            Err(meta.host_fault(HostError::new(FaultCode::Limit, "host call count")))
-        }
-        other => other.map_err(|err| meta.host_fault(err)),
+        Ok(value) => match published(&value) {
+            Ok(()) => Ok(value),
+            Err(err) => Err(meta.host_fault(err)),
+        },
+        Err(err) => Err(meta.host_fault(err)),
     }
 }
 
@@ -124,13 +146,13 @@ fn checked_state(meta: InvocationMeta<'_>, state: Vec<u8>) -> Result<Vec<u8>, Di
     Ok(state)
 }
 
-/// Initializes a native rule's package, bounded as a guest's initialization is.
+/// Initializes a native rule's package, charged and bounded as a guest's initialization is.
 pub(super) fn initialize<H: InvocationHost>(
     slot: &mut HostSlot<H>,
     meta: InvocationMeta<'_>,
     rule: &(dyn Rule + Send + Sync),
 ) -> Result<Vec<u8>, Diagnostic> {
-    let state = call(slot, meta, |h| rule.initialize(h))?;
+    let state = call(slot, meta, 0, |h| rule.initialize(h), Vec::len)?;
     checked_state(meta, state)
 }
 
@@ -143,7 +165,9 @@ pub(super) fn plan<H: InvocationHost>(
     state: &[u8],
 ) -> Result<Vec<Chunk>, Diagnostic> {
     check_input_state(meta, state)?;
-    let chunks = call(slot, meta, |h| rule.plan(&*h, meta.system, state))?;
+    let input = meta.system.len() + state.len();
+    let plan = |h: &mut NativeHost<'_, H>| rule.plan(&*h, meta.system, state);
+    let chunks = call(slot, meta, input, plan, |c| footprint_wire_len(c.len()))?;
     encode_footprint(&chunks).map_err(|err| meta.host_fault(err))?;
     Ok(chunks)
 }
@@ -156,6 +180,8 @@ pub(super) fn run<H: InvocationHost>(
     state: &[u8],
 ) -> Result<Vec<u8>, Diagnostic> {
     check_input_state(meta, state)?;
-    let state = call(slot, meta, |h| rule.run(h, meta.system, state))?;
+    let input = meta.system.len() + state.len();
+    let run = |h: &mut NativeHost<'_, H>| rule.run(h, meta.system, state);
+    let state = call(slot, meta, input, run, Vec::len)?;
     checked_state(meta, state)
 }

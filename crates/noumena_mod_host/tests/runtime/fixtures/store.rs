@@ -27,6 +27,8 @@ pub struct StoreHost {
     pub panic_on_validate: bool,
     /// Panic inside `terrain`, as an engine invariant failure would.
     pub panic_on_terrain: bool,
+    /// Returned for every definition key; `None` when unset.
+    pub definition: Option<Definition>,
 }
 
 impl StoreHost {
@@ -42,6 +44,7 @@ impl StoreHost {
             fail_validate: false,
             panic_on_validate: false,
             panic_on_terrain: false,
+            definition: None,
         }
     }
 
@@ -73,7 +76,7 @@ impl PlanHost for StoreHost {
     }
 
     fn definitions(&self, keys: &[DefinitionKey]) -> HostResult<Vec<Option<Definition>>> {
-        Ok(vec![None; keys.len()])
+        Ok(vec![self.definition.clone(); keys.len()])
     }
 
     fn query(&self, query: Query) -> HostResult<Batch> {
