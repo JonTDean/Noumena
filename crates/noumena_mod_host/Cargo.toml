@@ -15,13 +15,13 @@ noumena_mod_sdk = { path = "../noumena_mod_sdk" }
 semver = { workspace = true, features = ["serde"] }
 serde.workspace = true
 toml.workspace = true
+wasmparser.workspace = true
 wasmtime = { workspace = true, features = ["component-model", "runtime", "cranelift", "std"] }
 xxhash-rust.workspace = true
 
 [dev-dependencies]
 stats_alloc.workspace = true
 tempfile.workspace = true
-wasmparser.workspace = true
 wat.workspace = true
 wit-component.workspace = true
 wit-parser.workspace = true

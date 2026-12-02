@@ -1,5 +1,5 @@
 //! Diagnostic text stays bounded whatever names a guest chooses, and guest-chosen text never
-//! decides a fault code.
+//! decides a fault code, at admission or at run time.
 use crate::fixtures::{CORE_STUB_ENTRYPOINTS, TestHost, compile_wat, core_server_wat};
 use crate::lifecycle::meta;
 use noumena_mod_host::runtime::{CompiledMod, HostSlot, MAX_DIAGNOSTIC_BYTES, SandboxEngine};
@@ -63,4 +63,8 @@ fn guest_function_names_cannot_choose_a_fault_code() {
            unreachable)",
     );
     assert_eq!(code, FaultCode::Trap);
+
+    // Feature words in an invalid name do not make a malformed component merely incompatible.
+    let (code, message) = admission_code(&engine, "(component (import \"threads!\" (func)))");
+    assert_eq!(code, FaultCode::Malformed, "{message}");
 }

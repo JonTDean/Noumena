@@ -7,6 +7,7 @@ pub(crate) use exports::{verify_client_exports, verify_server_exports};
 
 use crate::runtime::bounded_text;
 use noumena_mod_sdk::{FaultCode, HostError, HostResult};
+use wasmparser::{Validator, WasmFeatures};
 use wasmtime::{Engine, OutOfMemory, component::Component};
 
 pub const MAX_COMPONENT_BYTES: usize = 16 << 20;
@@ -31,24 +32,17 @@ pub(crate) fn compile_checked_component(
         if err.is::<OutOfMemory>() {
             return HostError::new(FaultCode::Memory, bounded_text(&err));
         }
-        let msg = bounded_text(&err);
-        let lower = msg.to_ascii_lowercase();
-        let incompatible = [
-            "support is not enabled",
-            "threads",
-            "shared memory",
-            "relaxed",
-            "unsupported",
-            "proposal",
-        ]
-        .iter()
-        .any(|needle| lower.contains(needle));
+        // Decided from the bytes, never from error text a guest's names can steer: a component
+        // that is valid once every proposal is enabled uses a feature this host disables.
+        let incompatible = Validator::new_with_features(WasmFeatures::all())
+            .validate_all(wasm_bytes)
+            .is_ok();
         let code = if incompatible {
             FaultCode::Incompatible
         } else {
             FaultCode::Malformed
         };
-        HostError::new(code, msg)
+        HostError::new(code, bounded_text(&err))
     })
 }
 
