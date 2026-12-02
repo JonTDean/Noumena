@@ -6,9 +6,13 @@
 use super::meta;
 use crate::fixtures::{
     BUMP_REALLOC, CORE_STUB_ENTRYPOINTS, TestHost, core_server_wat, core_server_wat_realloc,
+    packages::run_code as native_code,
 };
 use noumena_mod_host::runtime::{CompiledMod, HostSlot, SandboxEngine, fault_from_status};
-use noumena_mod_sdk::FaultCode;
+use noumena_mod_sdk::{
+    Bounds, ComponentId, Coord, EntityId, FaultCode, Host, Membership, SpatialQuery,
+    abi::{Command, MAX_COMMANDS},
+};
 
 const IMPORTS: &str = r#"
     (import "noumena:api/server@0.1.0" "get-context" (func $ctx (param i32)))
@@ -143,4 +147,43 @@ fn fault_codes_keep_their_guest_and_persisted_values() {
         assert_eq!(fault_from_status(value), Some(code));
     }
     assert_eq!(fault_from_status(0), None);
+}
+
+/// A native rule meets what decoding a guest's frame enforces, in the same order: a zero entity
+/// faults `InvalidId` before the transaction's own checks, and a spatial request's cursor is
+/// checked right after its limit, before the next request's.
+#[test]
+fn native_requests_fault_as_decoded_guest_frames_do() {
+    let origin = Coord { x: 0, y: 0, z: 0 };
+    let full = vec![
+        Command::Terrain {
+            position: origin,
+            tile: 0
+        };
+        MAX_COMMANDS
+    ];
+    let zero = Command::Despawn {
+        entity: EntityId::START,
+    };
+    let submit = move |h: &mut dyn Host| {
+        h.submit(&full)?;
+        // The transaction's command cap would refuse this frame, were it checked first.
+        h.submit(&[zero]).map(|_| Vec::new())
+    };
+    assert_eq!(native_code(submit), Some(FaultCode::InvalidId));
+    let query = move |after, limit| SpatialQuery {
+        component: ComponentId(0),
+        bounds: Bounds {
+            min: origin,
+            max: origin,
+        },
+        center: origin,
+        radius: 0,
+        membership: Membership::All,
+        after,
+        limit,
+    };
+    let requests = [query(Some(EntityId::START), 1), query(None, 0)];
+    let spatial = move |h: &mut dyn Host| h.spatial(&requests).map(|_| Vec::new());
+    assert_eq!(native_code(spatial), Some(FaultCode::InvalidId));
 }

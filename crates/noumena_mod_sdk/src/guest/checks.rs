@@ -2,8 +2,8 @@
 //! rules use these same checks, so both meet identical limits with identical fault codes.
 use super::{EventQuery, PathRequest, SpatialQuery};
 use crate::{
-    Batch, FaultCode, HostError, HostResult,
-    abi::{MAX_PATH_NODES, MAX_PATH_STEPS, MAX_PATHS, MAX_RECORDS, Records},
+    Batch, EntityId, FaultCode, HostError, HostResult,
+    abi::{Command, MAX_COMMANDS, MAX_PATH_NODES, MAX_PATH_STEPS, MAX_PATHS, MAX_RECORDS, Records},
 };
 
 fn limit(reason: &'static str) -> HostError {
@@ -54,11 +54,33 @@ pub fn spatial_limit(requested: &mut usize, request_limit: u32) -> HostResult<()
 }
 
 /// Every request check of one spatial call.
+/// Each request in turn: its limit against the call's record cap, then its `after` cursor,
+/// which names an entity and so is never zero.
 pub fn spatial(queries: &[SpatialQuery]) -> HostResult<()> {
     spatial_count(queries.len())?;
     let mut requested = 0;
     for query in queries {
         spatial_limit(&mut requested, query.limit)?;
+        if let Some(after) = query.after {
+            EntityId::new(after.get())?;
+        }
+    }
+    Ok(())
+}
+
+/// What decoding a command frame enforces, for commands that arrive typed: at most
+/// [`MAX_COMMANDS`], and in order, no command naming entity zero.
+pub fn commands(commands: &[Command<'_>]) -> HostResult<()> {
+    if commands.len() > MAX_COMMANDS {
+        return Err(limit("frame count"));
+    }
+    for command in commands {
+        if let Command::Despawn { entity }
+        | Command::Put { entity, .. }
+        | Command::Remove { entity, .. } = command
+        {
+            EntityId::new(entity.get())?;
+        }
     }
     Ok(())
 }
@@ -111,5 +133,46 @@ mod tests {
         assert!(refused(spatial_limit(&mut requested, 1)));
         assert!(refused(spatial_limit(&mut 0, 0)));
         assert!(refused(spatial_limit(&mut 0, u32::MAX)));
+    }
+
+    #[test]
+    fn requests_are_checked_in_the_order_a_guest_frame_decodes_them() {
+        let origin = crate::Coord { x: 0, y: 0, z: 0 };
+        let query = |after, limit| SpatialQuery {
+            component: crate::ComponentId(0),
+            bounds: crate::Bounds {
+                min: origin,
+                max: origin,
+            },
+            center: origin,
+            radius: 0,
+            membership: crate::Membership::All,
+            after,
+            limit,
+        };
+        let code = |r: HostResult<()>| r.unwrap_err().code;
+        let (zero, one) = (Some(EntityId::START), EntityId::new(1).ok());
+        assert!(spatial(&[query(one, 1)]).is_ok());
+        assert_eq!(
+            code(spatial(&[query(zero, 1), query(None, 0)])),
+            FaultCode::InvalidId
+        );
+        assert_eq!(
+            code(spatial(&[query(None, 0), query(zero, 1)])),
+            FaultCode::Limit
+        );
+
+        let despawn = |entity| Command::Despawn { entity };
+        assert!(commands(&[despawn(EntityId::new(1).unwrap())]).is_ok());
+        assert_eq!(
+            code(commands(&[despawn(EntityId::START)])),
+            FaultCode::InvalidId
+        );
+        let many = vec![despawn(EntityId::START); MAX_COMMANDS + 1];
+        assert_eq!(
+            code(commands(&many)),
+            FaultCode::Limit,
+            "the count decodes first"
+        );
     }
 }

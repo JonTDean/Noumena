@@ -13,6 +13,7 @@ use crate::runtime::{
 use noumena_mod_sdk::{
     Chunk, FaultCode, HostError, HostResult, Rule,
     abi::{Command, MAX_STATE_BYTES, commands_wire_len},
+    guest::checks,
     schema::{encode_footprint, footprint_wire_len},
 };
 use std::{
@@ -75,7 +76,8 @@ impl<H> NativeHost<'_, H> {
         Ok(value)
     }
 
-    /// Charges `commands` at their frame length, then applies `check` outside the host.
+    /// Charges `commands` at their frame length and checks them as a decoded frame, then applies
+    /// `check`, all outside the host.
     pub(super) fn write<T>(
         &mut self,
         commands: &[Command<'_>],
@@ -84,6 +86,8 @@ impl<H> NativeHost<'_, H> {
     ) -> HostResult<T> {
         self.admit()?;
         self.charge(commands_wire_len(commands))?;
+        // What decoding the guest's frame enforces, then the import's own check.
+        checks::commands(commands).map_err(|err| self.latch(err))?;
         check().map_err(|err| self.latch(err))?;
         self.in_host.set(true);
         let result = call(&mut *self.host);
