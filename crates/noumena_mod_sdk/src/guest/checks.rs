@@ -53,9 +53,8 @@ pub fn spatial_limit(requested: &mut usize, request_limit: u32) -> HostResult<()
     Ok(())
 }
 
-/// Every request check of one spatial call.
-/// Each request in turn: its limit against the call's record cap, then its `after` cursor,
-/// which names an entity and so is never zero.
+/// Every request check of one spatial call, each request in turn: its limit against the call's
+/// record cap, then its `after` cursor, which names an entity and so is never zero.
 pub fn spatial(queries: &[SpatialQuery]) -> HostResult<()> {
     spatial_count(queries.len())?;
     let mut requested = 0;

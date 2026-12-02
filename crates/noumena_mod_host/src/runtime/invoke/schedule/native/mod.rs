@@ -2,8 +2,8 @@
 //! the shared request checks; the guest's call and transfer budget ([`CallBudget`]), with the
 //! same canonical charges for input, each request and response, and the output; and a latch, so
 //! the first host fault refuses every later call and fails the invocation even if the rule
-//! ignores it. Commands arrive typed, so they are charged at their encoded frame length; the
-//! transaction enforces their count, as for guests.
+//! ignores it. Commands arrive typed, so they are charged at their encoded frame length, then
+//! checked as decoding a guest's frame checks them: their count, then their entity IDs.
 mod host;
 
 use crate::runtime::{
