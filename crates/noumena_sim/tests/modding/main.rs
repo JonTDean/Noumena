@@ -170,6 +170,22 @@ fn a_terrain_write_faults_its_system_and_commits_none_of_its_batch() {
 }
 
 #[test]
+fn plant_and_animal_records_are_unavailable_until_the_engine_serves_them() {
+    let rule = TestMod {
+        fern: true,
+        ..TestMod::default()
+    };
+    let mut app = app(rule);
+    ticks(&mut app, 1);
+    // A write commits none of its batch, and a read never answers from generic storage.
+    let unavailable = disabled(FaultCode::Unavailable, 1);
+    assert_eq!(status(&app, "t.m:sow"), unavailable);
+    assert_eq!(status(&app, "t.m:graze"), unavailable);
+    let storage = app.world().resource::<ModStorage>();
+    assert_eq!(storage.components.live_entity_count(), 0, "nor the note");
+}
+
+#[test]
 fn base_species_default_to_the_base_package_ids_by_stable_name() {
     let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content/base");
     let set = PackageSet::load(&[base]).expect("the base package");

@@ -3,23 +3,24 @@
 //! stages each invocation in one transaction that commits only through the scheduler.
 //!
 //! This slice serves context, world metadata, definitions, random numbers, and generic mod
-//! components and events. Terrain reads and writes, spatial and path services answer
-//! `Unavailable` until their engine services land.
+//! components and events. Terrain reads and writes, plant and animal records (which the engine
+//! holds natively), spatial and path services answer `Unavailable` until their engine services
+//! land, so nothing is accepted and then lost or answered from the wrong store.
 mod lease;
 pub(crate) use lease::Lease;
 
 use bevy_ecs::prelude::Resource;
 use noumena_mod_host::{
-    package::PackageSet,
+    package::{PackageSet, Registry},
     runtime::{InvocationHost, InvocationMeta, deterministic_random},
     storage::{ComponentStore, EventLog, Transaction, ValidatedTransaction},
 };
 use noumena_mod_sdk::{
-    Batch, Context, Coord, FaultCode, Host, HostError, HostResult, PathOutcome, PathRequest,
-    PlanHost, Query, Receipt, SpatialQuery, WorldInfo,
+    Batch, ComponentId, Context, Coord, FaultCode, Host, HostError, HostResult, PathOutcome,
+    PathRequest, PlanHost, Query, Receipt, SpatialQuery, WorldInfo,
     abi::Command,
     guest::{Event, EventQuery},
-    schema::{Definition, DefinitionKey},
+    schema::{Definition, DefinitionKey, SchemaKind},
 };
 use noumena_world::MaterialRegistry;
 use std::sync::Arc;
@@ -66,6 +67,12 @@ impl EngineAdapter {
     }
 }
 
+/// Whether the engine holds `component`'s records natively: plant and animal records.
+fn native(registry: &Registry, component: ComponentId) -> bool {
+    let kind = registry.component(component).map(|(_, schema)| schema.kind);
+    matches!(kind, Some(SchemaKind::Plant | SchemaKind::Animal))
+}
+
 impl PlanHost for EngineAdapter {
     fn context(&self) -> HostResult<Context> {
         let (seed, tick) = (self.seed, self.tick);
@@ -83,6 +90,9 @@ impl PlanHost for EngineAdapter {
 
     fn query(&self, query: Query) -> HostResult<Batch> {
         let (store, registry) = (&self.storage.components, self.packages.registry());
+        if native(registry, query.component) {
+            return Self::unavailable("native record access");
+        }
         match &self.staged {
             Some(txn) => txn.query(store, registry, query),
             None => store.query(registry, query),
@@ -122,9 +132,15 @@ impl Host for EngineAdapter {
         let txn = self.staged.as_mut().ok_or_else(missing)?;
         let (storage, registry) = (&self.storage, self.packages.registry());
         let (components, events) = (&storage.components, &storage.events);
-        // Refused until terrain services land, so no terrain edit is accepted and then lost.
-        let admit = |command: &Command<'_>| match command {
+        let admit = |command: &Command<'_>| match *command {
             Command::Terrain { .. } => Self::unavailable("terrain writes"),
+            Command::Spawn { component, .. }
+            | Command::Put { component, .. }
+            | Command::Remove { component, .. }
+                if native(registry, component) =>
+            {
+                Self::unavailable("native record access")
+            }
             _ => Ok(()),
         };
         txn.submit_with(components, events, registry, commands, admit)

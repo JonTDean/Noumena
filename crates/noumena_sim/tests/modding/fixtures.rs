@@ -1,7 +1,7 @@
 //! A native test mod, `t.m`, installed over the engine adapter in a small world. Its plants
 //! systems `far` and `sow` and its animals system `graze` log each run and append the tick to
 //! the package state; `sow` also spawns one `t.m:note`, and `graze` appends 100 plus the notes
-//! it finds instead.
+//! it finds instead. `t.m:fern` is a plant-kind component, so the engine holds its records.
 use bevy_app::App;
 use noumena_mod_host::{
     package::PackageSet,
@@ -26,11 +26,17 @@ const DATA: &str = "[[definitions]]
 id = 't.m:note'
 kind = 'component'
 schema = { kind = 'opaque', version = 1, max_bytes = 64 }
+
+[[definitions]]
+id = 't.m:fern'
+kind = 'component'
+schema = { kind = 'plant', version = 1, max_bytes = 40 }
 ";
 
 /// Each run as (tick, system); footprints by system; a system whose plan fails; a system and the
 /// code its run fails with; whether `sow` spawns nothing; whether it also edits terrain; whether
-/// every system leaves package state unchanged.
+/// every system leaves package state unchanged; and whether `sow` also spawns a fern record and
+/// `graze` reads ferns instead of notes.
 #[derive(Clone, Default)]
 pub struct TestMod {
     pub log: Arc<Mutex<Vec<(u64, String)>>>,
@@ -40,6 +46,7 @@ pub struct TestMod {
     pub quiet: bool,
     pub terraform: bool,
     pub silent: bool,
+    pub fern: bool,
 }
 
 impl TestMod {
@@ -73,16 +80,24 @@ impl Rule for TestMod {
         if let Some((_, code)) = self.fail_run.filter(|(failing, _)| *failing == system) {
             return Err(HostError::new(code, "scripted run"));
         }
-        let component = note(host)?;
+        let (component, fern) = (named(host, "t.m:note")?, named(host, "t.m:fern")?);
         if system == "t.m:sow" && !self.quiet {
             let payload = &[tick as u8; 8];
-            let spawn = Command::Spawn { component, payload };
+            let mut batch = vec![Command::Spawn { component, payload }];
             let (position, tile) = (Coord { x: 0, y: 0, z: 0 }, 0);
-            match self.terraform {
-                true => host.submit(&[spawn, Command::Terrain { position, tile }])?,
-                false => host.submit(&[spawn])?,
-            };
+            if self.terraform {
+                batch.push(Command::Terrain { position, tile });
+            }
+            if self.fern {
+                let payload = &[0; 40];
+                batch.push(Command::Spawn {
+                    component: fern,
+                    payload,
+                });
+            }
+            host.submit(&batch)?;
         }
+        let component = if self.fern { fern } else { component };
         if system == "t.m:graze" {
             let (after, limit, due, bounds) = (EntityId::START, 64, None, None);
             let found = host.query(Query {
@@ -103,10 +118,10 @@ impl Rule for TestMod {
     }
 }
 
-fn note(host: &(impl PlanHost + ?Sized)) -> HostResult<ComponentId> {
-    let note = host.definitions(&[DefinitionKey::Name("t.m:note".into())])?;
+fn named(host: &(impl PlanHost + ?Sized), name: &str) -> HostResult<ComponentId> {
+    let found = host.definitions(&[DefinitionKey::Name(name.into())])?;
     Ok(ComponentId(
-        note[0].as_ref().expect("a defined component").id,
+        found[0].as_ref().expect("a defined component").id,
     ))
 }
 
