@@ -1,0 +1,139 @@
+//! A native test mod, `t.m`, installed over the engine adapter in a small world. Its plants
+//! systems `far` and `sow` and its animals system `graze` log each run and append the tick to
+//! the package state; `sow` also spawns one `t.m:note`, and `graze` appends 100 plus the notes
+//! it finds instead.
+use bevy_app::App;
+use noumena_mod_host::{
+    package::PackageSet,
+    runtime::{NativeRule, Runtime, SandboxEngine},
+};
+use noumena_mod_sdk::{
+    Chunk, ComponentId, EntityId, FaultCode, Host, HostError, HostResult, MigrationHost, PlanHost,
+    Query, Rule,
+    abi::{Command, Records},
+    schema::DefinitionKey,
+};
+use noumena_sim::{ModPlugin, SimPlugin, TickPacing, WorldPlugin, install_mods};
+use noumena_world::WorldConfig;
+use std::{
+    collections::BTreeMap,
+    fs,
+    sync::{Arc, Mutex},
+};
+
+pub const SEED: u64 = 7;
+const DATA: &str = "[[definitions]]
+id = 't.m:note'
+kind = 'component'
+schema = { kind = 'opaque', version = 1, max_bytes = 64 }
+";
+
+/// Each run as (tick, system); footprints by system; a system whose plan fails; a system and the
+/// code its run fails with; whether `sow` spawns nothing.
+#[derive(Clone, Default)]
+pub struct TestMod {
+    pub log: Arc<Mutex<Vec<(u64, String)>>>,
+    pub footprints: BTreeMap<&'static str, Vec<Chunk>>,
+    pub fail_plan: Option<&'static str>,
+    pub fail_run: Option<(&'static str, FaultCode)>,
+    pub quiet: bool,
+}
+
+impl TestMod {
+    pub fn runs(&self) -> Vec<(u64, String)> {
+        self.log.lock().unwrap().clone()
+    }
+}
+
+impl Rule for TestMod {
+    fn initialize(&self, _: &mut dyn Host) -> HostResult<Vec<u8>> {
+        Ok(Vec::new())
+    }
+
+    fn plan(&self, _: &dyn PlanHost, system: &str, _: &[u8]) -> HostResult<Vec<Chunk>> {
+        if self.fail_plan == Some(system) {
+            return Err(HostError::new(FaultCode::InvalidId, "scripted plan"));
+        }
+        Ok(self.footprints.get(system).cloned().unwrap_or_default())
+    }
+
+    fn run(&self, host: &mut dyn Host, system: &str, state: &[u8]) -> HostResult<Vec<u8>> {
+        let tick = host.context()?.tick;
+        self.log.lock().unwrap().push((tick, system.to_owned()));
+        if let Some((_, code)) = self.fail_run.filter(|(failing, _)| *failing == system) {
+            return Err(HostError::new(code, "scripted run"));
+        }
+        let component = note(host)?;
+        if system == "t.m:sow" && !self.quiet {
+            let payload = &[tick as u8; 8];
+            host.submit(&[Command::Spawn { component, payload }])?;
+        }
+        if system == "t.m:graze" {
+            let (after, limit, due, bounds) = (EntityId::START, 64, None, None);
+            let found = host.query(Query {
+                component,
+                after,
+                limit,
+                due,
+                bounds,
+            })?;
+            let notes = Records::decode(&found.bytes)?.iter().len();
+            return Ok([state, &[100 + notes as u8]].concat());
+        }
+        Ok([state, &[tick as u8]].concat())
+    }
+
+    fn migrate(&self, _: &mut dyn MigrationHost, _: u32, _: u32, s: &[u8]) -> HostResult<Vec<u8>> {
+        Ok(s.to_vec())
+    }
+}
+
+fn note(host: &(impl PlanHost + ?Sized)) -> HostResult<ComponentId> {
+    let note = host.definitions(&[DefinitionKey::Name("t.m:note".into())])?;
+    Ok(ComponentId(
+        note[0].as_ref().expect("a defined component").id,
+    ))
+}
+
+fn packages() -> PackageSet {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let root = dir.path().join("t.m");
+    fs::create_dir_all(&root).expect("package dir");
+    fs::write(root.join("data.toml"), DATA).expect("data file");
+    let mut manifest = "id = 't.m'\nversion = '1.0.0'\napi = { major = 0, minor = 1 }\n".to_owned();
+    manifest.push_str("data = ['data.toml']\n");
+    for (id, phase) in [("far", "plants"), ("sow", "plants"), ("graze", "animals")] {
+        manifest.push_str(&format!(
+            "\n[[systems]]\nid = 't.m:{id}'\nphase = '{phase}'\n"
+        ));
+    }
+    fs::write(root.join("package.toml"), manifest).expect("manifest");
+    PackageSet::load(&[root]).expect("valid package set")
+}
+
+/// A 4 by 4 chunk world with `rule` installed as `t.m`.
+pub fn app(rule: TestMod) -> App {
+    let config = WorldConfig {
+        width: 128,
+        depth: 128,
+        ..WorldConfig::default()
+    };
+    let mut app = App::new();
+    app.add_plugins((
+        bevy_time::TimePlugin,
+        SimPlugin {
+            seed: SEED,
+            pacing: TickPacing::Unlimited,
+            max_ticks: None,
+        },
+        WorldPlugin { seed: SEED, config },
+        ModPlugin,
+    ));
+    let set = packages();
+    let engine = SandboxEngine::new().expect("sandbox engine");
+    let natives = BTreeMap::from([("t.m".to_owned(), Box::new(rule) as NativeRule)]);
+    let runtime = Runtime::from_package_set(&engine, &set, natives).expect("runtime");
+    let faults = install_mods(app.world_mut(), runtime, Arc::new(set));
+    assert!(faults.is_empty(), "{faults:?}");
+    app
+}

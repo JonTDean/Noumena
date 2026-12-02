@@ -13,6 +13,8 @@ noumena_save = { path = "../noumena_save" }
 noumena_navigation = { path = "../noumena_navigation" }
 noumena_core = { path = "../noumena_core" }
 noumena_world = { path = "../noumena_world" }
+noumena_mod_host = { path = "../noumena_mod_host" }
+noumena_mod_sdk = { path = "../noumena_mod_sdk" }
 bevy_app.workspace = true
 bevy_ecs.workspace = true
 bevy_math.workspace = true
@@ -34,3 +36,7 @@ harness = false
 [[test]]
 name = "ecology"
 path = "tests/ecology/main.rs"
+
+[[test]]
+name = "modding"
+path = "tests/modding/main.rs"

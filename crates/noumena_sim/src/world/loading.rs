@@ -4,6 +4,7 @@ use std::collections::BTreeSet;
 use crate::{
     SimSpeed, ViewChunks,
     ecology::{EcologyConfig, EcologyState},
+    world::modding,
 };
 use bevy_ecs::prelude::*;
 use bevy_math::IVec3;
@@ -44,15 +45,22 @@ pub(crate) fn prepare_tick(world: &mut World, next_tick: u64) -> Result<(), Stri
     if let Some(error) = world.get_resource::<WorldReadError>() {
         return Err(error.0.clone());
     }
-    let Some(store) = world.get_resource::<ChunkStore>() else {
+    if !world.contains_resource::<ChunkStore>() {
         return Ok(());
-    };
+    }
     let domains = crate::ecology::tiers::terrain::domains(world, next_tick)?;
+    // Mods plan read-only first; their plan faults commit only if the whole tick is admitted.
+    let mods = modding::plan(world, next_tick)?;
+    let store = world.resource::<ChunkStore>();
     if store.pending_chunks() != 0 || !store.unchecked_compressed().is_empty() {
         let required = domains.values().flat_map(|b| b.required_chunks()).collect();
         prepare_encoding(world, next_tick, required)?;
     }
-    crate::ecology::tiers::terrain::prepare(world, domains)
+    crate::ecology::tiers::terrain::prepare(world, domains)?;
+    if let Some(pass) = mods {
+        modding::commit(world, pass);
+    }
+    Ok(())
 }
 
 fn prepare_encoding(

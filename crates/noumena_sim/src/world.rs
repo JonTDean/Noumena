@@ -3,6 +3,7 @@
 //! lifecycle pass in [`WorldSet::Lifecycle`].
 
 pub(crate) mod loading;
+pub mod modding;
 pub use loading::{WorldReadError, record_read_error};
 
 use std::collections::BTreeSet;

@@ -1,0 +1,137 @@
+//! Mods in the simulation, through a native test mod over the engine adapter: systems run by
+//! phase in each tick and commit into the hashed state; a refused tick commits nothing; mods
+//! never resume behind their last tick; and a watchdog fault pauses the simulation.
+mod fixtures;
+
+use bevy_app::App;
+use bevy_math::IVec3;
+use fixtures::{SEED, TestMod, app};
+use noumena_core::SimTick;
+use noumena_mod_host::runtime::SystemStatus;
+use noumena_mod_sdk::FaultCode;
+use noumena_sim::{
+    ModDiagnostics, ModRuntime, ModStorage, ModWatchdog, SimSpeed, ViewChunks, WorldReadError,
+    reset_clock, run_tick, world_state_hash,
+};
+use noumena_world::{ChunkCoord, ChunkStore};
+
+fn ticks(app: &mut App, count: u64) {
+    for _ in 0..count {
+        assert!(
+            run_tick(app.world_mut()),
+            "{:?}",
+            app.world().get_resource::<WorldReadError>()
+        );
+    }
+}
+
+fn status(app: &App, system: &str) -> Option<SystemStatus> {
+    app.world().resource::<ModRuntime>().state().system(system)
+}
+
+fn disabled(code: FaultCode, tick: u64) -> Option<SystemStatus> {
+    Some(SystemStatus::Disabled { code, tick })
+}
+
+fn faults(app: &App) -> Vec<FaultCode> {
+    let kept = &app.world().resource::<ModDiagnostics>().0;
+    kept.iter().map(|fault| fault.code).collect()
+}
+
+#[test]
+fn mod_systems_run_by_phase_each_tick_and_commit_into_the_hashed_state() {
+    let run = |rule: TestMod| {
+        let mut app = app(rule.clone());
+        ticks(&mut app, 2);
+        (app, rule.runs())
+    };
+    let (mut first, runs) = run(TestMod::default());
+    for tick in [1, 2] {
+        let systems: Vec<_> = (runs.iter())
+            .filter(|(at, _)| *at == tick)
+            .map(|(_, system)| system.as_str())
+            .collect();
+        assert_eq!(systems, ["t.m:far", "t.m:sow", "t.m:graze"], "tick {tick}");
+    }
+    let storage = first.world().resource::<ModStorage>();
+    assert_eq!(storage.components.live_entity_count(), 2);
+    let state = first.world().resource::<ModRuntime>().state();
+    assert_eq!(
+        state.package("t.m"),
+        Some(&[1, 1, 101, 2, 2, 102][..]),
+        "committed reads"
+    );
+    let (mut second, _) = run(TestMod::default());
+    let hash = world_state_hash(first.world_mut());
+    assert_eq!(hash, world_state_hash(second.world_mut()));
+    // Component storage and system statuses each reach the hash.
+    let quiet = TestMod {
+        quiet: true,
+        ..TestMod::default()
+    };
+    assert_ne!(hash, world_state_hash(run(quiet).0.world_mut()));
+    let failing = TestMod {
+        fail_run: Some(("t.m:graze", FaultCode::InvalidId)),
+        ..TestMod::default()
+    };
+    let (mut third, _) = run(failing);
+    assert_eq!(
+        status(&third, "t.m:graze"),
+        disabled(FaultCode::InvalidId, 1)
+    );
+    assert_eq!(faults(&third), [FaultCode::InvalidId]);
+    assert_ne!(hash, world_state_hash(third.world_mut()));
+}
+
+#[test]
+fn a_tick_refused_at_admission_commits_no_plan_fault_and_runs_no_mod() {
+    let rule = TestMod {
+        fail_plan: Some("t.m:far"),
+        ..TestMod::default()
+    };
+    let mut app = app(rule.clone());
+    let damaged = ChunkCoord(IVec3::new(2, 2, 0));
+    app.world_mut()
+        .resource_mut::<ViewChunks>()
+        .0
+        .insert(damaged);
+    let mut store = app.world_mut().resource_mut::<ChunkStore>();
+    store.insert_loaded(damaged, noumena_world::Chunk::Compressed(vec![1, 2, 3]));
+    store.settle(damaged);
+    assert!(!run_tick(app.world_mut()));
+    assert!(app.world().contains_resource::<WorldReadError>());
+    assert_eq!(app.world().resource::<SimTick>().get(), 0);
+    assert_eq!(status(&app, "t.m:far"), Some(SystemStatus::Enabled));
+    assert!(faults(&app).is_empty() && rule.runs().is_empty());
+    let storage = app.world().resource::<ModStorage>();
+    assert_eq!(storage.components.live_entity_count(), 0);
+    let events = storage.events.current_tick();
+    assert_eq!(events, 0, "planning never moves the event log");
+}
+
+#[test]
+fn moving_the_clock_back_refuses_ticks_until_mods_are_reinstalled() {
+    let rule = TestMod::default();
+    let mut app = app(rule.clone());
+    ticks(&mut app, 2);
+    reset_clock(app.world_mut(), SEED, 1, SimSpeed::X1);
+    assert!(!run_tick(app.world_mut()));
+    let error = app.world().resource::<WorldReadError>();
+    assert!(error.0.contains("reinstalled"), "{error:?}");
+    assert_eq!(app.world().resource::<SimTick>().get(), 1);
+    assert_eq!(rule.runs().len(), 6);
+}
+
+#[test]
+fn a_watchdog_fault_disables_its_system_and_pauses_the_simulation() {
+    let rule = TestMod {
+        fail_run: Some(("t.m:graze", FaultCode::Watchdog)),
+        ..TestMod::default()
+    };
+    let mut app = app(rule);
+    ticks(&mut app, 1);
+    assert_eq!(status(&app, "t.m:graze"), disabled(FaultCode::Watchdog, 1));
+    let watchdog = app.world().resource::<ModWatchdog>();
+    assert_eq!(watchdog.0.system, "t.m:graze");
+    assert_eq!(*app.world().resource::<SimSpeed>(), SimSpeed::Paused);
+}

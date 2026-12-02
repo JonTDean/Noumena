@@ -4644,6 +4644,8 @@ dependencies = [
  "bevy_time",
  "criterion",
  "noumena_core",
+ "noumena_mod_host",
+ "noumena_mod_sdk",
  "noumena_navigation",
  "noumena_save",
  "noumena_world",

@@ -18,6 +18,10 @@ pub use tick::{
     CLOCK_EXHAUSTED, ClockExhausted, MAX_CATCHUP_TICKS, SimSpeed, SimTickSchedule, SimUpdateSet,
     TickPacing, reset_clock, run_tick, simulation_error,
 };
+pub use world::modding::{
+    EngineAdapter, MAX_MOD_DIAGNOSTICS, ModDiagnostics, ModPlugin, ModRuntime, ModSet, ModStorage,
+    ModWatchdog, install_mods,
+};
 pub use world::{ViewChunks, WorldPlugin, WorldReadError, WorldSet, record_read_error};
 
 /// Adds the simulation: seed, tick counter, random streams, speed (1×), the tick schedule (with
