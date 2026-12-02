@@ -47,6 +47,10 @@ pub fn save_world(world: &mut World, path: &Path, view: IVec3) -> Result<(), Str
     if let Some(error) = world.get_resource::<noumena_sim::WorldReadError>() {
         return Err(error.0.clone());
     }
+    // Format 2 holds no mod state: refuse rather than save the world without it.
+    if world.contains_resource::<noumena_sim::ModRuntime>() {
+        return Err("saving a world with mods installed needs save format 3".into());
+    }
     let result = {
         let mut store = world.resource_mut::<ChunkStore>();
         let coords: Vec<_> = store.modified().map(|(coord, _)| coord).collect();

@@ -8,8 +8,29 @@ mod replay;
 mod stream;
 use crate::support::{Server, config};
 use bevy_math::IVec3;
+use noumena_mod_host::{
+    package::PackageSet,
+    runtime::{Runtime, SandboxEngine},
+};
 use noumena_server::{ClientMessage, load_world, save_world};
 use noumena_sim::ecology::{EcologyState, RequestedView};
+use std::{collections::BTreeMap, sync::Arc};
+
+/// Format 2 holds no mod state, so a world with mods installed is refused before anything is
+/// written, rather than saved without it.
+#[test]
+fn a_world_with_mods_installed_is_refused_before_anything_is_written() {
+    let mut server = Server::new(&config());
+    let set = PackageSet::load(&[]).expect("no packages");
+    let engine = SandboxEngine::new().expect("sandbox engine");
+    let runtime = Runtime::from_package_set(&engine, &set, BTreeMap::new()).expect("runtime");
+    noumena_sim::install_mods(server.app.world_mut(), runtime, Arc::new(set));
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("world.noumena");
+    let error = save_world(server.app.world_mut(), &path, IVec3::ZERO).unwrap_err();
+    assert!(error.contains("format 3"), "{error}");
+    assert!(!path.exists(), "nothing written");
+}
 
 #[test]
 fn new_world_seeds_both_populations_and_load_restores_the_saved_tier() {

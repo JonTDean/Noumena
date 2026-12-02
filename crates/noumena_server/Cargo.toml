@@ -30,6 +30,7 @@ ctrlc.workspace = true
 serde.workspace = true
 
 [dev-dependencies]
+noumena_mod_host = { path = "../noumena_mod_host" }
 assert_cmd.workspace = true
 predicates.workspace = true
 postcard.workspace = true

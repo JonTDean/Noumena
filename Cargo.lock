@@ -4625,6 +4625,7 @@ dependencies = [
  "ctrlc",
  "noumena_core",
  "noumena_liquid",
+ "noumena_mod_host",
  "noumena_save",
  "noumena_sim",
  "noumena_world",
