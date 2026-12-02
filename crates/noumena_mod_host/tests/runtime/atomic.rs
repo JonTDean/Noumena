@@ -3,7 +3,7 @@
 use crate::fixtures::{
     CORE_STUB_ENTRYPOINTS, STUB_ENTRYPOINTS, core_server_wat,
     packages::{Pkg, load, system},
-    server_wat,
+    server_wat, step,
     store::StoreHost,
 };
 use noumena_mod_host::runtime::{HostSlot, Runtime, SandboxEngine, SystemStatus};
@@ -71,14 +71,19 @@ fn scenario(bad: impl Fn(u32) -> Vec<u8>) -> (Runtime<StoreHost>, HostSlot<Store
     let engine = SandboxEngine::new().expect("sandbox engine");
     let mut runtime = Runtime::from_package_set(&engine, &set, BTreeMap::new()).expect("runtime");
     let mut slot = HostSlot::new(StoreHost::new(set, 1));
-    assert!(runtime.initialize(&mut slot, 1).is_empty());
+    assert!(
+        runtime
+            .initialize(&mut slot, 1)
+            .expect("occupied slot")
+            .is_empty()
+    );
     (runtime, slot)
 }
 
 #[test]
 fn a_trap_after_a_staged_spawn_commits_nothing() {
     let (mut runtime, mut slot) = scenario(|note| spawner(note, "unreachable"));
-    let faults = runtime.run(&mut slot, 1);
+    let faults = step(&mut runtime, &mut slot, 1);
     assert_eq!(faults.len(), 1);
     let disabled = SystemStatus::Disabled {
         code: FaultCode::Trap,
@@ -110,7 +115,7 @@ fn a_cleanup_trap_discards_the_published_state() {
         server_wat("", "", "", "", &body, Some("cleanup"))
     };
     let (mut runtime, mut slot) = scenario(cleanup_traps);
-    let faults = runtime.run(&mut slot, 1);
+    let faults = step(&mut runtime, &mut slot, 1);
     assert_eq!(faults[0].code, FaultCode::Trap);
     assert_eq!(runtime.state().package("t.bad"), Some(&[][..]));
 }
@@ -132,7 +137,7 @@ fn guest_instances_carry_no_hidden_state_between_calls() {
     };
     let (mut runtime, mut slot) = scenario(counter);
     for tick in 1..=3 {
-        assert!(runtime.run(&mut slot, tick).is_empty());
+        assert!(step(&mut runtime, &mut slot, tick).is_empty());
         assert_eq!(
             runtime.state().package("t.bad"),
             Some(&[1][..]),
@@ -146,7 +151,7 @@ fn repeated_runs_with_faults_hash_identically_without_invoking_rules() {
     let hashes = || {
         let (mut runtime, mut slot) = scenario(|note| spawner(note, "unreachable"));
         let initial = runtime.state().fingerprint();
-        runtime.run(&mut slot, 1);
+        step(&mut runtime, &mut slot, 1);
         let store = slot.into_inner().expect("host").store.fingerprint();
         // The host is gone, so reading and hashing the state cannot invoke any rule.
         (initial, runtime.state().fingerprint(), store)

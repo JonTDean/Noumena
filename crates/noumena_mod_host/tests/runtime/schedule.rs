@@ -2,6 +2,7 @@
 //! never run, and a fault disables only its own system and keeps committed package state.
 use crate::fixtures::{
     packages::{Pkg, load, system},
+    step,
     store::StoreHost,
 };
 use noumena_mod_host::{
@@ -119,7 +120,7 @@ pub(crate) fn runtime(a: Scripted, b: Scripted) -> (Runtime<StoreHost>, HostSlot
     let engine = SandboxEngine::new().expect("sandbox engine");
     let mut runtime = Runtime::from_package_set(&engine, &set, natives).expect("runtime");
     let mut slot = HostSlot::new(StoreHost::new(set, 0));
-    runtime.initialize(&mut slot, 0);
+    runtime.initialize(&mut slot, 0).expect("occupied slot");
     (runtime, slot)
 }
 
@@ -133,7 +134,7 @@ fn systems_run_in_schedule_order_and_replaced_systems_never_run() {
     for _ in 0..2 {
         let rule = Scripted::default();
         let (mut runtime, mut slot) = runtime(rule.clone(), rule.clone());
-        assert!(runtime.run(&mut slot, 1).is_empty());
+        assert!(step(&mut runtime, &mut slot, 1).is_empty());
         let schedule = slot.as_ref().unwrap().set.systems().to_vec();
         let log = rule.log.lock().unwrap().clone();
         assert_eq!(log, schedule);
@@ -157,7 +158,7 @@ fn a_failed_initialization_disables_only_its_package() {
         disabled(FaultCode::InvalidTransition, 0)
     );
     assert_eq!(state.system("t.b:grow"), Some(SystemStatus::Enabled));
-    assert!(runtime.run(&mut slot, 1).is_empty());
+    assert!(step(&mut runtime, &mut slot, 1).is_empty());
     assert!(broken.log.lock().unwrap().is_empty());
 }
 
@@ -168,7 +169,7 @@ fn a_fault_keeps_committed_package_state_and_skips_only_that_system() {
         ..Scripted::default()
     };
     let (mut runtime, mut slot) = runtime(a.clone(), Scripted::default());
-    let faults = runtime.run(&mut slot, 1);
+    let faults = step(&mut runtime, &mut slot, 1);
     assert_eq!(faults.len(), 1);
     assert_eq!(
         runtime.state().system("t.a:zeta"),
@@ -177,28 +178,29 @@ fn a_fault_keeps_committed_package_state_and_skips_only_that_system() {
     // `seed` committed [0] -> [0, 1]; `zeta` faulted without changing it.
     assert_eq!(runtime.state().package("t.a"), Some(&[0, 1][..]));
     a.log.lock().unwrap().clear();
-    assert!(runtime.run(&mut slot, 2).is_empty());
+    assert!(step(&mut runtime, &mut slot, 2).is_empty());
     assert_eq!(runtime.state().package("t.a"), Some(&[0, 1, 2][..]));
     assert_eq!(*a.log.lock().unwrap(), ["t.a:seed"]);
 }
 
 #[test]
-fn plan_faults_take_effect_only_when_committed() {
+fn plan_faults_take_effect_only_when_committed_and_the_first_fault_stands() {
     let a = Scripted {
         fail_plan: Some("t.a:seed"),
         ..Scripted::default()
     };
     let (mut runtime, mut slot) = runtime(a, Scripted::default());
-    let pass = runtime.plan(&mut slot, 1);
-    assert_eq!(pass.faults.len(), 1);
-    assert_eq!(pass.footprints.len(), 3);
+    let first = runtime.plan(&mut slot, 1).expect("occupied slot");
+    let second = runtime.plan(&mut slot, 2).expect("occupied slot");
+    assert_eq!((first.faults.len(), first.footprints.len()), (1, 3));
+    let enabled = Some(SystemStatus::Enabled);
+    assert_eq!(runtime.state().system("t.a:seed"), enabled);
+    assert_eq!(runtime.commit_plan(first).tick(), 1);
+    runtime.commit_plan(second);
+    let seed = runtime.state().system("t.a:seed");
     assert_eq!(
-        runtime.state().system("t.a:seed"),
-        Some(SystemStatus::Enabled)
-    );
-    runtime.commit_plan(&pass);
-    assert_eq!(
-        runtime.state().system("t.a:seed"),
-        disabled(FaultCode::Footprint, 1)
+        seed,
+        disabled(FaultCode::Footprint, 1),
+        "a later fault never rewrites it"
     );
 }

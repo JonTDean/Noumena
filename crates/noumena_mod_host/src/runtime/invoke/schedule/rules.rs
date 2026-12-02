@@ -7,7 +7,7 @@ use crate::runtime::{
     invoke::classify::{Diagnostic, check_input_state},
 };
 use noumena_mod_sdk::{
-    Chunk, FaultCode, HostResult, Rule, abi::MAX_STATE_BYTES, schema::encode_footprint,
+    Chunk, FaultCode, HostError, HostResult, Rule, abi::MAX_STATE_BYTES, schema::encode_footprint,
 };
 
 /// A package's server rule.
@@ -108,33 +108,39 @@ impl<H: InvocationHost> Drop for Staged<'_, H> {
 }
 
 /// Runs `call` in a fresh transaction, committing it only when `commit` is set, the call
-/// succeeded and the host validates every staged delta.
+/// succeeded and the host validates every staged delta. Callers check the slot first, and every
+/// invocation path returns the host to it, so a missing host here is an engine failure.
 pub(super) fn invoke<H: InvocationHost, T>(
     slot: &mut HostSlot<H>,
     meta: InvocationMeta<'_>,
     commit: bool,
     call: impl FnOnce(&mut HostSlot<H>) -> Result<T, Diagnostic>,
 ) -> Result<T, Diagnostic> {
-    let empty = || meta.fault(FaultCode::Protocol, "host slot is empty");
-    slot.as_mut().ok_or_else(empty)?.begin(meta);
+    const OCCUPIED: &str = "the host slot is occupied around every invocation";
+    slot.as_mut().expect(OCCUPIED).begin(meta);
     let mut staged = Staged { slot, open: true };
     let outcome = call(staged.slot);
+    let host = staged.slot.as_mut().expect(OCCUPIED);
+    let outcome = match outcome {
+        Ok(out) if commit => (host.validate())
+            .map(|()| out)
+            .map_err(|err| meta.host_fault(err)),
+        other => other,
+    };
+    // Until here, a panic (including in `validate`) aborts through the guard.
     staged.open = false;
-    let host = staged.slot.as_mut().ok_or_else(empty)?;
     match outcome {
-        Ok(out) if commit => match host.validate() {
-            Ok(()) => {
-                host.commit();
-                Ok(out)
-            }
-            Err(err) => {
-                host.abort();
-                Err(meta.host_fault(err))
-            }
-        },
-        other => {
-            host.abort();
-            other
-        }
+        Ok(_) if commit => host.commit(),
+        _ => host.abort(),
+    }
+    outcome
+}
+
+/// An empty slot means the caller lost the host before scheduling: an engine failure, refused
+/// before any rule runs, never recorded as a mod fault.
+pub(super) fn occupied<H>(slot: &HostSlot<H>) -> HostResult<()> {
+    match slot.is_occupied() {
+        true => Ok(()),
+        false => Err(HostError::new(FaultCode::Protocol, "host slot is empty")),
     }
 }

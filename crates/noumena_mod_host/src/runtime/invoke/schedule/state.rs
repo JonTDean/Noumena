@@ -1,7 +1,8 @@
 //! The scheduler's committed state: each package's opaque state and each system's status. Saves
 //! persist it and hashes cover it; it is read without invoking any rule, and diagnostic text
-//! never enters it.
-use noumena_mod_sdk::FaultCode;
+//! never enters it. Also the planning pass and the token that lets its tick run.
+use crate::runtime::invoke::classify::Diagnostic;
+use noumena_mod_sdk::{Chunk, FaultCode};
 use std::collections::BTreeMap;
 use xxhash_rust::xxh3::Xxh3;
 
@@ -46,10 +47,13 @@ impl RuntimeState {
             hash.update(&(bytes.len() as u64).to_le_bytes());
             hash.update(bytes);
         };
+        // Section counts keep the encoding unambiguous whatever the IDs contain.
+        field(&(self.packages.len() as u64).to_le_bytes());
         for (id, state) in &self.packages {
             field(id.as_bytes());
             field(state);
         }
+        field(&(self.systems.len() as u64).to_le_bytes());
         for (id, status) in &self.systems {
             field(id.as_bytes());
             let mut code = [0u8; 12];
@@ -60,5 +64,27 @@ impl RuntimeState {
             field(&code);
         }
         hash.digest128()
+    }
+}
+
+/// One planning pass. Its faults take effect only through [`Runtime::commit_plan`](super::Runtime::commit_plan), once the
+/// aggregate terrain preflight has passed.
+#[derive(Debug)]
+pub struct PlanPass {
+    pub footprints: Vec<(String, Vec<Chunk>)>,
+    pub faults: Vec<Diagnostic>,
+    pub(super) tick: u64,
+}
+
+/// A tick whose plan faults are committed. Only [`Runtime::commit_plan`](super::Runtime::commit_plan) makes one, and
+/// running consumes it, so no tick runs unplanned or twice.
+#[derive(Debug)]
+pub struct PlannedTick {
+    pub(super) tick: u64,
+}
+
+impl PlannedTick {
+    pub fn tick(&self) -> u64 {
+        self.tick
     }
 }

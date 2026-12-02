@@ -5,7 +5,9 @@ pub use wat::*;
 
 use std::cell::Cell;
 
-use noumena_mod_host::runtime::{InvocationHost, InvocationMeta, deterministic_random};
+use noumena_mod_host::runtime::{
+    Diagnostic, HostSlot, InvocationHost, InvocationMeta, Runtime, deterministic_random,
+};
 use noumena_mod_sdk::{
     Batch, Bounds, Context, Coord, EntityId, FaultCode, Host, HostError, HostResult, PathOutcome,
     PathRequest, PlanHost, Query, Receipt, SpatialQuery, WorldInfo,
@@ -176,4 +178,15 @@ impl InvocationHost for TestHost {
         self.staged_spawns = 0;
         self.staged_migrations = 0;
     }
+}
+
+/// Plans, commits the plan and runs one tick; returns the run's faults.
+pub fn step<H: InvocationHost>(
+    runtime: &mut Runtime<H>,
+    slot: &mut HostSlot<H>,
+    tick: u64,
+) -> Vec<Diagnostic> {
+    let pass = runtime.plan(slot, tick).expect("occupied slot");
+    let planned = runtime.commit_plan(pass);
+    runtime.run(slot, planned).expect("occupied slot")
 }

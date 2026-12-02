@@ -8,8 +8,8 @@ mod rules;
 mod state;
 
 pub use rules::PackageRule;
-use rules::invoke;
-pub use state::{RuntimeState, SystemStatus};
+use rules::{invoke, occupied};
+pub use state::{PlanPass, PlannedTick, RuntimeState, SystemStatus};
 
 use crate::{
     package::PackageSet,
@@ -18,19 +18,11 @@ use crate::{
         invoke::classify::Diagnostic,
     },
 };
-use noumena_mod_sdk::{Chunk, FaultCode, HostError, HostResult, Rule};
+use noumena_mod_sdk::{FaultCode, HostError, HostResult, Rule};
 use std::collections::BTreeMap;
 
 /// A native rule supplied for a package that declares no server component.
 pub type NativeRule = Box<dyn Rule + Send + Sync>;
-
-/// One planning pass. Its faults take effect only through [`Runtime::commit_plan`], once the
-/// aggregate terrain preflight has passed.
-#[derive(Debug, Default)]
-pub struct PlanPass {
-    pub footprints: Vec<(String, Vec<Chunk>)>,
-    pub faults: Vec<Diagnostic>,
-}
 
 pub struct Runtime<H: 'static> {
     /// Packages with a server rule, in dependency order.
@@ -114,15 +106,18 @@ impl<H: InvocationHost + 'static> Runtime<H> {
         &self.state
     }
 
+    /// Disables an enabled system. The first fault's code and tick stand.
     fn disable(&mut self, system: &str, code: FaultCode, tick: u64) {
-        if let Some(status) = self.state.systems.get_mut(system) {
+        let enabled = |status: &&mut SystemStatus| **status == SystemStatus::Enabled;
+        if let Some(status) = self.state.systems.get_mut(system).filter(enabled) {
             *status = SystemStatus::Disabled { code, tick };
         }
     }
 
     /// Initializes every package in dependency order. A failure leaves that package's state
     /// empty and disables all of its systems.
-    pub fn initialize(&mut self, slot: &mut HostSlot<H>, tick: u64) -> Vec<Diagnostic> {
+    pub fn initialize(&mut self, slot: &mut HostSlot<H>, tick: u64) -> HostResult<Vec<Diagnostic>> {
+        occupied(slot)?;
         let mut faults = Vec::new();
         for index in 0..self.packages.len() {
             let (package, rule) = &self.packages[index];
@@ -147,7 +142,7 @@ impl<H: InvocationHost + 'static> Runtime<H> {
                 }
             }
         }
-        faults
+        Ok(faults)
     }
 
     fn enabled(&self) -> impl Iterator<Item = (&str, &str, &PackageRule<H>)> {
@@ -161,8 +156,14 @@ impl<H: InvocationHost + 'static> Runtime<H> {
     }
 
     /// Plans every enabled system, read-only, from committed package state.
-    pub fn plan(&self, slot: &mut HostSlot<H>, tick: u64) -> PlanPass {
-        let mut pass = PlanPass::default();
+    pub fn plan(&self, slot: &mut HostSlot<H>, tick: u64) -> HostResult<PlanPass> {
+        occupied(slot)?;
+        let (footprints, faults) = (Vec::new(), Vec::new());
+        let mut pass = PlanPass {
+            footprints,
+            faults,
+            tick,
+        };
         for (system, package, rule) in self.enabled() {
             let meta = InvocationMeta {
                 package,
@@ -175,18 +176,27 @@ impl<H: InvocationHost + 'static> Runtime<H> {
                 Err(fault) => pass.faults.push(fault),
             }
         }
-        pass
+        Ok(pass)
     }
 
-    /// Disables every system whose plan faulted. Call only after terrain preflight passes.
-    pub fn commit_plan(&mut self, pass: &PlanPass) {
+    /// Disables every system whose plan faulted, and permits running that tick. Call only
+    /// after terrain preflight has passed.
+    pub fn commit_plan(&mut self, pass: PlanPass) -> PlannedTick {
         for fault in &pass.faults {
             self.disable(&fault.system, fault.code, fault.tick);
         }
+        PlannedTick { tick: pass.tick }
     }
 
-    /// Runs every enabled system in schedule order, each committing atomically or not at all.
-    pub fn run(&mut self, slot: &mut HostSlot<H>, tick: u64) -> Vec<Diagnostic> {
+    /// Runs the planned tick: every enabled system in schedule order, each committing
+    /// atomically or not at all.
+    pub fn run(
+        &mut self,
+        slot: &mut HostSlot<H>,
+        planned: PlannedTick,
+    ) -> HostResult<Vec<Diagnostic>> {
+        occupied(slot)?;
+        let tick = planned.tick;
         let mut faults = Vec::new();
         for index in 0..self.systems.len() {
             let (system, owner) = &self.systems[index];
@@ -211,6 +221,6 @@ impl<H: InvocationHost + 'static> Runtime<H> {
                 }
             }
         }
-        faults
+        Ok(faults)
     }
 }

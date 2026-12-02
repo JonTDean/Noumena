@@ -1,5 +1,11 @@
-//! Package sets written to a temporary directory and loaded through the real loader.
-use noumena_mod_host::package::PackageSet;
+//! Package sets written to a temporary directory and loaded through the real loader, and a
+//! one-system package whose native rule a test scripts.
+use super::store::StoreHost;
+use noumena_mod_host::{
+    package::PackageSet,
+    runtime::{HostSlot, PackageRule, Runtime},
+};
+use noumena_mod_sdk::{Chunk, Host, HostResult, MigrationHost, PlanHost, Rule};
 use std::fs;
 
 /// One package: its ID, extra manifest lines (dependencies), `[[systems]]` tables, data
@@ -52,4 +58,41 @@ pub fn load(packages: &[Pkg<'_>]) -> PackageSet {
 /// A `[[systems]]` table.
 pub fn system(id: &str, phase: &str, extra: &str) -> String {
     format!("\n[[systems]]\nid = '{id}'\nphase = '{phase}'\n{extra}\n")
+}
+
+pub type RunFn = Box<dyn Fn(&mut dyn Host) -> HostResult<Vec<u8>> + Send + Sync>;
+
+/// One system, `t.p:x`, whose run is `run` and whose plan is `plan`.
+pub struct Probe {
+    pub run: RunFn,
+    pub plan: Vec<Chunk>,
+}
+
+impl Rule for Probe {
+    fn initialize(&self, _: &mut dyn Host) -> HostResult<Vec<u8>> {
+        Ok(Vec::new())
+    }
+    fn plan(&self, _: &dyn PlanHost, _: &str, _: &[u8]) -> HostResult<Vec<Chunk>> {
+        Ok(self.plan.clone())
+    }
+    fn run(&self, host: &mut dyn Host, _: &str, _: &[u8]) -> HostResult<Vec<u8>> {
+        (self.run)(host)
+    }
+    fn migrate(&self, _: &mut dyn MigrationHost, _: u32, _: u32, _: &[u8]) -> HostResult<Vec<u8>> {
+        unreachable!("not reloaded in these tests")
+    }
+}
+
+pub fn probe(probe: Probe) -> (Runtime<StoreHost>, HostSlot<StoreHost>) {
+    let set = load(&[Pkg::new("t.p", &system("t.p:x", "plants", ""))]);
+    let rule = PackageRule::Native(Box::new(probe));
+    let mut runtime = Runtime::new(vec![("t.p".into(), rule)], set.systems().to_vec()).unwrap();
+    let mut slot = HostSlot::new(StoreHost::new(set, 0));
+    runtime.initialize(&mut slot, 0).expect("occupied slot");
+    (runtime, slot)
+}
+
+/// A rule body that makes one host call, ignores its result and succeeds.
+pub fn ignore<T>(_: HostResult<T>) -> HostResult<Vec<u8>> {
+    Ok(Vec::new())
 }

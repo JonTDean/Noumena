@@ -12,7 +12,9 @@ pub use invoke::{
     InvocationMeta, StoreOptions,
     classify::{Diagnostic, fault_from_status},
     client::CompiledClientMod,
-    schedule::{NativeRule, PackageRule, PlanPass, Runtime, RuntimeState, SystemStatus},
+    schedule::{
+        NativeRule, PackageRule, PlanPass, PlannedTick, Runtime, RuntimeState, SystemStatus,
+    },
 };
 pub(crate) use limits::bounded_text;
 pub use limits::{

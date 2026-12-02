@@ -1,21 +1,22 @@
 use std::fmt;
-/// Stable scalar codes. Zero is reserved for successful guest exports.
+/// Stable scalar codes, persisted and hashed: never renumber them. Zero is reserved for
+/// successful guest exports.
 #[repr(u32)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FaultCode {
     Malformed = 1,
-    InvalidId,
-    Limit,
-    Unavailable,
-    ReadOnly,
-    InvalidTransition,
-    Footprint,
-    Protocol,
-    Trap,
-    Fuel,
-    Memory,
-    Watchdog,
-    Incompatible,
+    InvalidId = 2,
+    Limit = 3,
+    Unavailable = 4,
+    ReadOnly = 5,
+    InvalidTransition = 6,
+    Footprint = 7,
+    Protocol = 8,
+    Trap = 9,
+    Fuel = 10,
+    Memory = 11,
+    Watchdog = 12,
+    Incompatible = 13,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
