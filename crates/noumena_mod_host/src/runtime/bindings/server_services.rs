@@ -68,7 +68,7 @@ pub fn register_services<H: InvocationHost + 'static>(
                 if requests.len() > MAX_RECORDS {
                     return Err(HostError::new(FaultCode::Limit, "spatial request count"));
                 }
-                cx.data_mut().charge_bytes(requests.len() * 64)?;
+                cx.data_mut().charge_bytes(requests.len() * 72)?; // canonical spatial-query
                 let mut decoded = Vec::with_capacity(requests.len());
                 // The record cap covers the whole call, so the requested limits together must fit
                 // before the host builds any batch.

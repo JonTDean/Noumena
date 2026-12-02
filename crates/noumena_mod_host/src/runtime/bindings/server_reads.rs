@@ -38,7 +38,7 @@ pub fn register_reads<H: InvocationHost + 'static>(
         let res = (|| -> HostResult<WitWorldInfo> {
             let data = cx.data_mut();
             data.begin_plan_read()?;
-            data.charge_bytes(76)?;
+            data.charge_bytes(80)?; // canonical world-info
             Ok(data.host_ref()?.world()?.into())
         })();
         Ok((cx.data_mut().map_read_result(res),))
@@ -76,7 +76,7 @@ pub fn register_reads<H: InvocationHost + 'static>(
         let res = (|| -> HostResult<WitBatch> {
             let data = cx.data_mut();
             data.begin_plan_read()?;
-            data.charge_bytes(48)?;
+            data.charge_bytes(72)?; // canonical query
             let after = if req.after == 0 {
                 EntityId::START
             } else {
