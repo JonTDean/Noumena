@@ -67,7 +67,7 @@ impl EcologyState {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ecology::{Plant, PlantSpecies};
+    use crate::ecology::{BaseSpecies, Plant};
     use noumena_navigation::NavigationBounds;
     use noumena_world::{
         Chunk, ChunkStore, MaterialIndex, MaterialRegistry, Shape, Tile, WorldConfig, WorldGen,
@@ -89,7 +89,7 @@ mod tests {
         for offset in [IVec3::Z, IVec3::X, IVec3::NEG_X, IVec3::X * 5] {
             state
                 .add_plant(Plant {
-                    species: PlantSpecies::MeadowGrass,
+                    species: BaseSpecies::default().grass,
                     position: p + offset,
                     biomass: 8,
                     age_ticks: 0,
@@ -99,7 +99,7 @@ mod tests {
                 })
                 .unwrap();
         }
-        let a = Animal::founder(0, p, 0);
+        let a = Animal::founder(0, p, 0, BaseSpecies::default().grazer);
         let cfg = EcologyConfig::default();
         assert_eq!(state.food_step(&mut map, &a, &cfg), Some((2, p + IVec3::X)));
         state.consume(2, 8, 0, &cfg);

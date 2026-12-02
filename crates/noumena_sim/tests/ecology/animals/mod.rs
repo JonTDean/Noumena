@@ -82,10 +82,10 @@ fn arbitrary_founder_seeding_time_round_trips_but_a_forged_phase_is_rejected() {
     seed(&mut app, t).unwrap();
     founders(&mut app, t).unwrap();
     let world = app.world();
-    let mut data = snapshot(world.resource(), world.resource(), RequestedView::default());
+    let mut data = snapshot(world.resource(), world.resource(), RequestedView::default()).unwrap();
     let generator = world.resource::<WorldGen>();
     let (state, config, tier) = restore(data.clone(), generator, t).unwrap();
-    assert_eq!(snapshot(&state, &config, tier), data);
+    assert_eq!(snapshot(&state, &config, tier).unwrap(), data);
     let founder = &mut data.animals[0];
     founder.next_update = if founder.next_update == t + 1 {
         t + 2

@@ -2,17 +2,17 @@
 mod animals;
 mod config;
 pub(crate) use animals::tiers;
-pub use config::EcologyConfig;
+pub use config::{BaseSpecies, EcologyConfig, MEADOW_GRASS, MEADOW_GRAZER};
 pub use tiers::RequestedView;
 pub use tiers::terrain::AnimalNavigation;
 pub mod persistence;
 mod plants;
-pub use animals::{Animal, AnimalActivity, AnimalSpecies, seed_animals};
+pub use animals::{Animal, AnimalActivity, seed_animals};
 mod seed;
 mod state;
 
 pub use seed::{Habitat, SeedPlan};
-pub use state::{EcologyState, LifeId, Plant, PlantSpecies};
+pub use state::{EcologyState, LifeId, Plant};
 
 use bevy_app::{App, Plugin};
 use bevy_ecs::prelude::*;
@@ -42,7 +42,11 @@ impl Plugin for EcologyPlugin {
     }
 }
 
+/// Version of the ecology hash domain: 2 hashes full `u32` species references.
+const ECOLOGY_HASH_VERSION: u64 = 2;
+
 fn hash_ecology(world: &mut World, hash: &mut StateHasher) {
+    hash.write_u64(ECOLOGY_HASH_VERSION);
     world.resource::<RequestedView>().write_hash(hash);
     world.resource::<EcologyConfig>().write_hash(hash);
     world.resource::<EcologyState>().write_hash(hash);

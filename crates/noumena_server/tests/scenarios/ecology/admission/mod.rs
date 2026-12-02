@@ -16,7 +16,10 @@ use std::path::Path;
 fn capture(server: &Server) -> (SaveData, EcologyData) {
     let w = server.app.world();
     let terrain = to_save(w.resource(), w.resource(), w.resource(), 10, 0, IVec3::ZERO).unwrap();
-    (terrain, snapshot(w.resource(), w.resource(), *w.resource()))
+    (
+        terrain,
+        snapshot(w.resource(), w.resource(), *w.resource()).unwrap(),
+    )
 }
 
 fn rejected(server: &mut Server, path: &Path) {

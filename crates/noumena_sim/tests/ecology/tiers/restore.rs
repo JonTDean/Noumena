@@ -15,9 +15,9 @@ fn restore_rebuilds_food_and_batch_indexes_and_rejects_duplicate_roots() {
     seed(&mut app, 0).unwrap();
     let original = app.world().resource::<EcologyState>();
     let generator = app.world().resource::<WorldGen>();
-    let mut data = snapshot(original, &config, RequestedView::default());
+    let mut data = snapshot(original, &config, RequestedView::default()).unwrap();
     let (state, cfg, view) = restore(data.clone(), generator, 0).unwrap();
-    assert_eq!(snapshot(&state, &cfg, view), data);
+    assert_eq!(snapshot(&state, &cfg, view).unwrap(), data);
     for (&id, p) in state.plants() {
         assert_eq!(state.nearby_edible(p.position, 0), [id]);
         assert_eq!(
@@ -43,12 +43,12 @@ fn grazed_plant_can_cross_its_lifespan_before_the_next_mortality_batch() {
     let id = *state.plants().keys().next().unwrap();
     assert_eq!(state.consume(id, 1, 1, &cfg), 1);
     assert_eq!(state.plants()[&id].age_ticks, 1);
-    let data = snapshot(&state, &cfg, RequestedView::default());
+    let data = snapshot(&state, &cfg, RequestedView::default()).unwrap();
     let deadline = state.plants()[&id].next_update;
     assert!(deadline > 1);
     let (restored, cfg, tier) =
         restore(data.clone(), app.world().resource::<WorldGen>(), 1).unwrap();
-    assert_eq!(snapshot(&restored, &cfg, tier), data);
+    assert_eq!(snapshot(&restored, &cfg, tier).unwrap(), data);
     let mut resumed = garden(cfg.clone());
     noumena_sim::reset_clock(resumed.world_mut(), 42, 1, noumena_sim::SimSpeed::X1);
     resumed.insert_resource(restored).insert_resource(tier);
@@ -58,8 +58,8 @@ fn grazed_plant_can_cross_its_lifespan_before_the_next_mortality_batch() {
         let original = app.world().resource::<EcologyState>();
         let restored = resumed.world().resource::<EcologyState>();
         assert_eq!(
-            snapshot(original, &cfg, tier),
-            snapshot(restored, &cfg, tier),
+            snapshot(original, &cfg, tier).unwrap(),
+            snapshot(restored, &cfg, tier).unwrap(),
             "tick {tick}"
         );
         assert_eq!(

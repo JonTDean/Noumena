@@ -1,5 +1,5 @@
 use super::*;
-use crate::ecology::{Animal, AnimalActivity, AnimalSpecies, Plant, PlantSpecies, state::deadline};
+use crate::ecology::{Animal, AnimalActivity, Plant, state::deadline};
 
 fn position(
     state: &EcologyState,
@@ -57,7 +57,8 @@ pub(super) fn plant(
     state.insert_plant(
         p.id,
         Plant {
-            species: PlantSpecies::MeadowGrass,
+            // Format 2 knows only the base species, as legacy zero.
+            species: state.base.grass,
             position: pos,
             biomass: p.biomass,
             growth_remainder: p.growth_remainder,
@@ -102,7 +103,7 @@ pub(super) fn animal(
         return Err("animal chunk capacity exceeded");
     }
     let animal = Animal {
-        species: AnimalSpecies::MeadowGrazer,
+        species: state.base.grazer,
         position: pos,
         age_ticks: a.age_ticks,
         hunger: a.hunger,
@@ -121,7 +122,7 @@ pub(super) fn animal(
     let t = animal.last_accounted;
     if animal.next_update != Animal::tier_deadline(t, true)
         && animal.next_update != Animal::tier_deadline(t, false)
-        && animal != Animal::founder(generator.seed, pos, t)
+        && animal != Animal::founder(generator.seed, pos, t, animal.species)
     {
         return Err("impossible grazer decision deadline");
     }

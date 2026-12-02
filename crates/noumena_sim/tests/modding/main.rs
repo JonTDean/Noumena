@@ -8,14 +8,19 @@ use bevy_app::App;
 use bevy_math::IVec3;
 use fixtures::{SEED, TestMod, app};
 use noumena_core::SimTick;
-use noumena_mod_host::runtime::SystemStatus;
-use noumena_mod_sdk::{Chunk, FaultCode};
+use noumena_mod_host::{package::PackageSet, runtime::SystemStatus};
+use noumena_mod_sdk::{
+    Chunk, FaultCode,
+    schema::{DefinitionKey, DefinitionKind},
+};
+use noumena_sim::ecology::{BaseSpecies, MEADOW_GRASS};
 use noumena_sim::{
     ModDiagnostics, ModRuntime, ModStorage, ModWatchdog, SimSpeed, ViewChunks, WorldReadError,
     reset_clock, run_tick, world_state_hash,
 };
 use noumena_world::{ChunkCoord, ChunkStore};
 use std::collections::BTreeMap;
+use std::path::Path;
 
 fn ticks(app: &mut App, count: u64) {
     for _ in 0..count {
@@ -164,4 +169,21 @@ fn a_watchdog_fault_disables_its_system_and_pauses_the_simulation() {
     let watchdog = app.world().resource::<ModWatchdog>();
     assert_eq!(watchdog.0.system, "t.m:graze");
     assert_eq!(*app.world().resource::<SimSpeed>(), SimSpeed::Paused);
+}
+
+#[test]
+fn base_species_default_to_the_base_package_ids_by_stable_name() {
+    let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content/base");
+    let set = PackageSet::load(&[base]).expect("the base package");
+    let species = |name: &str| {
+        let key = DefinitionKey::Name(name.into());
+        let found = set.registry().definitions(&[key], |_| None).ok()?;
+        match found.into_iter().next()??.kind {
+            DefinitionKind::Species(species) => Some(species.species.0),
+            _ => None,
+        }
+    };
+    assert_eq!(BaseSpecies::resolve(species), Ok(BaseSpecies::default()));
+    let missing = BaseSpecies::resolve(|_| None).unwrap_err();
+    assert!(missing.contains(MEADOW_GRASS), "{missing}");
 }

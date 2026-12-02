@@ -2,6 +2,45 @@ use std::num::{NonZeroU16, NonZeroU32};
 
 use bevy_ecs::prelude::Resource;
 use noumena_core::StateHasher;
+use noumena_mod_sdk::SpeciesId;
+
+/// Stable name of the base plant species.
+pub const MEADOW_GRASS: &str = "noumena.base:meadow_grass";
+/// Stable name of the base animal species.
+pub const MEADOW_GRAZER: &str = "noumena.base:meadow_grazer";
+
+/// The IDs the base species have in the registry a world runs with. They are resolved by stable
+/// name, never assumed to be a fixed number. The default is what the base package gives on its
+/// own, which a test pins.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BaseSpecies {
+    pub grass: SpeciesId,
+    pub grazer: SpeciesId,
+}
+
+impl BaseSpecies {
+    /// Resolves both base species through `species`, which maps a stable name to the ID of a
+    /// registered species.
+    pub fn resolve(species: impl Fn(&str) -> Option<u32>) -> Result<Self, String> {
+        let id = |name| (species(name).map(SpeciesId)).ok_or(format!("{name} is not registered"));
+        Ok(Self {
+            grass: id(MEADOW_GRASS)?,
+            grazer: id(MEADOW_GRAZER)?,
+        })
+    }
+}
+
+impl Default for BaseSpecies {
+    fn default() -> Self {
+        Self {
+            grass: SpeciesId(GRASS_ID),
+            grazer: SpeciesId(GRAZER_ID),
+        }
+    }
+}
+
+const GRASS_ID: u32 = 12;
+const GRAZER_ID: u32 = 14;
 
 /// Integer meadow grass species and habitat parameters. A grass plant occupies one tile.
 #[derive(Resource, Clone, Debug, PartialEq, Eq)]

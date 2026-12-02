@@ -7,21 +7,16 @@ use bevy_math::IVec3;
 use noumena_navigation::SpatialIndex;
 use noumena_world::ChunkCoord;
 
-use super::EcologyConfig;
 use super::seed::{Habitat, rank};
+use super::{BaseSpecies, EcologyConfig};
+use noumena_mod_sdk::SpeciesId;
 
 /// IDs are shared across kinds. Zero denotes the initial allocator; issued IDs start at one.
 pub type LifeId = u64;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[repr(u8)]
-pub enum PlantSpecies {
-    MeadowGrass = 0,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Plant {
-    pub species: PlantSpecies,
+    pub species: SpeciesId,
     pub position: IVec3,
     pub biomass: u16,
     pub age_ticks: u32,
@@ -35,6 +30,8 @@ pub struct Plant {
 pub struct EcologyState {
     // Optional derived transport invalidations, excluded from snapshots and simulation hashes.
     pub(super) changes: Option<BTreeMap<ChunkCoord, u16>>,
+    /// The base species' IDs in the registry this ecology runs with.
+    pub(super) base: BaseSpecies,
     pub(super) herd: super::animals::Herd,
     pub(super) last_id: LifeId,
     pub(super) habitat: Option<Habitat>,
@@ -45,6 +42,18 @@ pub struct EcologyState {
 }
 
 impl EcologyState {
+    /// An empty ecology running with `base` species IDs.
+    pub fn with_base(base: BaseSpecies) -> Self {
+        Self {
+            base,
+            ..Self::default()
+        }
+    }
+
+    pub fn base(&self) -> BaseSpecies {
+        self.base
+    }
+
     /// Start observing projected changes or drain changes since the previous poll.
     pub fn take_visible_changes(&mut self) -> BTreeMap<ChunkCoord, u16> {
         std::mem::take(self.changes.get_or_insert_with(BTreeMap::new))
@@ -144,7 +153,7 @@ impl EcologyState {
             let age_ticks = (rank(b"founder-age", seed, position)
                 % (u64::from(config.lifespan.get()) / 2 + 1)) as u32;
             self.add_plant(Plant {
-                species: PlantSpecies::MeadowGrass,
+                species: self.base.grass,
                 position,
                 age_ticks,
                 biomass: config.mature_biomass.get().div_ceil(2),
@@ -179,7 +188,7 @@ impl EcologyState {
             crate::hash::life::record(
                 h,
                 id,
-                p.species as u8,
+                p.species.0,
                 p.position,
                 [
                     p.biomass.into(),

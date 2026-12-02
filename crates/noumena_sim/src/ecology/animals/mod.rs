@@ -4,6 +4,7 @@ mod forage;
 pub(super) mod schedule;
 use bevy_math::IVec3;
 use noumena_core::StateHasher;
+use noumena_mod_sdk::SpeciesId;
 use noumena_navigation::SpatialIndex;
 use noumena_world::{ChunkCoord, ChunkStore, MaterialRegistry, WorldGen};
 use std::collections::{BTreeMap, BTreeSet};
@@ -11,12 +12,6 @@ use std::collections::{BTreeMap, BTreeSet};
 /// Food candidate radius in tiles; navigation snapshots cover it on every axis.
 pub(super) const FOOD_RADIUS: u8 = 8;
 pub(super) const FORAGE_HUNGER: u32 = 128;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[repr(u8)]
-pub enum AnimalSpecies {
-    MeadowGrazer = 0,
-}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum AnimalActivity {
@@ -28,7 +23,7 @@ pub enum AnimalActivity {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Animal {
-    pub species: AnimalSpecies,
+    pub species: SpeciesId,
     pub position: IVec3,
     /// Needs are measured in awake or unfed simulation ticks.
     pub hunger: u32,
@@ -41,10 +36,10 @@ pub struct Animal {
 }
 
 impl Animal {
-    pub(super) fn founder(seed: u64, position: IVec3, t: u64) -> Self {
+    pub(super) fn founder(seed: u64, position: IVec3, t: u64, species: SpeciesId) -> Self {
         let phase = rank(b"grazer-founder", seed, position);
         Self {
-            species: AnimalSpecies::MeadowGrazer,
+            species,
             position,
             hunger: 128,
             fatigue: 0,
@@ -88,7 +83,7 @@ impl Herd {
             crate::hash::life::record(
                 h,
                 id,
-                a.species as u8,
+                a.species.0,
                 a.position,
                 [
                     a.age_ticks.into(),
@@ -161,9 +156,10 @@ pub fn seed_animals(
     for position in sites {
         let id = state.allocate()?;
         state.changed_at(position);
-        state
-            .herd
-            .insert(id, Animal::founder(generator.seed, position, t));
+        state.herd.insert(
+            id,
+            Animal::founder(generator.seed, position, t, state.base.grazer),
+        );
     }
     state.herd.seeded = true;
     Ok(SeedReport {

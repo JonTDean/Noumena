@@ -74,7 +74,8 @@ pub fn save_world(world: &mut World, path: &Path, view: IVec3) -> Result<(), Str
         .filter(|(coord, _)| awake.contains(coord))
         .map(|(coord, &count)| (coord.0.to_array(), count))
         .collect();
-    let ecology = snapshot(world.resource(), world.resource(), *world.resource());
+    // Checked before anything is written: format 2 must not lose a species.
+    let ecology = snapshot(world.resource(), world.resource(), *world.resource())?;
     write_save_ecology(path, &data, &sleep, &store.chunk_hashes(), &ecology)
         .map_err(|e| e.to_string())
 }
