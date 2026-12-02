@@ -6,7 +6,7 @@ use super::{
         definition_wire_bytes,
     },
 };
-use crate::runtime::slot::InvocationHost;
+use crate::runtime::{bounded_text, slot::InvocationHost};
 use noumena_mod_sdk::{
     ComponentId, EntityId, FaultCode, HostError, HostResult, Query, abi::MAX_RECORDS,
     schema::DefinitionKey,
@@ -137,9 +137,9 @@ pub(super) fn lift_err(err: wasmtime::Error) -> HostError {
     } else {
         FaultCode::Malformed
     };
-    HostError::new(code, err.to_string())
+    HostError::new(code, bounded_text(&err))
 }
 
 pub(super) fn link_err(err: wasmtime::Error) -> HostError {
-    HostError::new(FaultCode::Incompatible, err.to_string())
+    HostError::new(FaultCode::Incompatible, bounded_text(&err))
 }

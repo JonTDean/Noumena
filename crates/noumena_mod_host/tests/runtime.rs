@@ -1,3 +1,5 @@
+#[path = "runtime/diagnostics.rs"]
+mod diagnostics;
 #[path = "runtime/fixtures/mod.rs"]
 mod fixtures;
 #[path = "runtime/lifecycle/mod.rs"]

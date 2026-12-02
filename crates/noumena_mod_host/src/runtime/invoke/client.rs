@@ -11,6 +11,7 @@ use crate::runtime::{
         server::TYPES_INTERFACE,
         wit::{WitInputEvent, WitInstance},
     },
+    bounded_text,
 };
 use noumena_mod_sdk::{
     FaultCode, HostError, HostResult,
@@ -42,7 +43,7 @@ impl CompiledClientMod {
         let linker = build_client_linker(&engine.inner)?;
         let pre = linker
             .instantiate_pre(&component)
-            .map_err(|err| HostError::new(FaultCode::Incompatible, err.to_string()))?;
+            .map_err(|err| HostError::new(FaultCode::Incompatible, bounded_text(&err)))?;
         verify_client_exports(&engine.inner, &component)?;
         Ok(Self {
             engine: engine.clone(),
@@ -131,10 +132,10 @@ fn build_client_linker(engine: &Engine) -> HostResult<Linker<ClientInvocationDat
     let mut linker: Linker<ClientInvocationData> = Linker::new(engine);
     let _ = linker
         .instance(TYPES_INTERFACE)
-        .map_err(|err| HostError::new(FaultCode::Incompatible, err.to_string()))?;
+        .map_err(|err| HostError::new(FaultCode::Incompatible, bounded_text(&err)))?;
     let mut inst = linker
         .instance(CLIENT_INTERFACE)
-        .map_err(|err| HostError::new(FaultCode::Incompatible, err.to_string()))?;
+        .map_err(|err| HostError::new(FaultCode::Incompatible, bounded_text(&err)))?;
     inst.func_wrap("publish-draws", |mut cx, (bytes,): (WasmList<u8>,)| {
         let status = match (|| -> HostResult<()> {
             refuse_after(&cx.data().latched_fault)?;
@@ -157,6 +158,6 @@ fn build_client_linker(engine: &Engine) -> HostResult<Linker<ClientInvocationDat
         };
         Ok((status,))
     })
-    .map_err(|err| HostError::new(FaultCode::Incompatible, err.to_string()))?;
+    .map_err(|err| HostError::new(FaultCode::Incompatible, bounded_text(&err)))?;
     Ok(linker)
 }

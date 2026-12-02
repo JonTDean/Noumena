@@ -3,7 +3,7 @@ use super::{
     server_reads::register_reads,
     wit::{WitHostError, WitReceipt},
 };
-use crate::runtime::slot::InvocationHost;
+use crate::runtime::{bounded_text, slot::InvocationHost};
 use noumena_mod_sdk::{
     FaultCode, HostError, HostResult,
     abi::{Command, Commands, MAX_STATE_BYTES},
@@ -23,10 +23,10 @@ pub fn build_server_linker<H: InvocationHost + 'static>(
     let mut linker: Linker<InvocationData<H>> = Linker::new(engine);
     let _ = linker
         .instance(TYPES_INTERFACE)
-        .map_err(|err| HostError::new(FaultCode::Incompatible, err.to_string()))?;
+        .map_err(|err| HostError::new(FaultCode::Incompatible, bounded_text(&err)))?;
     let mut inst = linker
         .instance(SERVER_INTERFACE)
-        .map_err(|err| HostError::new(FaultCode::Incompatible, err.to_string()))?;
+        .map_err(|err| HostError::new(FaultCode::Incompatible, bounded_text(&err)))?;
 
     register_reads(&mut inst)?;
 
@@ -135,5 +135,5 @@ pub fn build_server_linker<H: InvocationHost + 'static>(
 }
 
 fn link_err(err: wasmtime::Error) -> HostError {
-    HostError::new(FaultCode::Incompatible, err.to_string())
+    HostError::new(FaultCode::Incompatible, bounded_text(&err))
 }

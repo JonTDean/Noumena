@@ -3,6 +3,7 @@ use crate::runtime::{
     CompiledMod, Diagnostic, HostSlot, INVOCATION_FUEL, InvocationHost, MAX_COMPONENT_HANDLES,
     PreparedMod, SandboxLimiter,
     bindings::{ClientInvocationData, InvocationData, server::build_server_linker},
+    bounded_text,
 };
 use noumena_mod_sdk::{
     Batch, Chunk, Context, Coord, FaultCode, Host, HostError, HostResult, PathOutcome, PathRequest,
@@ -70,12 +71,12 @@ pub(crate) fn new_store<T: Limited>(
         } else {
             FaultCode::Trap
         };
-        HostError::new(code, err.to_string())
+        HostError::new(code, bounded_text(&err))
     })?;
     store.limiter(|data| data.sandbox());
     store
         .set_fuel(options.fuel)
-        .map_err(|err| HostError::new(FaultCode::Fuel, err.to_string()))?;
+        .map_err(|err| HostError::new(FaultCode::Fuel, bounded_text(&err)))?;
     store.epoch_deadline_trap();
     store.set_epoch_deadline(options.epoch_deadline);
     store.set_hostcall_fuel(MAX_CALL_BYTES);

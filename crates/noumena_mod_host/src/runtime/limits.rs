@@ -2,10 +2,13 @@ use noumena_mod_sdk::{
     FaultCode, HostError, HostResult,
     abi::{MAX_CALL_BYTES, MAX_HOST_CALLS, MAX_INVOCATION_BYTES},
 };
+use std::fmt;
 use wasmtime::ResourceLimiter;
 use xxhash_rust::xxh3::Xxh3;
 
 pub const MAX_GUEST_MEMORY_BYTES: usize = 64 << 20;
+/// Diagnostic text kept from any error a guest can influence (names, paths, messages).
+pub const MAX_DIAGNOSTIC_BYTES: usize = 1024;
 pub const MAX_GUEST_TABLE_ELEMENTS: usize = 65_536;
 pub const MAX_STORE_MEMORIES: usize = 4;
 pub const MAX_STORE_TABLES: usize = 8;
@@ -178,4 +181,28 @@ pub fn deterministic_random(
         hash.update(&n.to_le_bytes());
     }
     hash.digest()
+}
+
+/// Formats `value` (with its cause chain) into at most [`MAX_DIAGNOSTIC_BYTES`], cut on a
+/// character boundary, so guest-chosen names cannot grow host memory through an error message.
+pub(crate) fn bounded_text(value: impl fmt::Display) -> String {
+    struct Capped(String);
+    impl fmt::Write for Capped {
+        fn write_str(&mut self, s: &str) -> fmt::Result {
+            let room = MAX_DIAGNOSTIC_BYTES - self.0.len();
+            if s.len() <= room {
+                self.0.push_str(s);
+                return Ok(());
+            }
+            let mut end = room;
+            while !s.is_char_boundary(end) {
+                end -= 1;
+            }
+            self.0.push_str(&s[..end]);
+            Err(fmt::Error)
+        }
+    }
+    let mut out = Capped(String::new());
+    let _ = fmt::write(&mut out, format_args!("{value:#}"));
+    out.0
 }

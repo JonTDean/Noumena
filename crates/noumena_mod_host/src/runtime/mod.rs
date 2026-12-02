@@ -13,9 +13,10 @@ pub use invoke::{
     classify::{Diagnostic, fault_from_status},
     client::CompiledClientMod,
 };
+pub(crate) use limits::bounded_text;
 pub use limits::{
-    CallBudget, INVOCATION_FUEL, MAX_COMPONENT_HANDLES, MAX_GUEST_MEMORY_BYTES,
-    MAX_GUEST_TABLE_ELEMENTS, MAX_STORE_INSTANCES, MAX_STORE_MEMORIES, MAX_STORE_TABLES,
-    SandboxLimiter, deterministic_random,
+    CallBudget, INVOCATION_FUEL, MAX_COMPONENT_HANDLES, MAX_DIAGNOSTIC_BYTES,
+    MAX_GUEST_MEMORY_BYTES, MAX_GUEST_TABLE_ELEMENTS, MAX_STORE_INSTANCES, MAX_STORE_MEMORIES,
+    MAX_STORE_TABLES, SandboxLimiter, deterministic_random,
 };
 pub use slot::{HostSlot, InvocationHost};

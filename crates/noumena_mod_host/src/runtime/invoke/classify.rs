@@ -2,6 +2,7 @@ use super::InvocationMeta;
 use crate::runtime::{
     SandboxLimiter,
     bindings::{ClientInvocationData, InvocationData, OutputSlot},
+    bounded_text,
 };
 use noumena_mod_sdk::{Chunk, FaultCode, HostError, abi::MAX_STATE_BYTES, schema::Draw};
 use std::{error::Error, fmt};
@@ -94,8 +95,9 @@ pub fn fault_from_status(status: u32) -> Option<FaultCode> {
     })
 }
 
-/// Wasmtime 51's message when a store's instance, memory or table count limit is exceeded.
-const STORE_COUNT_LIMIT: &str = "resource limit exceeded";
+/// How Wasmtime 51's own error for an exceeded store instance, memory or table count begins.
+/// Matched only against the root cause of a non-trap error, never against guest-chosen text.
+const STORE_COUNT_LIMIT: &str = "resource limit exceeded: ";
 
 /// Classify a failed instantiation or call. A trap that names its own cause wins; otherwise the
 /// first latched host fault outranks later guest failures, such as a trap after a refused
@@ -106,7 +108,7 @@ pub fn classify_wasmtime_error(
     latched: Option<HostError>,
     err: wasmtime::Error,
 ) -> Diagnostic {
-    let msg = format!("{err:#}");
+    let msg = bounded_text(&err);
     let trap_code = err.downcast_ref::<Trap>().and_then(|trap| match trap {
         Trap::OutOfFuel => Some(FaultCode::Fuel),
         Trap::Interrupt => Some(FaultCode::Watchdog),
@@ -127,7 +129,9 @@ pub fn classify_wasmtime_error(
     if limiter.memory_exhausted() || limiter.table_exhausted() {
         return meta.fault(FaultCode::Memory, msg);
     }
-    if msg.contains(STORE_COUNT_LIMIT) {
+    if err.downcast_ref::<Trap>().is_none()
+        && bounded_text(err.root_cause()).starts_with(STORE_COUNT_LIMIT)
+    {
         return meta.fault(FaultCode::Limit, msg);
     }
     meta.fault(FaultCode::Trap, msg)

@@ -5,6 +5,7 @@ mod exports;
 
 pub(crate) use exports::{verify_client_exports, verify_server_exports};
 
+use crate::runtime::bounded_text;
 use noumena_mod_sdk::{FaultCode, HostError, HostResult};
 use wasmtime::{Engine, OutOfMemory, component::Component};
 
@@ -28,9 +29,9 @@ pub(crate) fn compile_checked_component(
     }
     Component::from_binary(engine, wasm_bytes).map_err(|err| {
         if err.is::<OutOfMemory>() {
-            return HostError::new(FaultCode::Memory, err.to_string());
+            return HostError::new(FaultCode::Memory, bounded_text(&err));
         }
-        let msg = format!("{err:#}");
+        let msg = bounded_text(&err);
         let lower = msg.to_ascii_lowercase();
         let incompatible = [
             "support is not enabled",
@@ -62,7 +63,7 @@ pub(crate) fn check_imports(
     match ty.imports(engine).find(|(name, _)| !allowed.contains(name)) {
         Some((name, _)) => Err(HostError::new(
             FaultCode::Incompatible,
-            format!("unsupported import `{name}`"),
+            bounded_text(format_args!("unsupported import `{name}`")),
         )),
         None => Ok(()),
     }

@@ -4,6 +4,7 @@ use super::{
         InvocationData,
         server::{SERVER_INTERFACE, TYPES_INTERFACE, build_server_linker},
     },
+    bounded_text,
     invoke::{StoreOptions, compiled::CompileCheckHost},
     slot::InvocationHost,
 };
@@ -27,9 +28,12 @@ impl SandboxEngine {
             .epoch_interruption(true)
             .cranelift_nan_canonicalization(true)
             .shared_memory(false)
-            .wasm_relaxed_simd(false);
+            .wasm_relaxed_simd(false)
+            // Backtraces would copy guest-chosen function names into every trap message; codes,
+            // not messages, are authoritative, so none are captured.
+            .wasm_backtrace_max_frames(None);
         let inner = Engine::new(&config)
-            .map_err(|err| HostError::new(FaultCode::Incompatible, err.to_string()))?;
+            .map_err(|err| HostError::new(FaultCode::Incompatible, bounded_text(&err)))?;
         Ok(Self { inner })
     }
 
@@ -62,7 +66,7 @@ impl CompiledMod {
         let linker = build_server_linker::<CompileCheckHost>(&engine.inner)?;
         linker
             .instantiate_pre(&component)
-            .map_err(|err| HostError::new(FaultCode::Incompatible, err.to_string()))?;
+            .map_err(|err| HostError::new(FaultCode::Incompatible, bounded_text(&err)))?;
         verify_server_exports(&engine.inner, &component)?;
         Ok(Self {
             engine: engine.clone(),
@@ -84,7 +88,7 @@ impl CompiledMod {
     ) -> HostResult<PreparedMod<H>> {
         let pre = linker
             .instantiate_pre(&self.component)
-            .map_err(|err| HostError::new(FaultCode::Incompatible, err.to_string()))?;
+            .map_err(|err| HostError::new(FaultCode::Incompatible, bounded_text(&err)))?;
         Ok(PreparedMod {
             engine: self.engine.clone(),
             pre,
