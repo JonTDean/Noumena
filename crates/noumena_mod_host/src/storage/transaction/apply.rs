@@ -1,7 +1,11 @@
-use super::{TouchEntity, Transaction};
+use super::{TouchEntity, Transaction, stage::check_migration_owner, undo::BatchUndo};
 use crate::{
     package::Registry,
-    storage::{ComponentStore, EventLog, events::event_charge, table::validate_record},
+    storage::{
+        ComponentStore, EventLog,
+        events::event_charge,
+        table::{charge_for, validate_record},
+    },
 };
 use noumena_mod_sdk::{
     Coord, EntityId, FaultCode, HostError, HostResult,
@@ -52,6 +56,7 @@ pub(super) fn check_projected(
 }
 
 impl Transaction {
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn apply_batch(
         &mut self,
         store: &ComponentStore,
@@ -59,6 +64,7 @@ impl Transaction {
         registry: &Registry,
         migration_owner: Option<&str>,
         commands: &[Command<'_>],
+        undo: &mut BatchUndo,
         check_terrain: &mut impl FnMut(Coord, u32) -> HostResult<()>,
     ) -> HostResult<Receipt> {
         let next_count = self
@@ -74,24 +80,7 @@ impl Transaction {
         let mut spawned = Vec::new();
         for &cmd in commands {
             if let Some(owner) = migration_owner {
-                let cid = match cmd {
-                    Command::Put { component, .. } | Command::Remove { component, .. } => component,
-                    _ => {
-                        return Err(HostError::new(
-                            FaultCode::ReadOnly,
-                            "migration may only put or remove owned components",
-                        ));
-                    }
-                };
-                let Some((pkg, _)) = registry.component(cid) else {
-                    return Err(HostError::new(FaultCode::InvalidId, "unknown component"));
-                };
-                if pkg != owner {
-                    return Err(HostError::new(
-                        FaultCode::ReadOnly,
-                        "migration cannot modify foreign component schema",
-                    ));
-                }
+                check_migration_owner(registry, owner, cmd)?;
             }
             match cmd {
                 Command::Spawn { component, payload } => {
@@ -102,7 +91,7 @@ impl Transaction {
                         })?;
                     self.next_last_id = Some(next_id);
                     let entity = EntityId::new(next_id)?;
-                    self.stage_put(store, owner, entity, component, rec);
+                    self.stage_put(store, undo, owner, entity, component, rec);
                     check_projected(store, events, self)?;
                     spawned.push(entity);
                 }
@@ -119,7 +108,7 @@ impl Transaction {
                         ));
                     }
                     let (owner, _, rec) = validate_record(registry, component, payload)?;
-                    self.stage_put(store, owner, entity, component, rec);
+                    self.stage_put(store, undo, owner, entity, component, rec);
                     check_projected(store, events, self)?;
                 }
                 Command::Remove { entity, component } => {
@@ -139,7 +128,7 @@ impl Transaction {
                             "component not present on entity",
                         ));
                     }
-                    self.stage_remove(store, owner, entity, component);
+                    self.stage_remove(store, undo, owner, entity, component);
                     check_projected(store, events, self)?;
                 }
                 Command::Despawn { entity } => {
@@ -150,18 +139,25 @@ impl Transaction {
                             "stale or unknown entity",
                         ));
                     }
-                    let cids = self.effective_entity_components(store, entity);
-                    for cid in cids {
+                    for cid in self.effective_entity_components(store, entity) {
                         let (owner, _) = registry.component(cid).expect("registered component");
-                        self.stage_remove(store, owner, entity, cid);
+                        self.stage_remove(store, undo, owner, entity, cid);
+                    }
+                    if let Some((ext_pkg, ext_len)) = store.external_record(entity) {
+                        let charge = charge_for(ext_len) as isize;
+                        undo.save_package(self, ext_pkg);
+                        self.session_delta -= charge;
+                        *self.package_deltas.entry(ext_pkg.to_owned()).or_default() -= charge;
                     }
                     if self.is_live(store, entity) {
                         self.live_delta -= 1;
                     }
+                    undo.save_entity(self, entity);
                     self.entities.insert(entity, TouchEntity::Despawned);
                 }
                 Command::Terrain { position, tile } => {
                     check_terrain(position, tile)?;
+                    undo.save_terrain(self, position);
                     self.terrain_edits.push((position, tile));
                     self.terrain_overlay.insert(position, tile);
                 }

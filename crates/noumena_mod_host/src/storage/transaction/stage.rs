@@ -1,7 +1,36 @@
-use super::{TouchEntity, Transaction};
-use crate::storage::{ComponentStore, table::StoredRecord};
-use noumena_mod_sdk::{ComponentId, EntityId};
+use super::{TouchEntity, Transaction, undo::BatchUndo};
+use crate::{
+    package::Registry,
+    storage::{ComponentStore, table::StoredRecord},
+};
+use noumena_mod_sdk::{ComponentId, EntityId, FaultCode, HostError, HostResult, abi::Command};
 use std::collections::BTreeSet;
+
+pub(super) fn check_migration_owner(
+    registry: &Registry,
+    owner: &str,
+    cmd: Command<'_>,
+) -> HostResult<()> {
+    let cid = match cmd {
+        Command::Put { component, .. } | Command::Remove { component, .. } => component,
+        _ => {
+            return Err(HostError::new(
+                FaultCode::ReadOnly,
+                "migration may only put or remove owned components",
+            ));
+        }
+    };
+    let Some((pkg, _)) = registry.component(cid) else {
+        return Err(HostError::new(FaultCode::InvalidId, "unknown component"));
+    };
+    if pkg != owner {
+        return Err(HostError::new(
+            FaultCode::ReadOnly,
+            "migration cannot modify foreign component schema",
+        ));
+    }
+    Ok(())
+}
 
 impl Transaction {
     pub(super) fn effective_record<'a>(
@@ -51,17 +80,20 @@ impl Transaction {
     pub(super) fn stage_put(
         &mut self,
         store: &ComponentStore,
+        undo: &mut BatchUndo,
         owner: &str,
         entity: EntityId,
         component: ComponentId,
         rec: StoredRecord,
     ) {
+        undo.save_package(self, owner);
+        undo.save_record(self, component, entity);
+        undo.save_entity(self, entity);
         let was_live = self.is_live(store, entity);
         let old_charge = self
             .effective_record(store, component, entity)
             .map_or(0, StoredRecord::charge) as isize;
-        let new_charge = rec.charge() as isize;
-        let diff = new_charge - old_charge;
+        let diff = rec.charge() as isize - old_charge;
         self.session_delta += diff;
         *self.package_deltas.entry(owner.to_owned()).or_default() += diff;
         self.records
@@ -92,10 +124,14 @@ impl Transaction {
     pub(super) fn stage_remove(
         &mut self,
         store: &ComponentStore,
+        undo: &mut BatchUndo,
         owner: &str,
         entity: EntityId,
         component: ComponentId,
     ) {
+        undo.save_package(self, owner);
+        undo.save_record(self, component, entity);
+        undo.save_entity(self, entity);
         let was_live = self.is_live(store, entity);
         let old_charge = self
             .effective_record(store, component, entity)
@@ -115,13 +151,11 @@ impl Transaction {
                 removed.insert(component);
             }
         } else if store_had {
-            let mut removed = BTreeSet::new();
-            removed.insert(component);
             self.entities.insert(
                 entity,
                 TouchEntity::Active {
                     added: BTreeSet::new(),
-                    removed,
+                    removed: BTreeSet::from([component]),
                 },
             );
         }

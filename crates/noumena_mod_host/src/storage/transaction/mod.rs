@@ -1,6 +1,7 @@
 mod apply;
 mod query;
 mod stage;
+mod undo;
 
 use super::{ComponentStore, EventLog, table::StoredRecord};
 use crate::package::Registry;
@@ -9,9 +10,10 @@ use noumena_mod_sdk::{
     ComponentId, Coord, EntityId, FaultCode, HostError, HostResult, abi::Command, guest::Receipt,
 };
 use std::collections::{BTreeMap, BTreeSet};
+use undo::BatchUndo;
 
 #[derive(Clone, Debug)]
-pub(super) enum TouchEntity {
+pub(in crate::storage) enum TouchEntity {
     Despawned,
     Active {
         added: BTreeSet<ComponentId>,
@@ -20,7 +22,7 @@ pub(super) enum TouchEntity {
 }
 
 /// Owned invocation-wide delta staging with no borrows into engine resources.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub struct Transaction {
     pub(super) tick: u64,
     pub(super) poison: Option<HostError>,
@@ -47,6 +49,13 @@ pub struct ValidatedTransaction {
 impl ValidatedTransaction {
     pub fn terrain_edits(&self) -> &[(Coord, u32)] {
         &self.inner.terrain_edits
+    }
+
+    pub fn despawned_entities(&self) -> impl Iterator<Item = EntityId> + '_ {
+        self.inner
+            .entities
+            .iter()
+            .filter_map(|(&id, state)| matches!(state, TouchEntity::Despawned).then_some(id))
     }
 }
 
@@ -117,13 +126,19 @@ impl Transaction {
         if let Some(err) = &self.poison {
             return Err(err.clone());
         }
-        let mut draft = self.clone();
-        match draft.apply_batch(store, events, registry, None, commands, &mut check_terrain) {
-            Ok(receipt) => {
-                *self = draft;
-                Ok(receipt)
-            }
+        let mut undo = BatchUndo::capture(self);
+        match self.apply_batch(
+            store,
+            events,
+            registry,
+            None,
+            commands,
+            &mut undo,
+            &mut check_terrain,
+        ) {
+            Ok(receipt) => Ok(receipt),
             Err(err) => {
+                self.rollback(undo);
                 self.latch_fault(err.clone());
                 Err(err)
             }
@@ -141,20 +156,19 @@ impl Transaction {
         if let Some(err) = &self.poison {
             return Err(err.clone());
         }
-        let mut draft = self.clone();
-        match draft.apply_batch(
+        let mut undo = BatchUndo::capture(self);
+        match self.apply_batch(
             store,
             events,
             registry,
             Some(owner_package),
             commands,
+            &mut undo,
             &mut |_, _| Ok(()),
         ) {
-            Ok(_) => {
-                *self = draft;
-                Ok(())
-            }
+            Ok(_) => Ok(()),
             Err(err) => {
+                self.rollback(undo);
                 self.latch_fault(err.clone());
                 Err(err)
             }

@@ -93,4 +93,28 @@ fn rejects_stale_despawned_ids_wrong_species_and_unauthorized_migrations() {
         .unwrap();
     store.commit(mig_ok.validate(&store, &events, reg).unwrap(), &mut events);
     assert_eq!(store.get(tag, e1), Some(b"migrated".as_slice()));
+
+    // External native-backed entity participates in liveness and Despawn reclaims its quota.
+    let ext_id = noumena_mod_sdk::EntityId::new(50).unwrap();
+    let before_pkg = store.package_bytes("test.base");
+    let before_sess = store.session_bytes();
+    store.insert_external("test.base", ext_id, 40).unwrap();
+    assert!(store.is_live(ext_id));
+    assert_eq!(
+        store.package_bytes("test.base"),
+        before_pkg + noumena_mod_host::storage::RECORD_OVERHEAD_BYTES + 40
+    );
+    let mut despawn_ext = Transaction::new(2);
+    despawn_ext
+        .submit(&store, &events, reg, &[Command::Despawn { entity: ext_id }])
+        .unwrap();
+    let validated = despawn_ext.validate(&store, &events, reg).unwrap();
+    assert_eq!(
+        validated.despawned_entities().collect::<Vec<_>>(),
+        vec![ext_id]
+    );
+    store.commit(validated, &mut events);
+    assert!(!store.is_live(ext_id));
+    assert_eq!(store.package_bytes("test.base"), before_pkg);
+    assert_eq!(store.session_bytes(), before_sess);
 }

@@ -1,6 +1,7 @@
 //! Generic component storage, bounded session events, and invocation-wide transactions.
 
 mod events;
+mod external;
 mod table;
 mod transaction;
 
@@ -8,12 +9,10 @@ pub use events::EventLog;
 pub use transaction::{Transaction, ValidatedTransaction};
 
 use crate::package::Registry;
-use noumena_mod_sdk::{
-    Batch, ComponentId, EntityId, FaultCode, HostError, HostResult, Query,
-    abi::{MAX_ENTITIES, MAX_PACKAGE_COMPONENT_BYTES, MAX_SESSION_COMPONENT_BYTES},
-};
+use noumena_mod_sdk::{Batch, ComponentId, EntityId, FaultCode, HostError, HostResult, Query};
 use std::collections::{BTreeMap, BTreeSet};
-use table::{ComponentTable, charge_for};
+use table::ComponentTable;
+use transaction::TouchEntity;
 use xxhash_rust::xxh3::Xxh3;
 
 pub const RECORD_OVERHEAD_BYTES: usize = 128;
@@ -24,7 +23,7 @@ pub struct ComponentStore {
     last_id: u64,
     tables: BTreeMap<ComponentId, ComponentTable>,
     entity_components: BTreeMap<EntityId, BTreeSet<ComponentId>>,
-    external_entities: BTreeSet<EntityId>,
+    external_records: BTreeMap<EntityId, (String, usize)>,
     package_bytes: BTreeMap<String, usize>,
     session_bytes: usize,
 }
@@ -56,23 +55,6 @@ impl ComponentStore {
         Ok(())
     }
 
-    pub fn live_entity_count(&self) -> usize {
-        let extra = self
-            .external_entities
-            .iter()
-            .filter(|id| !self.entity_components.contains_key(id))
-            .count();
-        self.entity_components.len() + extra
-    }
-
-    pub fn is_live(&self, entity: EntityId) -> bool {
-        self.entity_components.contains_key(&entity) || self.external_entities.contains(&entity)
-    }
-
-    pub fn is_external(&self, entity: EntityId) -> bool {
-        self.external_entities.contains(&entity)
-    }
-
     pub fn package_bytes(&self, package: &str) -> usize {
         self.package_bytes.get(package).copied().unwrap_or(0)
     }
@@ -100,49 +82,6 @@ impl ComponentStore {
             .flat_map(|t| t.records.iter().map(|(&id, r)| (id, r.payload.as_slice())))
     }
 
-    /// Account a native-backed record (e.g. authoritative plant/animal) against shared quotas.
-    pub fn insert_external(
-        &mut self,
-        package: &str,
-        entity: EntityId,
-        payload_len: usize,
-    ) -> HostResult<()> {
-        let charge = charge_for(payload_len);
-        let new_live = if self.is_live(entity) {
-            self.live_entity_count()
-        } else {
-            self.live_entity_count() + 1
-        };
-        if new_live > MAX_ENTITIES {
-            return Err(HostError::new(FaultCode::Limit, "session entity limit"));
-        }
-        let pkg = self.package_bytes(package) + charge;
-        let sess = self.session_bytes + charge;
-        if pkg > MAX_PACKAGE_COMPONENT_BYTES || sess > MAX_SESSION_COMPONENT_BYTES {
-            return Err(HostError::new(FaultCode::Limit, "component storage bytes"));
-        }
-        if entity.get() > self.last_id {
-            self.last_id = entity.get();
-        }
-        self.external_entities.insert(entity);
-        *self.package_bytes.entry(package.to_owned()).or_default() = pkg;
-        self.session_bytes = sess;
-        Ok(())
-    }
-
-    pub fn remove_external(&mut self, package: &str, entity: EntityId, payload_len: usize) {
-        if self.external_entities.remove(&entity) {
-            let charge = charge_for(payload_len);
-            if let Some(used) = self.package_bytes.get_mut(package) {
-                *used = used.saturating_sub(charge);
-                if *used == 0 {
-                    self.package_bytes.remove(package);
-                }
-            }
-            self.session_bytes = self.session_bytes.saturating_sub(charge);
-        }
-    }
-
     pub fn query(&self, registry: &Registry, query: Query) -> HostResult<Batch> {
         Transaction::new(0).query(self, registry, query)
     }
@@ -168,6 +107,11 @@ impl ComponentStore {
         let tx = validated.inner;
         if let Some(next_id) = tx.next_last_id {
             self.last_id = next_id;
+        }
+        for (eid, state) in &tx.entities {
+            if matches!(state, TouchEntity::Despawned) {
+                self.external_records.remove(eid);
+            }
         }
         for (pkg, delta) in tx.package_deltas {
             let next = (self.package_bytes(&pkg) as isize + delta) as usize;

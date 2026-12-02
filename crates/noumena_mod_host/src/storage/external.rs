@@ -1,0 +1,83 @@
+use super::{ComponentStore, table::charge_for};
+use noumena_mod_sdk::{
+    EntityId, FaultCode, HostError, HostResult,
+    abi::{MAX_ENTITIES, MAX_PACKAGE_COMPONENT_BYTES, MAX_SESSION_COMPONENT_BYTES},
+};
+
+impl ComponentStore {
+    pub fn live_entity_count(&self) -> usize {
+        let extra = self
+            .external_records
+            .keys()
+            .filter(|id| !self.entity_components.contains_key(id))
+            .count();
+        self.entity_components.len() + extra
+    }
+
+    pub fn is_live(&self, entity: EntityId) -> bool {
+        self.entity_components.contains_key(&entity) || self.external_records.contains_key(&entity)
+    }
+
+    pub fn is_external(&self, entity: EntityId) -> bool {
+        self.external_records.contains_key(&entity)
+    }
+
+    /// Account or update a native-backed record against shared entity and byte quotas.
+    pub fn insert_external(
+        &mut self,
+        package: &str,
+        entity: EntityId,
+        payload_len: usize,
+    ) -> HostResult<()> {
+        let new_charge = charge_for(payload_len) as isize;
+        let prev = self.external_records.get(&entity);
+        if prev.is_some_and(|(old_pkg, _)| old_pkg != package) {
+            return Err(HostError::new(
+                FaultCode::InvalidTransition,
+                "external entity package owner changed",
+            ));
+        }
+        let old_charge = prev.map_or(0, |(_, len)| charge_for(*len) as isize);
+        let diff = new_charge - old_charge;
+        let new_live = if self.is_live(entity) {
+            self.live_entity_count()
+        } else {
+            self.live_entity_count() + 1
+        };
+        if new_live > MAX_ENTITIES {
+            return Err(HostError::new(FaultCode::Limit, "session entity limit"));
+        }
+        let pkg = (self.package_bytes(package) as isize + diff) as usize;
+        let sess = (self.session_bytes as isize + diff) as usize;
+        if pkg > MAX_PACKAGE_COMPONENT_BYTES || sess > MAX_SESSION_COMPONENT_BYTES {
+            return Err(HostError::new(FaultCode::Limit, "component storage bytes"));
+        }
+        if entity.get() > self.last_id {
+            self.last_id = entity.get();
+        }
+        self.external_records
+            .insert(entity, (package.to_owned(), payload_len));
+        *self.package_bytes.entry(package.to_owned()).or_default() = pkg;
+        self.session_bytes = sess;
+        Ok(())
+    }
+
+    pub fn remove_external(&mut self, entity: EntityId) {
+        if let Some((package, payload_len)) = self.external_records.remove(&entity) {
+            let charge = charge_for(payload_len);
+            if let Some(used) = self.package_bytes.get_mut(&package) {
+                *used = used.saturating_sub(charge);
+                if *used == 0 {
+                    self.package_bytes.remove(&package);
+                }
+            }
+            self.session_bytes = self.session_bytes.saturating_sub(charge);
+        }
+    }
+
+    pub(super) fn external_record(&self, entity: EntityId) -> Option<(&str, usize)> {
+        self.external_records
+            .get(&entity)
+            .map(|(pkg, len)| (pkg.as_str(), *len))
+    }
+}
