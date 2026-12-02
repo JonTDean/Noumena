@@ -8,7 +8,7 @@ use crate::{
     },
 };
 use noumena_mod_sdk::{
-    Coord, EntityId, FaultCode, HostError, HostResult,
+    EntityId, FaultCode, HostError, HostResult,
     abi::{
         Command, MAX_CALL_BYTES, MAX_COMMANDS, MAX_ENTITIES, MAX_PACKAGE_COMPONENT_BYTES,
         MAX_SESSION_COMPONENT_BYTES, MAX_TICK_EVENT_BYTES,
@@ -65,7 +65,7 @@ impl Transaction {
         migration_owner: Option<&str>,
         commands: &[Command<'_>],
         undo: &mut BatchUndo,
-        check_terrain: &mut impl FnMut(Coord, u32) -> HostResult<()>,
+        admit: &mut impl FnMut(&Command<'_>) -> HostResult<()>,
     ) -> HostResult<Receipt> {
         let next_count = self
             .command_count
@@ -82,6 +82,7 @@ impl Transaction {
             if let Some(owner) = migration_owner {
                 check_migration_owner(registry, owner, cmd)?;
             }
+            admit(&cmd)?;
             match cmd {
                 Command::Spawn { component, payload } => {
                     let (owner, _, rec) = validate_record(registry, component, payload)?;
@@ -156,7 +157,6 @@ impl Transaction {
                     self.entities.insert(entity, TouchEntity::Despawned);
                 }
                 Command::Terrain { position, tile } => {
-                    check_terrain(position, tile)?;
                     undo.save_terrain(self, position);
                     self.terrain_edits.push((position, tile));
                     self.terrain_overlay.insert(position, tile);

@@ -62,6 +62,18 @@ impl ComponentStore {
         Ok(())
     }
 
+    /// Accounts a record the engine holds natively, replacing any earlier accounting for it,
+    /// and never refuses it: the native store is authoritative, so the quotas it fills bound
+    /// only the writes mods make.
+    pub fn account_external(&mut self, package: &str, entity: EntityId, payload_len: usize) {
+        self.remove_external(entity);
+        let charge = charge_for(payload_len);
+        *self.package_bytes.entry(package.to_owned()).or_default() += charge;
+        self.session_bytes += charge;
+        self.last_id = self.last_id.max(entity.get());
+        (self.external_records).insert(entity, (package.to_owned(), payload_len));
+    }
+
     pub fn remove_external(&mut self, entity: EntityId) {
         if let Some((package, payload_len)) = self.external_records.remove(&entity) {
             let charge = charge_for(payload_len);

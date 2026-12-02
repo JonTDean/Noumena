@@ -112,29 +112,25 @@ impl Transaction {
         registry: &Registry,
         commands: &[Command<'_>],
     ) -> HostResult<Receipt> {
-        self.submit_with(store, events, registry, commands, |_, _| Ok(()))
+        self.submit_with(store, events, registry, commands, |_| Ok(()))
     }
 
+    /// Submits `commands` with an engine check, `admit`, that runs on each command in order
+    /// before the transaction's own checks: an engine refuses there what it cannot yet apply.
     pub fn submit_with(
         &mut self,
         store: &ComponentStore,
         events: &EventLog,
         registry: &Registry,
         commands: &[Command<'_>],
-        mut check_terrain: impl FnMut(Coord, u32) -> HostResult<()>,
+        mut admit: impl FnMut(&Command<'_>) -> HostResult<()>,
     ) -> HostResult<Receipt> {
         if let Some(err) = &self.poison {
             return Err(err.clone());
         }
         let mut undo = BatchUndo::capture(self);
         match self.apply_batch(
-            store,
-            events,
-            registry,
-            None,
-            commands,
-            &mut undo,
-            &mut check_terrain,
+            store, events, registry, None, commands, &mut undo, &mut admit,
         ) {
             Ok(receipt) => Ok(receipt),
             Err(err) => {
@@ -164,7 +160,7 @@ impl Transaction {
             Some(owner_package),
             commands,
             &mut undo,
-            &mut |_, _| Ok(()),
+            &mut |_| Ok(()),
         ) {
             Ok(_) => Ok(()),
             Err(err) => {

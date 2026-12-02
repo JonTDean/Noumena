@@ -123,8 +123,11 @@ impl Host for EngineAdapter {
         let (storage, registry) = (&self.storage, self.packages.registry());
         let (components, events) = (&storage.components, &storage.events);
         // Refused until terrain services land, so no terrain edit is accepted and then lost.
-        let terrain = |_, _| Self::unavailable("terrain writes");
-        txn.submit_with(components, events, registry, commands, terrain)
+        let admit = |command: &Command<'_>| match command {
+            Command::Terrain { .. } => Self::unavailable("terrain writes"),
+            _ => Ok(()),
+        };
+        txn.submit_with(components, events, registry, commands, admit)
     }
 }
 

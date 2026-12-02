@@ -98,6 +98,12 @@ fn rejects_stale_despawned_ids_wrong_species_and_unauthorized_migrations() {
     let ext_id = noumena_mod_sdk::EntityId::new(50).unwrap();
     let before_pkg = store.package_bytes("test.base");
     let before_sess = store.session_bytes();
+    // Native accounting replaces earlier accounting and raises the last ID, never refusing.
+    store.account_external("test.base", ext_id, 7);
+    store.account_external("test.base", ext_id, 7);
+    let overhead = noumena_mod_host::storage::RECORD_OVERHEAD_BYTES;
+    assert_eq!(store.session_bytes(), before_sess + overhead + 7);
+    assert_eq!(store.last_entity_id(), 50);
     store.insert_external("test.base", ext_id, 40).unwrap();
     assert!(store.is_live(ext_id));
     assert_eq!(

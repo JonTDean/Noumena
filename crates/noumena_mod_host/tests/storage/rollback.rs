@@ -1,7 +1,7 @@
 use super::TestPackages;
 use noumena_mod_host::storage::{ComponentStore, EventLog, Transaction};
 use noumena_mod_sdk::{
-    EntityId, FaultCode, Query,
+    EntityId, FaultCode, HostError, Query,
     abi::{Command, Records},
     guest::EventQuery,
 };
@@ -140,4 +140,43 @@ fn multi_batch_read_your_writes_and_invalid_final_command_rolls_back_all() {
             .unwrap()
             .is_empty()
     );
+}
+
+/// An engine check sees each command in order, before the transaction's own checks, and its
+/// refusal latches like any other fault.
+#[test]
+fn an_engine_check_sees_each_command_in_order_and_its_refusal_latches() {
+    let pkgs = TestPackages::new();
+    let (reg, note) = (pkgs.registry(), pkgs.cid("test.base:note"));
+    let (store, events) = (ComponentStore::new(), EventLog::new(10));
+    let spawn = Command::Spawn {
+        component: note,
+        payload: b"kept",
+    };
+    let refused = Command::Despawn {
+        entity: EntityId::new(99).unwrap(),
+    };
+    let mut seen = Vec::new();
+    let admit = |command: &Command<'_>| {
+        seen.push(*command == refused);
+        let unavailable = HostError::new(FaultCode::Unavailable, "not in this engine");
+        if *command == refused {
+            Err(unavailable)
+        } else {
+            Ok(())
+        }
+    };
+    let mut tx = Transaction::new(10);
+    let batch = [spawn, refused, spawn];
+    let err = tx
+        .submit_with(&store, &events, reg, &batch, admit)
+        .unwrap_err();
+    assert_eq!(
+        err.code,
+        FaultCode::Unavailable,
+        "before the unknown-entity check"
+    );
+    assert_eq!(seen, [false, true], "in order, stopping at the refusal");
+    let later = tx.submit(&store, &events, reg, &[spawn]).unwrap_err();
+    assert_eq!(later.code, FaultCode::Unavailable);
 }
