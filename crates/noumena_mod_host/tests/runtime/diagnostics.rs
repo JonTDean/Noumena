@@ -5,21 +5,28 @@ use crate::lifecycle::meta;
 use noumena_mod_host::runtime::{CompiledMod, HostSlot, MAX_DIAGNOSTIC_BYTES, SandboxEngine};
 use noumena_mod_sdk::FaultCode;
 
-fn run_fault(engine: &SandboxEngine, body: &str) -> (FaultCode, usize) {
+fn run_fault(engine: &SandboxEngine, body: &str) -> (FaultCode, String) {
     let wasm = core_server_wat("", &format!("{CORE_STUB_ENTRYPOINTS} {body}"));
     let compiled = CompiledMod::compile(engine, &wasm).expect("compile guest");
     let mut slot = HostSlot::new(TestHost::with_population(1));
     let err = compiled
         .invoke_run(&mut slot, meta(), &[])
         .expect_err("guest faults");
-    (err.code, err.message.len())
+    (err.code, err.message)
+}
+
+fn admission_code(engine: &SandboxEngine, wat: &str) -> (FaultCode, String) {
+    let err = CompiledMod::compile(engine, &compile_wat(wat))
+        .err()
+        .expect("refused");
+    (err.code, err.message)
 }
 
 #[test]
 fn guest_chosen_names_cannot_inflate_diagnostics() {
     let engine = SandboxEngine::new().expect("sandbox engine");
     let long = "a".repeat(200_000);
-    let (code, len) = run_fault(
+    let (code, message) = run_fault(
         &engine,
         &format!(
             "(func ${long} unreachable)
@@ -28,7 +35,9 @@ fn guest_chosen_names_cannot_inflate_diagnostics() {
         ),
     );
     assert_eq!(code, FaultCode::Trap);
-    assert!(len <= MAX_DIAGNOSTIC_BYTES, "trap message of {len} bytes");
+    assert!(message.len() <= MAX_DIAGNOSTIC_BYTES);
+    // Without wasm backtraces the trap text carries no function names at all.
+    assert!(!message.contains("aaaaaaaa"), "{message}");
 
     // Wasmparser refuses names over 100,000 bytes as malformed; under that, admission names the
     // unsupported import, and its message is still capped.
@@ -37,12 +46,10 @@ fn guest_chosen_names_cannot_inflate_diagnostics() {
         (200_000, FaultCode::Malformed),
     ] {
         let name = "b".repeat(len);
-        let import = compile_wat(&format!("(component (import \"{name}\" (func)))"));
-        let err = CompiledMod::compile(&engine, &import)
-            .err()
-            .expect("refused");
-        assert_eq!(err.code, expected, "{len}-byte import name");
-        assert!(err.message.len() <= MAX_DIAGNOSTIC_BYTES);
+        let (code, message) =
+            admission_code(&engine, &format!("(component (import \"{name}\" (func)))"));
+        assert_eq!(code, expected, "{len}-byte import name");
+        assert!(message.len() <= MAX_DIAGNOSTIC_BYTES);
     }
 }
 

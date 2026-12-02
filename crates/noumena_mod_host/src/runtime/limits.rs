@@ -206,3 +206,14 @@ pub(crate) fn bounded_text(value: impl fmt::Display) -> String {
     let _ = fmt::write(&mut out, format_args!("{value:#}"));
     out.0
 }
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn bounded_text_cuts_on_a_character_boundary() {
+        assert_eq!(super::bounded_text("short"), "short");
+        // One ASCII byte, then two-byte characters: byte 1,024 splits a character.
+        let cut = super::bounded_text(format_args!("x{}", "é".repeat(1_000)));
+        assert_eq!(cut.len(), super::MAX_DIAGNOSTIC_BYTES - 1);
+    }
+}
