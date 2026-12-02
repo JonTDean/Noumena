@@ -154,3 +154,22 @@ fn add_edge<'a>(
 fn invalid(id: &str, reason: &str) -> PackageError {
     PackageError::System(format!("system {id}: {reason}"))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::Phase;
+
+    #[test]
+    fn every_phase_has_its_place_in_tick_order() {
+        // Adding a phase breaks this match until the phase has its place in `Phase::ALL`.
+        let place = |phase| match phase {
+            Phase::Plants => 0,
+            Phase::Animals => 1,
+            Phase::Liquids => 2,
+            Phase::Lifecycle => 3,
+        };
+        let places: Vec<usize> = Phase::ALL.into_iter().map(place).collect();
+        assert_eq!(places, [0, 1, 2, 3]);
+        assert!(Phase::ALL.is_sorted(), "`Ord` follows the tick");
+    }
+}

@@ -118,48 +118,48 @@ impl PlanPass {
 }
 
 /// Permission to run a tick whose plan is committed. Only
-/// [`Runtime::commit_plan`](super::Runtime::commit_plan) makes one; running consumes it.
+/// [`Runtime::commit_plan`](super::Runtime::commit_plan) makes one; the runtime that made it
+/// records which of its phases have run.
 #[derive(Debug)]
 pub struct PlannedTick {
     tick: u64,
-    /// The last phase run under this plan.
-    ran: Option<Phase>,
 }
 
 impl PlannedTick {
     pub fn tick(&self) -> u64 {
         self.tick
     }
-
-    /// Admits `phase` if it follows every phase already run, so each runs at most once.
-    pub(super) fn enter(&mut self, phase: Phase) -> HostResult<()> {
-        if self.ran.is_some_and(|ran| phase <= ran) {
-            return Err(HostError::new(FaultCode::Protocol, "phase out of order"));
-        }
-        self.ran = Some(phase);
-        Ok(())
-    }
 }
 
-/// The latest tick whose plan was committed. Plans commit at most once per tick, in increasing
-/// tick order, and only the latest committed plan may run, so no tick runs unplanned or twice.
+/// The latest tick whose plan was committed, and how many of its phases have run. Plans commit
+/// at most once per tick, in increasing tick order, and only the latest committed plan may run,
+/// each of its phases once and in [`Phase::ALL`] order, so no tick runs unplanned, twice or with
+/// a phase skipped.
 #[derive(Debug, Default)]
-pub(super) struct PlanClock(Option<u64>);
+pub(super) struct PlanClock {
+    tick: Option<u64>,
+    ran: usize,
+}
 
 impl PlanClock {
     pub(super) fn commit(&mut self, tick: u64) -> HostResult<PlannedTick> {
-        if self.0.is_some_and(|last| tick <= last) {
+        if self.tick.is_some_and(|last| tick <= last) {
             return Err(HostError::new(FaultCode::Protocol, "stale plan pass"));
         }
-        self.0 = Some(tick);
-        Ok(PlannedTick { tick, ran: None })
+        (self.tick, self.ran) = (Some(tick), 0);
+        Ok(PlannedTick { tick })
     }
 
-    pub(super) fn admit(&self, planned: &PlannedTick) -> HostResult<()> {
-        match self.0 == Some(planned.tick) {
-            true => Ok(()),
-            false => Err(HostError::new(FaultCode::Protocol, "superseded plan")),
+    /// Admits `phase` of `planned` if that plan is the latest and `phase` is its next phase.
+    pub(super) fn enter(&mut self, planned: &PlannedTick, phase: Phase) -> HostResult<()> {
+        if self.tick != Some(planned.tick) {
+            return Err(HostError::new(FaultCode::Protocol, "superseded plan"));
         }
+        if Phase::ALL.get(self.ran) != Some(&phase) {
+            return Err(HostError::new(FaultCode::Protocol, "phase out of order"));
+        }
+        self.ran += 1;
+        Ok(())
     }
 }
 

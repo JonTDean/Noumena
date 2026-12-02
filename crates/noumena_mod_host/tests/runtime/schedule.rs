@@ -10,7 +10,7 @@ use noumena_mod_host::{
     package::{PackageSet, Phase},
     runtime::{HostSlot, NativeRule, Runtime, SandboxEngine, SystemStatus},
 };
-use noumena_mod_sdk::FaultCode;
+use noumena_mod_sdk::{FaultCode, HostResult};
 use std::collections::BTreeMap;
 
 /// `t.a` has `seed`, `zeta` and `grow` (after `seed`); `t.b` grazes and replaces `t.a:grow`.
@@ -141,27 +141,30 @@ fn plan_faults_take_effect_only_when_committed_and_the_first_fault_stands() {
 }
 
 #[test]
-fn phases_run_in_tick_order_each_once_per_planned_tick() {
+fn every_phase_runs_once_in_tick_order_and_none_is_skipped() {
     let rule = Scripted::default();
+    // Another runtime's plan for the same tick carries no phases of its own to rerun.
+    let (mut other, mut other_slot) = runtime(Scripted::default(), Scripted::default());
     let (mut runtime, mut slot) = runtime(rule.clone(), rule.clone());
     let pass = runtime.plan(&mut slot, 1).expect("occupied slot");
-    let mut planned = runtime.commit_plan(pass).expect("a fresh plan");
-    let mut run = |phase| runtime.run_phase(&mut slot, &mut planned, phase);
-    assert!(run(Phase::Animals).expect("first phase").is_empty());
-    assert_eq!(
-        *rule.log.lock().unwrap(),
-        ["t.b:graze"],
-        "only that phase's systems"
+    let planned = runtime.commit_plan(pass).expect("a fresh plan");
+    let foreign = (other.plan(&mut other_slot, 1)).and_then(|pass| other.commit_plan(pass));
+    let foreign = foreign.expect("a fresh plan");
+    let mut run = |planned, phase| runtime.run_phase(&mut slot, planned, phase);
+    let refused = |result: HostResult<Vec<_>>| result.unwrap_err().code == FaultCode::Protocol;
+    assert!(
+        refused(run(&planned, Phase::Animals)),
+        "no phase is skipped"
     );
-    for phase in [Phase::Plants, Phase::Animals] {
-        assert_eq!(
-            run(phase).unwrap_err().code,
-            FaultCode::Protocol,
-            "{phase:?}"
-        );
+    let plants = run(&planned, Phase::Plants).expect("the first phase");
+    assert!(plants.is_empty());
+    assert!(!rule.log.lock().unwrap().contains(&"t.b:graze".to_owned()));
+    assert!(refused(run(&foreign, Phase::Plants)), "nor rerun");
+    for phase in [Phase::Animals, Phase::Liquids, Phase::Lifecycle] {
+        assert!(run(&foreign, phase).expect("the next phase").is_empty());
     }
-    assert!(run(Phase::Lifecycle).expect("a later phase").is_empty());
-    assert_eq!(rule.log.lock().unwrap().len(), 1);
+    assert!(refused(run(&planned, Phase::Lifecycle)));
+    assert_eq!(rule.log.lock().unwrap().len(), 4, "each system once");
 }
 
 #[test]

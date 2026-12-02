@@ -128,16 +128,16 @@ impl<H: InvocationHost + 'static> Runtime<H> {
     }
 
     /// Runs one phase of the planned tick: its enabled systems in schedule order, each
-    /// committing atomically or not at all. Phases run in tick order, each at most once.
+    /// committing atomically or not at all. Each phase of the latest committed plan runs once, in
+    /// [`Phase::ALL`] order; any other phase is a protocol error.
     pub fn run_phase(
         &mut self,
         slot: &mut HostSlot<H>,
-        planned: &mut PlannedTick,
+        planned: &PlannedTick,
         phase: Phase,
     ) -> HostResult<Vec<Diagnostic>> {
         occupied(slot)?;
-        self.plans.admit(planned)?;
-        planned.enter(phase)?;
+        self.plans.enter(planned, phase)?;
         let tick = planned.tick();
         let mut faults = Vec::new();
         for index in 0..self.systems.len() {
@@ -171,11 +171,11 @@ impl<H: InvocationHost + 'static> Runtime<H> {
     pub fn run(
         &mut self,
         slot: &mut HostSlot<H>,
-        mut planned: PlannedTick,
+        planned: PlannedTick,
     ) -> HostResult<Vec<Diagnostic>> {
         let mut faults = Vec::new();
         for phase in Phase::ALL {
-            faults.extend(self.run_phase(slot, &mut planned, phase)?);
+            faults.extend(self.run_phase(slot, &planned, phase)?);
         }
         Ok(faults)
     }
