@@ -8,10 +8,8 @@ use super::{
 };
 use crate::runtime::slot::InvocationHost;
 use noumena_mod_sdk::{
-    ComponentId, Coord, EntityId, FaultCode, HostError, HostResult, Membership, PathOutcome,
-    PathRequest, SpatialQuery,
-    abi::{MAX_PATH_NODES, MAX_PATH_STEPS, MAX_PATHS, MAX_RECORDS, Records},
-    guest::EventQuery,
+    ComponentId, Coord, EntityId, HostResult, Membership, PathOutcome, PathRequest, SpatialQuery,
+    guest::{EventQuery, checks},
 };
 use wasmtime::component::{LinkerInstance, WasmList};
 
@@ -23,15 +21,14 @@ pub fn register_services<H: InvocationHost + 'static>(
             let data = cx.data_mut();
             data.begin_full_read()?;
             data.charge_bytes(24)?;
-            if req.limit == 0 || req.limit as usize > MAX_RECORDS {
-                return Err(HostError::new(FaultCode::Limit, "event query limit"));
-            }
-            let events = data.host_ref()?.events(EventQuery {
+            let query = EventQuery {
                 tick: req.tick,
                 topic: req.topic,
                 after: req.after,
                 limit: req.limit,
-            })?;
+            };
+            checks::event_query(&query)?;
+            let events = data.host_ref()?.events(query)?;
             let out_bytes: usize = events.iter().map(|e| e.payload.len() + 16).sum();
             data.charge_bytes(out_bytes)?;
             Ok(events.into_iter().map(Into::into).collect())
@@ -43,9 +40,7 @@ pub fn register_services<H: InvocationHost + 'static>(
     inst.func_wrap("terrain", |mut cx, (positions,): (WasmList<WitCoord>,)| {
         let res = (|| -> HostResult<Vec<u32>> {
             cx.data_mut().begin_full_read()?;
-            if positions.len() > MAX_RECORDS {
-                return Err(HostError::new(FaultCode::Limit, "terrain position count"));
-            }
+            checks::terrain_count(positions.len())?;
             cx.data_mut().charge_bytes(positions.len() * 12)?;
             let coords: Vec<Coord> = positions
                 .iter(&mut cx)
@@ -65,9 +60,7 @@ pub fn register_services<H: InvocationHost + 'static>(
         |mut cx, (requests,): (WasmList<WitSpatialQuery>,)| {
             let res = (|| -> HostResult<Vec<WitBatch>> {
                 cx.data_mut().begin_full_read()?;
-                if requests.len() > MAX_RECORDS {
-                    return Err(HostError::new(FaultCode::Limit, "spatial request count"));
-                }
+                checks::spatial_count(requests.len())?;
                 cx.data_mut().charge_bytes(requests.len() * 72)?; // canonical spatial-query
                 let mut decoded = Vec::with_capacity(requests.len());
                 // The record cap covers the whole call, so the requested limits together must fit
@@ -75,11 +68,7 @@ pub fn register_services<H: InvocationHost + 'static>(
                 let mut requested = 0usize;
                 for item in requests.iter(&mut cx).map_err(lift_err)? {
                     let q = item.map_err(lift_err)?;
-                    let limit = q.limit as usize;
-                    if limit == 0 || limit > MAX_RECORDS - requested {
-                        return Err(HostError::new(FaultCode::Limit, "spatial call record cap"));
-                    }
-                    requested += limit;
+                    checks::spatial_limit(&mut requested, q.limit)?;
                     let after = q.after.map(EntityId::new).transpose()?;
                     decoded.push(SpatialQuery {
                         component: ComponentId(q.component),
@@ -95,15 +84,8 @@ pub fn register_services<H: InvocationHost + 'static>(
                     });
                 }
                 let batches = cx.data_mut().host_ref()?.spatial(&decoded)?;
-                let mut total_records = 0usize;
-                let mut out_bytes = 0usize;
-                for b in &batches {
-                    total_records += Records::decode(&b.bytes)?.iter().len();
-                    if total_records > MAX_RECORDS {
-                        return Err(HostError::new(FaultCode::Limit, "spatial call record cap"));
-                    }
-                    out_bytes += b.bytes.len() + 16;
-                }
+                checks::spatial_results(&batches)?;
+                let out_bytes = batches.iter().map(|b| b.bytes.len() + 16).sum();
                 cx.data_mut().charge_bytes(out_bytes)?;
                 Ok(batches
                     .into_iter()
@@ -123,25 +105,20 @@ pub fn register_services<H: InvocationHost + 'static>(
         |mut cx, (requests,): (WasmList<WitPathRequest>,)| {
             let res = (|| -> HostResult<Vec<WitPathOutcome>> {
                 cx.data_mut().begin_full_read()?;
-                if requests.len() > MAX_PATHS {
-                    return Err(HostError::new(FaultCode::Limit, "path request count"));
-                }
+                checks::path_count(requests.len())?;
                 cx.data_mut().charge_bytes(requests.len() * 56)?;
                 let mut decoded = Vec::with_capacity(requests.len());
                 for item in requests.iter(&mut cx).map_err(lift_err)? {
                     let r = item.map_err(lift_err)?;
-                    if r.max_nodes as usize > MAX_PATH_NODES
-                        || r.max_steps as usize > MAX_PATH_STEPS
-                    {
-                        return Err(HostError::new(FaultCode::Limit, "path search limit"));
-                    }
-                    decoded.push(PathRequest {
+                    let request = PathRequest {
                         bounds: r.bounds.into(),
                         start: r.start.into(),
                         goal: r.goal.into(),
                         max_nodes: r.max_nodes,
                         max_steps: r.max_steps,
-                    });
+                    };
+                    checks::path_request(&request)?;
+                    decoded.push(request);
                 }
                 let outcomes = cx.data_mut().host_ref()?.paths(&decoded)?;
                 let out_bytes: usize = outcomes

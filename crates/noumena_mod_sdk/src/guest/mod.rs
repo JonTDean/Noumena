@@ -1,5 +1,6 @@
 #[cfg(feature = "guest")]
 pub mod bindings;
+pub mod checks;
 use crate::{
     abi::Command,
     schema::{Definition, DefinitionKey, Draw, InputEvent, Instance},

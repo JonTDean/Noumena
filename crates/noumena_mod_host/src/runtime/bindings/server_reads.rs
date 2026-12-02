@@ -8,7 +8,7 @@ use super::{
 };
 use crate::runtime::{bounded_text, slot::InvocationHost};
 use noumena_mod_sdk::{
-    ComponentId, EntityId, FaultCode, HostError, HostResult, Query, abi::MAX_RECORDS,
+    ComponentId, EntityId, FaultCode, HostError, HostResult, Query, guest::checks,
     schema::DefinitionKey,
 };
 use wasmtime::{
@@ -50,9 +50,7 @@ pub fn register_reads<H: InvocationHost + 'static>(
         |mut cx, (keys,): (WasmList<WitDefinitionKey>,)| {
             let res = (|| -> HostResult<Vec<Option<WitDefinition>>> {
                 cx.data_mut().begin_plan_read()?;
-                if keys.len() > MAX_RECORDS {
-                    return Err(HostError::new(FaultCode::Limit, "definition key count"));
-                }
+                checks::definition_count(keys.len())?;
                 cx.data_mut().charge_bytes(keys.len() * 12)?;
                 // Lifting a name costs hostcall fuel per guest byte, so the remaining allowance
                 // bounds what can be lifted before anything is charged. A transcoded name (UTF-16
