@@ -133,9 +133,9 @@ impl PlannedTick {
 }
 
 /// The latest tick whose plan was committed, and how many of its phases have run. Plans commit
-/// at most once per tick, in increasing tick order, and only the latest committed plan may run,
-/// each of its phases once and in [`Phase::ALL`] order, so no tick runs unplanned, twice or with
-/// a phase skipped.
+/// at most once per tick, in increasing tick order, and never over a plan partly run. Only the
+/// latest committed plan may run, each of its phases once and in [`Phase::ALL`] order, so no tick
+/// runs unplanned, twice or with a phase skipped.
 #[derive(Debug, Default)]
 pub(super) struct PlanClock {
     tick: Option<u64>,
@@ -146,6 +146,12 @@ impl PlanClock {
     pub(super) fn commit(&mut self, tick: u64) -> HostResult<PlannedTick> {
         if self.tick.is_some_and(|last| tick <= last) {
             return Err(HostError::new(FaultCode::Protocol, "stale plan pass"));
+        }
+        if (1..Phase::ALL.len()).contains(&self.ran) {
+            return Err(HostError::new(
+                FaultCode::Protocol,
+                "the committed plan is partly run",
+            ));
         }
         (self.tick, self.ran) = (Some(tick), 0);
         Ok(PlannedTick { tick })

@@ -117,27 +117,37 @@ fn plan_faults_take_effect_only_when_committed_and_the_first_fault_stands() {
     assert_eq!(runtime.state().system("t.a:seed"), enabled);
     let one = runtime.commit_plan(first).expect("first plan");
     let two = runtime.commit_plan(second).expect("later plan");
-    let seed = runtime.state().system("t.a:seed");
-    assert_eq!(
-        seed,
+    let (seed, first_fault) = (
+        runtime.state().system("t.a:seed"),
         disabled(FaultCode::Footprint, 1),
-        "a later fault never rewrites it"
     );
+    assert_eq!(seed, first_fault, "a later fault never rewrites it");
     // No tick commits its plan twice, and only the latest committed plan runs.
-    assert_eq!(
-        runtime.commit_plan(stale).unwrap_err().code,
-        FaultCode::Protocol
-    );
-    assert_eq!(
-        runtime.run(&mut slot, one).unwrap_err().code,
-        FaultCode::Protocol
-    );
-    assert!(
-        runtime
-            .run(&mut slot, two)
-            .expect("planned tick")
-            .is_empty()
-    );
+    let protocol = |code| code == FaultCode::Protocol;
+    assert!(protocol(runtime.commit_plan(stale).unwrap_err().code));
+    assert!(protocol(runtime.run(&mut slot, one).unwrap_err().code));
+    let ran = runtime.run(&mut slot, two).expect("planned tick");
+    assert!(ran.is_empty());
+}
+
+#[test]
+fn a_partly_run_plan_is_never_abandoned_for_a_later_one() {
+    let (mut runtime, mut slot) = runtime(Scripted::default(), Scripted::default());
+    let pass = runtime.plan(&mut slot, 1).expect("occupied slot");
+    let planned = runtime.commit_plan(pass).expect("a fresh plan");
+    // A plan not yet started may still give way, as above; once started it must finish.
+    for (index, phase) in Phase::ALL.into_iter().enumerate() {
+        if index > 0 {
+            let later = runtime.plan(&mut slot, 2).expect("occupied slot");
+            let refused = runtime.commit_plan(later).unwrap_err();
+            assert_eq!(refused.code, FaultCode::Protocol, "{index} phases run");
+        }
+        let ran = runtime.run_phase(&mut slot, &planned, phase);
+        ran.expect("the next phase");
+    }
+    let pass = runtime.plan(&mut slot, 2).expect("occupied slot");
+    let later = runtime.commit_plan(pass);
+    assert!(later.is_ok(), "a fully run plan gives way");
 }
 
 #[test]
