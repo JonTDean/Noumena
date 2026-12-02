@@ -174,3 +174,31 @@ fn an_unavailable_read_is_an_ordinary_outcome_for_native_rules() {
     assert!(step(&mut runtime, &mut slot, 1).is_empty());
     assert_eq!(runtime.state().package("t.a"), Some(&[0, 1, 2][..]));
 }
+
+#[test]
+fn a_footprint_rejected_at_admission_faults_only_when_the_plan_commits() {
+    let (mut runtime, mut slot) = runtime(Scripted::default(), Scripted::default());
+    let mut pass = runtime.plan(&mut slot, 1).expect("occupied slot");
+    assert!(pass.reject("t.a:seed", FaultCode::Footprint, "outside the world"));
+    assert!(!pass.reject("t.a:seed", FaultCode::Footprint, "again"));
+    assert!(!pass.reject("t.a:grow", FaultCode::Footprint, "a replaced system"));
+    let planned: Vec<_> = pass
+        .footprints()
+        .iter()
+        .map(|(id, _)| id.as_str())
+        .collect();
+    assert_eq!(planned, ["t.a:zeta", "t.b:grow", "t.b:graze"]);
+    assert_eq!(
+        runtime.state().system("t.a:seed"),
+        Some(SystemStatus::Enabled)
+    );
+    let planned = runtime.commit_plan(pass).expect("a fresh plan");
+    assert_eq!(
+        runtime.state().system("t.a:seed"),
+        disabled(FaultCode::Footprint, 1)
+    );
+    assert_eq!(
+        runtime.run(&mut slot, planned).expect("planned tick").len(),
+        0
+    );
+}

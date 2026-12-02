@@ -1,7 +1,10 @@
 //! The scheduler's committed state: each package's opaque state and each system's status. Saves
 //! persist it and hashes cover it; it is read without invoking any rule, and diagnostic text
 //! never enters it. Also the planning pass and the token that lets its tick run.
-use crate::{package::Phase, runtime::invoke::classify::Diagnostic};
+use crate::{
+    package::Phase,
+    runtime::{InvocationMeta, invoke::classify::Diagnostic},
+};
 use noumena_mod_sdk::{Chunk, FaultCode, HostError, HostResult};
 use std::collections::BTreeMap;
 use xxhash_rust::xxh3::Xxh3;
@@ -90,6 +93,27 @@ impl PlanPass {
 
     pub fn tick(&self) -> u64 {
         self.tick
+    }
+
+    /// Rejects `system`'s footprint at admission, such as for a chunk outside the world or over
+    /// the session's chunk cap. The system becomes a plan fault with `code`, which takes effect
+    /// only when this pass is committed. False when `system` has no footprint in this pass.
+    pub fn reject(&mut self, system: &str, code: FaultCode, message: &str) -> bool {
+        let Some(index) = self.footprints.iter().position(|(id, _)| id == system) else {
+            return false;
+        };
+        self.footprints.remove(index);
+        let package = system
+            .split_once(':')
+            .map_or(system, |(package, _)| package);
+        let tick = self.tick;
+        let meta = InvocationMeta {
+            package,
+            system,
+            tick,
+        };
+        self.faults.push(meta.fault(code, message));
+        true
     }
 }
 
