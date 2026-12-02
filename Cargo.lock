@@ -4626,6 +4626,7 @@ dependencies = [
  "noumena_core",
  "noumena_liquid",
  "noumena_mod_host",
+ "noumena_mod_sdk",
  "noumena_save",
  "noumena_sim",
  "noumena_world",

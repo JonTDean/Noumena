@@ -10,21 +10,43 @@ use crate::support::{Server, config};
 use bevy_math::IVec3;
 use noumena_mod_host::{
     package::PackageSet,
-    runtime::{Runtime, SandboxEngine},
+    runtime::{NativeRule, Runtime, SandboxEngine},
 };
+use noumena_mod_sdk::{Chunk, Host, HostResult, MigrationHost, PlanHost, Rule};
 use noumena_server::{ClientMessage, load_world, save_world};
 use noumena_sim::ecology::{EcologyState, RequestedView};
-use std::{collections::BTreeMap, sync::Arc};
+use std::{collections::BTreeMap, path::Path, sync::Arc};
+
+/// Stands in for the base package's rules, which land later.
+struct Inert;
+
+impl Rule for Inert {
+    fn initialize(&self, _: &mut dyn Host) -> HostResult<Vec<u8>> {
+        Ok(Vec::new())
+    }
+    fn plan(&self, _: &dyn PlanHost, _: &str, _: &[u8]) -> HostResult<Vec<Chunk>> {
+        Ok(Vec::new())
+    }
+    fn run(&self, _: &mut dyn Host, _: &str, state: &[u8]) -> HostResult<Vec<u8>> {
+        Ok(state.to_vec())
+    }
+    fn migrate(&self, _: &mut dyn MigrationHost, _: u32, _: u32, s: &[u8]) -> HostResult<Vec<u8>> {
+        Ok(s.to_vec())
+    }
+}
 
 /// Format 2 holds no mod state, so a world with mods installed is refused before anything is
 /// written, rather than saved without it.
 #[test]
 fn a_world_with_mods_installed_is_refused_before_anything_is_written() {
     let mut server = Server::new(&config());
-    let set = PackageSet::load(&[]).expect("no packages");
+    let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content/base");
+    let set = PackageSet::load(&[base]).expect("the base package");
     let engine = SandboxEngine::new().expect("sandbox engine");
-    let runtime = Runtime::from_package_set(&engine, &set, BTreeMap::new()).expect("runtime");
-    noumena_sim::install_mods(server.app.world_mut(), runtime, Arc::new(set));
+    let natives = BTreeMap::from([("noumena.base".to_owned(), Box::new(Inert) as NativeRule)]);
+    let runtime = Runtime::from_package_set(&engine, &set, natives).expect("runtime");
+    let installed = noumena_sim::install_mods(server.app.world_mut(), runtime, Arc::new(set));
+    installed.expect("installed over the base package");
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("world.noumena");
     let error = save_world(server.app.world_mut(), &path, IVec3::ZERO).unwrap_err();

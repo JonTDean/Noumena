@@ -13,6 +13,7 @@ use noumena_mod_sdk::{
     abi::{Command, Records},
     schema::DefinitionKey,
 };
+pub use noumena_sim::ecology::EcologyPlugin;
 use noumena_sim::{ModPlugin, SimPlugin, TickPacing, WorldPlugin, install_mods};
 use noumena_world::WorldConfig;
 use std::{
@@ -118,6 +119,27 @@ impl Rule for TestMod {
     }
 }
 
+/// Stands in for the base package's rules, which land later.
+pub struct Inert;
+
+impl Rule for Inert {
+    fn initialize(&self, _: &mut dyn Host) -> HostResult<Vec<u8>> {
+        Ok(Vec::new())
+    }
+
+    fn plan(&self, _: &dyn PlanHost, _: &str, _: &[u8]) -> HostResult<Vec<Chunk>> {
+        Ok(Vec::new())
+    }
+
+    fn run(&self, _: &mut dyn Host, _: &str, state: &[u8]) -> HostResult<Vec<u8>> {
+        Ok(state.to_vec())
+    }
+
+    fn migrate(&self, _: &mut dyn MigrationHost, _: u32, _: u32, s: &[u8]) -> HostResult<Vec<u8>> {
+        Ok(s.to_vec())
+    }
+}
+
 fn named(host: &(impl PlanHost + ?Sized), name: &str) -> HostResult<ComponentId> {
     let found = host.definitions(&[DefinitionKey::Name(name.into())])?;
     Ok(ComponentId(
@@ -169,6 +191,6 @@ pub fn install(app: &mut App, rule: TestMod) {
     let engine = SandboxEngine::new().expect("sandbox engine");
     let natives = BTreeMap::from([("t.m".to_owned(), Box::new(rule) as NativeRule)]);
     let runtime = Runtime::from_package_set(&engine, &set, natives).expect("runtime");
-    let faults = install_mods(app.world_mut(), runtime, Arc::new(set));
+    let faults = install_mods(app.world_mut(), runtime, Arc::new(set)).expect("installed");
     assert!(faults.is_empty(), "{faults:?}");
 }

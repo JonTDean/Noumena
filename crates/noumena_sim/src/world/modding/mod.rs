@@ -11,6 +11,7 @@ pub use adapter::{EngineAdapter, ModStorage};
 pub use halt::{MAX_MOD_DIAGNOSTICS, ModDiagnostics, ModWatchdog, mods_halted};
 pub(crate) use preflight::admit;
 
+use crate::ecology::{BaseSpecies, EcologyState};
 use crate::{SimTickSchedule, StateHashAppExt, WorldSet, tick::SimDriver};
 use adapter::Lease;
 use bevy_app::{App, Plugin};
@@ -21,6 +22,7 @@ use noumena_mod_host::{
     package::{PackageSet, Phase},
     runtime::{Diagnostic, PlanPass, PlannedTick, Runtime, RuntimeState},
 };
+use noumena_mod_sdk::SpeciesId;
 use std::sync::Arc;
 
 /// Where each phase's mod systems run: just before the engine's own systems in that phase.
@@ -82,11 +84,22 @@ impl Plugin for ModPlugin {
 
 /// Installs `runtime` over `packages` in a world with the simulation and world plugins, then
 /// initializes every package at the current tick. Returns the initialization faults.
+///
+/// An ecology is first bound to the base species' IDs in `packages`' registry, which depend on
+/// every package installed. Refused, changing nothing, if the base package is missing or the
+/// ecology holds another species.
 pub fn install_mods(
     world: &mut World,
     mut runtime: Runtime<EngineAdapter>,
     packages: Arc<PackageSet>,
-) -> Vec<Diagnostic> {
+) -> Result<Vec<Diagnostic>, String> {
+    if let Some(mut ecology) = world.get_resource_mut::<EcologyState>() {
+        let registry = packages.registry();
+        let species = |name: &str| {
+            (registry.id(name)).filter(|&id| registry.species(SpeciesId(id)).is_some())
+        };
+        ecology.rebind(BaseSpecies::resolve(species)?)?;
+    }
     let tick = world.resource::<SimTick>().get();
     world.insert_resource(ModStorage::new(tick));
     let faults = {
@@ -106,7 +119,7 @@ pub fn install_mods(
         planned,
     });
     record(world, &faults);
-    faults
+    Ok(faults)
 }
 
 /// Plans every enabled mod system for `tick`, or `None` without mods. `run_tick` refuses a

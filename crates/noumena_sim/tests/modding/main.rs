@@ -3,6 +3,7 @@
 //! refused tick commits nothing; terrain writes are refused; and base species resolve by name.
 mod fixtures;
 mod halts;
+mod native;
 
 use bevy_app::App;
 use bevy_math::IVec3;

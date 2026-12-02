@@ -42,6 +42,36 @@ impl Default for BaseSpecies {
 const GRASS_ID: u32 = 12;
 const GRAZER_ID: u32 = 14;
 
+impl super::EcologyState {
+    /// Binds this ecology to `base`, the base species' IDs in the registry mods run with, and
+    /// renumbers every record of the old base species to match. Refused, changing nothing, if a
+    /// record holds any other species.
+    pub fn rebind(&mut self, base: BaseSpecies) -> Result<(), String> {
+        let old = self.base;
+        let map = |species| match species {
+            s if s == old.grass => Some(base.grass),
+            s if s == old.grazer => Some(base.grazer),
+            _ => None,
+        };
+        let plants = self.plants.values().map(|plant| plant.species);
+        let mut species = plants.chain(self.herd.records.values().map(|animal| animal.species));
+        if let Some(other) = species.find(|&s| map(s).is_none()) {
+            return Err(format!(
+                "species {} in the ecology is not a base species",
+                other.0
+            ));
+        }
+        for plant in self.plants.values_mut() {
+            plant.species = map(plant.species).expect("checked above");
+        }
+        for animal in self.herd.records.values_mut() {
+            animal.species = map(animal.species).expect("checked above");
+        }
+        self.base = base;
+        Ok(())
+    }
+}
+
 /// Integer meadow grass species and habitat parameters. A grass plant occupies one tile.
 #[derive(Resource, Clone, Debug, PartialEq, Eq)]
 pub struct EcologyConfig {
@@ -85,5 +115,36 @@ impl EcologyConfig {
         ] {
             h.write_u64(n);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ecology::{EcologyState, Plant};
+    use bevy_math::IVec3;
+
+    #[test]
+    fn rebinding_refuses_a_species_outside_the_base_and_changes_nothing() {
+        let plant = |species, x| Plant {
+            species,
+            position: IVec3::new(x, 0, 0),
+            biomass: 1,
+            age_ticks: 0,
+            growth_remainder: 0,
+            last_accounted: 0,
+            next_update: 1,
+        };
+        let mut state = EcologyState::default();
+        state.insert_plant(1, plant(BaseSpecies::default().grass, 0));
+        state.insert_plant(2, plant(SpeciesId(300), 1));
+        let moved = BaseSpecies {
+            grass: SpeciesId(13),
+            grazer: SpeciesId(15),
+        };
+        let error = state.rebind(moved).unwrap_err();
+        assert!(error.contains("300"), "{error}");
+        assert_eq!(state.base(), BaseSpecies::default());
+        assert_eq!(state.plants()[&1].species, BaseSpecies::default().grass);
     }
 }
