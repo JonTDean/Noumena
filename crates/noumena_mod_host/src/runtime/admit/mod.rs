@@ -7,6 +7,7 @@ pub(crate) use exports::{verify_client_exports, verify_server_exports};
 
 use crate::runtime::bounded_text;
 use noumena_mod_sdk::{FaultCode, HostError, HostResult};
+use std::io;
 use wasmparser::{Validator, WasmFeatures};
 use wasmtime::{Engine, OutOfMemory, component::Component};
 
@@ -29,11 +30,14 @@ pub(crate) fn compile_checked_component(
         ));
     }
     Component::from_binary(engine, wasm_bytes).map_err(|err| {
-        if err.is::<OutOfMemory>() {
+        // The host could not reserve memory, such as a failed code mapping.
+        if err.is::<OutOfMemory>() || err.chain().any(|cause| cause.is::<io::Error>()) {
             return HostError::new(FaultCode::Memory, bounded_text(&err));
         }
         // Decided from the bytes, never from error text a guest's names can steer: a component
-        // that is valid once every proposal is enabled uses a feature this host disables.
+        // that some proposal makes valid is one this host cannot run (a disabled proposal, or a
+        // construct Wasmtime does not support); otherwise it is malformed. Proposals include
+        // experimental ones, so this boundary moves with the pinned wasmparser release.
         let incompatible = Validator::new_with_features(WasmFeatures::all())
             .validate_all(wasm_bytes)
             .is_ok();
