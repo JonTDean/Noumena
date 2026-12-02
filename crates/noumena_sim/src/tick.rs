@@ -6,6 +6,7 @@ use bevy_ecs::schedule::ScheduleLabel;
 use bevy_time::Time;
 use noumena_core::{RngStreams, SimSeed, SimTick};
 use serde::{Deserialize, Serialize};
+use std::borrow::Cow;
 
 /// The schedule that holds every simulation system. It runs once per tick.
 #[derive(ScheduleLabel, Debug, Clone, PartialEq, Eq, Hash)]
@@ -129,14 +130,14 @@ impl SimDriver {
 pub struct ClockExhausted;
 pub const CLOCK_EXHAUSTED: &str = "simulation clock exhausted";
 
-/// The current reason that simulation cannot advance.
-pub fn simulation_error(world: &World) -> Option<&str> {
+/// The current reason that simulation cannot advance, including mods halting it.
+pub fn simulation_error(world: &World) -> Option<Cow<'_, str>> {
     if let Some(error) = world.get_resource::<crate::WorldReadError>() {
-        Some(&error.0)
+        Some(Cow::Borrowed(&error.0))
+    } else if world.contains_resource::<ClockExhausted>() {
+        Some(Cow::Borrowed(CLOCK_EXHAUSTED))
     } else {
-        world
-            .contains_resource::<ClockExhausted>()
-            .then_some(CLOCK_EXHAUSTED)
+        crate::world::modding::mods_halted(world).map(Cow::Owned)
     }
 }
 
@@ -161,6 +162,10 @@ pub fn run_tick(world: &mut World) -> bool {
         world.insert_resource(SimSpeed::Paused);
         return false;
     };
+    if crate::world::modding::mods_halted(world).is_some() {
+        world.insert_resource(SimSpeed::Paused);
+        return false;
+    }
     if let Err(error) = crate::world::loading::prepare_tick(world, next.get()) {
         crate::record_read_error(world, error);
         return false;

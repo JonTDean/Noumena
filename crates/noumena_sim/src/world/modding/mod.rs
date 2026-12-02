@@ -1,28 +1,27 @@
 //! Mods in the simulation. Before a tick mutates anything, its preparation plans every enabled
 //! mod system read-only; their footprints join the tick's terrain admission, and plan faults
 //! commit only once admission passes, so a refused tick changes nothing. Each phase's mod systems
-//! then run in one exclusive system at the start of the matching [`WorldSet`], before the
-//! engine's own systems there, with the engine containers leased to the runtime for that phase.
+//! then run in one exclusive system in its [`ModSet`], ordered just before the matching
+//! [`WorldSet`], with the engine containers leased to the runtime for that phase.
 mod adapter;
+mod halt;
 mod preflight;
 
 pub use adapter::{EngineAdapter, ModStorage};
+pub use halt::{MAX_MOD_DIAGNOSTICS, ModDiagnostics, ModWatchdog, mods_halted};
 pub(crate) use preflight::admit;
 
-use crate::{SimSpeed, SimTickSchedule, StateHashAppExt, WorldSet};
+use crate::{SimTickSchedule, StateHashAppExt, WorldSet};
 use adapter::Lease;
 use bevy_app::{App, Plugin};
 use bevy_ecs::prelude::*;
+use halt::record;
 use noumena_core::{SimTick, StateHasher};
 use noumena_mod_host::{
     package::{PackageSet, Phase},
     runtime::{Diagnostic, PlanPass, PlannedTick, Runtime, RuntimeState},
 };
-use noumena_mod_sdk::FaultCode;
-use std::{collections::VecDeque, sync::Arc};
-
-/// Recent mod faults kept for reporting.
-pub const MAX_MOD_DIAGNOSTICS: usize = 256;
+use std::sync::Arc;
 
 /// Where each phase's mod systems run: just before the engine's own systems in that phase.
 #[derive(SystemSet, Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -33,13 +32,13 @@ pub enum ModSet {
     Lifecycle,
 }
 
-/// The loaded mod runtime over its packages, the last tick whose plan it committed, and that
+/// The loaded mod runtime over its packages, the only tick it may plan next, and the committed
 /// plan while its tick runs.
 #[derive(Resource)]
 pub struct ModRuntime {
     runtime: Runtime<EngineAdapter>,
     packages: Arc<PackageSet>,
-    committed: Option<u64>,
+    next: u64,
     planned: Option<PlannedTick>,
 }
 
@@ -49,15 +48,6 @@ impl ModRuntime {
         self.runtime.state()
     }
 }
-
-/// Recent mod faults, oldest first, at most [`MAX_MOD_DIAGNOSTICS`].
-#[derive(Resource, Debug, Default)]
-pub struct ModDiagnostics(pub VecDeque<Diagnostic>);
-
-/// A watchdog stopped a mod invocation. Unlike fuel exhaustion that is not a deterministic
-/// outcome, so the simulation pauses and the run must not be presented as a faithful replay.
-#[derive(Resource, Clone, Debug)]
-pub struct ModWatchdog(pub Diagnostic);
 
 /// Adds mod scheduling. Mods take part once [`install_mods`] installs a runtime.
 pub struct ModPlugin;
@@ -103,28 +93,27 @@ pub fn install_mods(
         let faults = runtime.initialize(&mut lease.slot, tick);
         faults.expect("the leased host is in its slot")
     };
-    let (committed, planned) = (None, None);
+    let (next, planned) = (tick.saturating_add(1), None);
+    world.remove_resource::<ModWatchdog>();
+    world.insert_resource(ModDiagnostics::default());
     world.insert_resource(ModRuntime {
         runtime,
         packages,
-        committed,
+        next,
         planned,
     });
     record(world, &faults);
     faults
 }
 
-/// Plans every enabled mod system for `tick`, or `None` without mods. A tick at or before the
-/// last committed one is refused: mods resume only forward, so moving the clock back needs
-/// them reinstalled.
+/// Plans every enabled mod system for `tick`, or `None` without mods. `run_tick` refuses a
+/// halted world first, so `tick` is always the one the mods continue from.
 pub(crate) fn plan(world: &mut World, tick: u64) -> Result<Option<PlanPass>, String> {
     let Some(mods) = world.get_resource::<ModRuntime>() else {
         return Ok(None);
     };
-    if let Some(last) = mods.committed.filter(|&last| tick <= last) {
-        return Err(format!(
-            "mods last ran tick {last}; tick {tick} needs them reinstalled"
-        ));
+    if tick != mods.next {
+        return Err(format!("mods continue at tick {}, not {tick}", mods.next));
     }
     let pass = world.resource_scope(|world, mods: Mut<ModRuntime>| {
         let mut lease = Lease::take(world, mods.packages.clone(), tick, false);
@@ -140,7 +129,7 @@ pub(crate) fn commit(world: &mut World, pass: PlanPass) {
     let mut mods = world.resource_mut::<ModRuntime>();
     let planned = mods.runtime.commit_plan(pass);
     mods.planned = Some(planned.expect("planning refuses ticks already committed"));
-    mods.committed = Some(tick);
+    mods.next = tick.saturating_add(1);
     record(world, &faults);
 }
 
@@ -182,21 +171,6 @@ fn liquids(world: &mut World) {
 
 fn lifecycle(world: &mut World) {
     run_phase(world, Phase::Lifecycle);
-}
-
-/// Keeps `faults` for reporting. A watchdog fault also pauses the simulation.
-fn record(world: &mut World, faults: &[Diagnostic]) {
-    if let Some(fault) = faults.iter().find(|f| f.code == FaultCode::Watchdog) {
-        world.insert_resource(ModWatchdog(fault.clone()));
-        world.insert_resource(SimSpeed::Paused);
-    }
-    let mut kept = world.get_resource_or_init::<ModDiagnostics>();
-    for fault in faults {
-        if kept.0.len() == MAX_MOD_DIAGNOSTICS {
-            kept.0.pop_front();
-        }
-        kept.0.push_back(fault.clone());
-    }
 }
 
 /// Committed mod package states, system statuses and generic components.

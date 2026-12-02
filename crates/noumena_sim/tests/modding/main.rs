@@ -1,12 +1,12 @@
 //! Mods in the simulation, through a native test mod over the engine adapter: systems run by
 //! phase in each tick and commit into the hashed state; footprints join terrain admission; a
-//! refused tick commits nothing; mods never resume behind their last tick; and a watchdog fault
-//! pauses the simulation.
+//! refused tick commits nothing; terrain writes are refused; and base species resolve by name.
 mod fixtures;
+mod halts;
 
 use bevy_app::App;
 use bevy_math::IVec3;
-use fixtures::{SEED, TestMod, app};
+use fixtures::{TestMod, app};
 use noumena_core::SimTick;
 use noumena_mod_host::{package::PackageSet, runtime::SystemStatus};
 use noumena_mod_sdk::{
@@ -15,8 +15,7 @@ use noumena_mod_sdk::{
 };
 use noumena_sim::ecology::{BaseSpecies, MEADOW_GRASS};
 use noumena_sim::{
-    ModDiagnostics, ModRuntime, ModStorage, ModWatchdog, SimSpeed, ViewChunks, WorldReadError,
-    reset_clock, run_tick, world_state_hash,
+    ModDiagnostics, ModRuntime, ModStorage, ViewChunks, WorldReadError, run_tick, world_state_hash,
 };
 use noumena_world::{ChunkCoord, ChunkStore};
 use std::collections::BTreeMap;
@@ -155,32 +154,6 @@ fn a_terrain_write_faults_its_system_and_commits_none_of_its_batch() {
     assert_eq!(status(&app, "t.m:sow"), disabled(FaultCode::Unavailable, 1));
     let storage = app.world().resource::<ModStorage>();
     assert_eq!(storage.components.live_entity_count(), 0, "nor its spawn");
-}
-
-#[test]
-fn moving_the_clock_back_refuses_ticks_until_mods_are_reinstalled() {
-    let rule = TestMod::default();
-    let mut app = app(rule.clone());
-    ticks(&mut app, 2);
-    reset_clock(app.world_mut(), SEED, 1, SimSpeed::X1);
-    assert!(!run_tick(app.world_mut()));
-    let error = app.world().resource::<WorldReadError>();
-    assert!(error.0.contains("reinstalled"), "{error:?}");
-    assert_eq!(app.world().resource::<SimTick>().get(), 1);
-    assert_eq!(rule.runs().len(), 6);
-}
-
-#[test]
-fn a_mod_cannot_fake_a_watchdog_fault_to_pause_the_simulation() {
-    let rule = TestMod {
-        fail_run: Some(("t.m:graze", FaultCode::Watchdog)),
-        ..TestMod::default()
-    };
-    let mut app = app(rule);
-    ticks(&mut app, 2);
-    assert_eq!(status(&app, "t.m:graze"), disabled(FaultCode::Protocol, 1));
-    assert!(!app.world().contains_resource::<ModWatchdog>());
-    assert_ne!(*app.world().resource::<SimSpeed>(), SimSpeed::Paused);
 }
 
 #[test]

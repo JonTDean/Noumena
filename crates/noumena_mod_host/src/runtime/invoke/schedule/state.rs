@@ -12,7 +12,8 @@ use xxhash_rust::xxh3::Xxh3;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SystemStatus {
     Enabled,
-    /// Disabled by a deterministic fault with `code` in the invocation at `tick`.
+    /// Disabled by a fault with `code` in the invocation at `tick`. Every fault is
+    /// deterministic except `Watchdog`, which the engine reports separately.
     Disabled {
         code: FaultCode,
         tick: u64,
