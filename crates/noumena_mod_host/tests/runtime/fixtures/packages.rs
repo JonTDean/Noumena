@@ -1,11 +1,11 @@
 //! Package sets written to a temporary directory and loaded through the real loader, and a
 //! one-system package whose native rule a test scripts.
-use super::store::StoreHost;
+use super::{step, store::StoreHost};
 use noumena_mod_host::{
     package::PackageSet,
     runtime::{HostSlot, PackageRule, Runtime},
 };
-use noumena_mod_sdk::{Chunk, Host, HostResult, MigrationHost, PlanHost, Rule};
+use noumena_mod_sdk::{Chunk, FaultCode, Host, HostResult, MigrationHost, PlanHost, Rule};
 use std::fs;
 
 /// One package: its ID, extra manifest lines (dependencies), `[[systems]]` tables, data
@@ -95,4 +95,17 @@ pub fn probe(probe: Probe) -> (Runtime<StoreHost>, HostSlot<StoreHost>) {
 /// A rule body that makes one host call, ignores its result and succeeds.
 pub fn ignore<T>(_: HostResult<T>) -> HostResult<Vec<u8>> {
     Ok(Vec::new())
+}
+
+/// The fault code of running `run` once, or `None` when it commits.
+pub fn run_code(
+    run: impl Fn(&mut dyn Host) -> HostResult<Vec<u8>> + Send + Sync + 'static,
+) -> Option<FaultCode> {
+    let (mut runtime, mut slot) = probe(Probe {
+        run: Box::new(run),
+        plan: Vec::new(),
+    });
+    step(&mut runtime, &mut slot, 1)
+        .first()
+        .map(|fault| fault.code)
 }

@@ -50,8 +50,15 @@ impl<H> NativeHost<'_, H> {
         })
     }
 
-    fn read<T>(&self, call: impl FnOnce(&H) -> HostResult<T>) -> HostResult<T> {
+    /// Checks the rule's request outside the host, so only a panic inside `call` counts as a
+    /// host panic.
+    fn read<T>(
+        &self,
+        check: impl FnOnce() -> HostResult<()>,
+        call: impl FnOnce(&H) -> HostResult<T>,
+    ) -> HostResult<T> {
         self.admit()?;
+        check().map_err(|err| self.latch(err))?;
         self.in_host.set(true);
         self.settle(call(&*self.host), true)
     }
@@ -65,8 +72,8 @@ impl<H> NativeHost<'_, H> {
 }
 
 /// Runs one native rule call against the slot's host. A panic inside the rule is a `Trap`
-/// fault; a panic inside the trusted host is an engine failure and keeps unwinding. A latched
-/// host error outranks whatever the rule returned.
+/// fault; a panic inside the trusted host is an engine failure and keeps unwinding. As for a
+/// guest, a latched host fault outranks whatever the rule then did, including a panic.
 pub(super) fn call<H: InvocationHost, T>(
     slot: &mut HostSlot<H>,
     meta: InvocationMeta<'_>,
@@ -78,14 +85,15 @@ pub(super) fn call<H: InvocationHost, T>(
     let mut native = NativeHost {
         host,
         latched: RefCell::new(None),
-        calls: Cell::new(0),
+        // The required output counts as one host call, as a guest's publication does.
+        calls: Cell::new(1),
         in_host: Cell::new(false),
     };
     let outcome = catch_unwind(AssertUnwindSafe(|| rule(&mut native)));
     let outcome = match outcome {
         Ok(outcome) => outcome,
         Err(payload) if native.in_host.get() => resume_unwind(payload),
-        Err(_) => return Err(meta.fault(FaultCode::Trap, "native rule panicked")),
+        Err(_) => Err(HostError::new(FaultCode::Trap, "native rule panicked")),
     };
     if let Some(fault) = native.latched.into_inner() {
         return Err(meta.host_fault(fault));
@@ -95,61 +103,54 @@ pub(super) fn call<H: InvocationHost, T>(
 
 impl<H: InvocationHost> PlanHost for NativeHost<'_, H> {
     fn context(&self) -> HostResult<Context> {
-        self.read(|h| h.context())
+        self.read(|| Ok(()), |h| h.context())
     }
 
     fn world(&self) -> HostResult<WorldInfo> {
-        self.read(|h| h.world())
+        self.read(|| Ok(()), |h| h.world())
     }
 
     fn definitions(&self, keys: &[DefinitionKey]) -> HostResult<Vec<Option<Definition>>> {
-        self.read(|h| {
-            checks::definition_count(keys.len())?;
-            h.definitions(keys)
-        })
+        self.read(
+            || checks::definition_count(keys.len()),
+            |h| h.definitions(keys),
+        )
     }
 
     fn query(&self, query: Query) -> HostResult<Batch> {
-        self.read(|h| {
-            query.validate()?;
-            h.query(query)
-        })
+        self.read(|| query.validate(), |h| h.query(query))
     }
 }
 
 impl<H: InvocationHost> Host for NativeHost<'_, H> {
     fn events(&self, query: EventQuery) -> HostResult<Vec<Event>> {
-        self.read(|h| {
-            checks::event_query(&query)?;
-            h.events(query)
-        })
+        self.read(|| checks::event_query(&query), |h| h.events(query))
     }
 
     fn terrain(&self, positions: &[Coord]) -> HostResult<Vec<u32>> {
-        self.read(|h| {
-            checks::terrain_count(positions.len())?;
-            h.terrain(positions)
-        })
+        self.read(
+            || checks::terrain_count(positions.len()),
+            |h| h.terrain(positions),
+        )
     }
 
     fn spatial(&self, queries: &[SpatialQuery]) -> HostResult<Vec<Batch>> {
-        self.read(|h| {
-            checks::spatial(queries)?;
-            let batches = h.spatial(queries)?;
-            checks::spatial_results(&batches)?;
-            Ok(batches)
-        })
+        self.read(
+            || checks::spatial(queries),
+            |h| {
+                let batches = h.spatial(queries)?;
+                checks::spatial_results(&batches)?;
+                Ok(batches)
+            },
+        )
     }
 
     fn paths(&self, requests: &[PathRequest]) -> HostResult<Vec<PathOutcome>> {
-        self.read(|h| {
-            checks::paths(requests)?;
-            h.paths(requests)
-        })
+        self.read(|| checks::paths(requests), |h| h.paths(requests))
     }
 
     fn random(&self, stream: u64, counter: u64) -> HostResult<u64> {
-        self.read(|h| h.random(stream, counter))
+        self.read(|| Ok(()), |h| h.random(stream, counter))
     }
 
     fn submit(&mut self, commands: &[Command<'_>]) -> HostResult<Receipt> {
