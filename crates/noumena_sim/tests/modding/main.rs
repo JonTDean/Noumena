@@ -70,23 +70,36 @@ fn mod_systems_run_by_phase_each_tick_and_commit_into_the_hashed_state() {
     let (mut second, _) = run(TestMod::default());
     let hash = world_state_hash(first.world_mut());
     assert_eq!(hash, world_state_hash(second.world_mut()));
-    // Component storage and system statuses each reach the hash.
-    let quiet = TestMod {
-        quiet: true,
-        ..TestMod::default()
-    };
-    assert_ne!(hash, world_state_hash(run(quiet).0.world_mut()));
-    let failing = TestMod {
-        fail_run: Some(("t.m:graze", FaultCode::InvalidId)),
-        ..TestMod::default()
-    };
-    let (mut third, _) = run(failing);
-    assert_eq!(
-        status(&third, "t.m:graze"),
-        disabled(FaultCode::InvalidId, 1)
-    );
-    assert_eq!(faults(&third), [FaultCode::InvalidId]);
-    assert_ne!(hash, world_state_hash(third.world_mut()));
+}
+
+#[test]
+fn component_storage_and_system_statuses_each_reach_the_hash() {
+    // With package state unchanged, these differ from the first only in storage, or only in
+    // graze's status.
+    let fail_run = Some(("t.m:graze", FaultCode::InvalidId));
+    let rules = [(false, None), (true, None), (false, fail_run)];
+    let [plain, quiet, failing] = rules.map(|(quiet, fail_run)| {
+        let rule = TestMod {
+            quiet,
+            fail_run,
+            silent: true,
+            ..TestMod::default()
+        };
+        let mut app = app(rule);
+        ticks(&mut app, 2);
+        let state = app.world().resource::<ModRuntime>().state();
+        assert_eq!(
+            state.package("t.m"),
+            Some(&[][..]),
+            "package state unchanged"
+        );
+        let disabled = status(&app, "t.m:graze") != Some(SystemStatus::Enabled);
+        (world_state_hash(app.world_mut()), disabled, faults(&app))
+    });
+    assert_ne!(plain.0, quiet.0, "storage");
+    assert_ne!(plain.0, failing.0, "status");
+    assert!(!plain.1 && failing.1);
+    assert_eq!(failing.2, [FaultCode::InvalidId]);
 }
 
 #[test]

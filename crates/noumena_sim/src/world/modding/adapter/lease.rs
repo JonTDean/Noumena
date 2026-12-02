@@ -22,6 +22,12 @@ impl<'w> Lease<'w> {
     pub fn take(world: &'w mut World, packages: Arc<PackageSet>, tick: u64, run: bool) -> Self {
         let info = world_info(world);
         let seed = world.resource::<SimSeed>().0;
+        // Check both before taking either, so a missing one never strands the other.
+        let materials = world.contains_resource::<MaterialRegistry>();
+        assert!(
+            materials && world.contains_resource::<ModStorage>(),
+            "mods installed"
+        );
         let mut storage = (world.remove_resource::<ModStorage>()).expect("mod storage installed");
         if run {
             storage.events.advance_tick(tick);
@@ -47,9 +53,13 @@ impl Drop for Lease<'_> {
     fn drop(&mut self) {
         // Every invocation path returns the adapter; never panic again while unwinding.
         let slot = std::mem::replace(&mut self.slot, HostSlot::empty());
-        if let Some(adapter) = slot.into_inner() {
-            self.world.insert_resource(adapter.storage);
-            self.world.insert_resource(adapter.materials);
+        match slot.into_inner() {
+            Some(adapter) => {
+                self.world.insert_resource(adapter.storage);
+                self.world.insert_resource(adapter.materials);
+            }
+            None if !std::thread::panicking() => panic!("a pass kept the leased containers"),
+            None => {}
         }
     }
 }
@@ -85,5 +95,45 @@ fn world_info(world: &World) -> WorldInfo {
         extent,
         habitat,
         active: None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use noumena_world::WorldConfig;
+    use std::panic::{AssertUnwindSafe, catch_unwind};
+
+    fn world(materials: bool) -> World {
+        let (mut world, mut registry) = (World::new(), MaterialRegistry::default());
+        let generator = WorldGen::new(0, WorldConfig::default(), &mut registry);
+        world.insert_resource(generator.expect("default world"));
+        world.insert_resource(SimSeed(0));
+        world.insert_resource(ModStorage::new(0));
+        if materials {
+            world.insert_resource(registry);
+        }
+        world
+    }
+
+    #[test]
+    fn a_lease_returns_both_containers_and_never_strands_one() {
+        let packages = Arc::new(PackageSet::load(&[]).expect("no packages"));
+        let mut whole = world(true);
+        drop(Lease::take(&mut whole, packages.clone(), 3, true));
+        assert_eq!(whole.resource::<ModStorage>().events.current_tick(), 3);
+        assert!(whole.contains_resource::<MaterialRegistry>());
+        let mut partial = world(false);
+        let take = || drop(Lease::take(&mut partial, packages.clone(), 3, true));
+        assert!(catch_unwind(AssertUnwindSafe(take)).is_err());
+        assert!(
+            partial.contains_resource::<ModStorage>(),
+            "storage stays put"
+        );
+        let kept = catch_unwind(AssertUnwindSafe(|| {
+            let mut lease = Lease::take(&mut whole, packages, 4, false);
+            std::mem::replace(&mut lease.slot, HostSlot::empty())
+        }));
+        assert!(kept.is_err(), "a lease dropped without its adapter panics");
     }
 }

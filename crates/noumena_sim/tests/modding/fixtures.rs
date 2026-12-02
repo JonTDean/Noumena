@@ -29,7 +29,8 @@ schema = { kind = 'opaque', version = 1, max_bytes = 64 }
 ";
 
 /// Each run as (tick, system); footprints by system; a system whose plan fails; a system and the
-/// code its run fails with; whether `sow` spawns nothing; whether it also edits terrain.
+/// code its run fails with; whether `sow` spawns nothing; whether it also edits terrain; whether
+/// every system leaves package state unchanged.
 #[derive(Clone, Default)]
 pub struct TestMod {
     pub log: Arc<Mutex<Vec<(u64, String)>>>,
@@ -38,11 +39,19 @@ pub struct TestMod {
     pub fail_run: Option<(&'static str, FaultCode)>,
     pub quiet: bool,
     pub terraform: bool,
+    pub silent: bool,
 }
 
 impl TestMod {
     pub fn runs(&self) -> Vec<(u64, String)> {
         self.log.lock().unwrap().clone()
+    }
+
+    fn append(&self, state: &[u8], byte: u8) -> Vec<u8> {
+        match self.silent {
+            true => state.to_vec(),
+            false => [state, &[byte]].concat(),
+        }
     }
 }
 
@@ -84,9 +93,9 @@ impl Rule for TestMod {
                 bounds,
             })?;
             let notes = Records::decode(&found.bytes)?.iter().len();
-            return Ok([state, &[100 + notes as u8]].concat());
+            return Ok(self.append(state, 100 + notes as u8));
         }
-        Ok([state, &[tick as u8]].concat())
+        Ok(self.append(state, tick as u8))
     }
 
     fn migrate(&self, _: &mut dyn MigrationHost, _: u32, _: u32, s: &[u8]) -> HostResult<Vec<u8>> {

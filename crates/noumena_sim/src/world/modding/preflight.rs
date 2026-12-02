@@ -54,26 +54,32 @@ mod tests {
 
     #[test]
     fn footprints_share_one_cap_in_schedule_order_and_must_lie_in_the_world() {
-        let chunk = |x| Chunk { x, y: 0, z: 0 };
+        let chunk = |x, y, z| Chunk { x, y, z };
         let footprints = [
-            ("a".to_owned(), vec![chunk(0), chunk(1)]),
-            ("outside".to_owned(), vec![chunk(1), chunk(4)]),
-            ("over".to_owned(), vec![chunk(2), chunk(3)]),
-            ("shared".to_owned(), vec![chunk(1), chunk(2)]),
-            ("negative".to_owned(), vec![chunk(-1)]),
+            ("a", vec![chunk(0, 0, 0), chunk(1, 1, 2)]),
+            ("outside", vec![chunk(1, 1, 2), chunk(4, 0, 0)]),
+            ("over", vec![chunk(2, 0, 0), chunk(3, 0, 0)]),
+            ("shared", vec![chunk(1, 1, 2), chunk(2, 0, 0)]),
+            // Each face of the world on its own.
+            ("x-", vec![chunk(-1, 0, 0)]),
+            ("y+", vec![chunk(0, 2, 0)]),
+            ("y-", vec![chunk(0, -1, 0)]),
+            ("z+", vec![chunk(0, 0, 3)]),
+            ("z-", vec![chunk(0, 0, -1)]),
+        ]
+        .map(|(system, chunks)| (system.to_owned(), chunks));
+        let (admitted, rejected) = admit_within(&footprints, IVec3::new(4, 2, 3), 3);
+        let expected = [(0, 0, 0), (1, 1, 2), (2, 0, 0)].map(|(x, y, z)| IVec3::new(x, y, z));
+        let expected: BTreeSet<_> = expected.into_iter().map(ChunkCoord).collect();
+        assert_eq!(admitted, expected, "chunks already admitted cost nothing");
+        // Each for the right reason: the cap is full by the time the faces are tried.
+        let outside = "footprint chunk outside the world";
+        let mut expected = vec![
+            ("outside", outside),
+            ("over", "session footprint chunk cap"),
         ];
-        let (admitted, rejected) = admit_within(&footprints, IVec3::new(4, 1, 1), 3);
-        let coords = |xs: &[i32]| {
-            xs.iter()
-                .map(|&x| ChunkCoord(IVec3::new(x, 0, 0)))
-                .collect()
-        };
-        assert_eq!(
-            admitted,
-            coords(&[0, 1, 2]),
-            "chunks already admitted cost nothing"
-        );
-        let rejected: Vec<_> = rejected.iter().map(|(system, _)| system.as_str()).collect();
-        assert_eq!(rejected, ["outside", "over", "negative"]);
+        expected.extend(["x-", "y+", "y-", "z+", "z-"].map(|system| (system, outside)));
+        let rejected: Vec<_> = rejected.iter().map(|(s, why)| (s.as_str(), *why)).collect();
+        assert_eq!(rejected, expected);
     }
 }
