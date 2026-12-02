@@ -127,7 +127,12 @@ fn invalid_queries_are_refused_before_reaching_the_host() {
 fn spatial_requests_share_one_record_cap_before_reaching_the_host() {
     let engine = SandboxEngine::new().expect("sandbox engine");
     // Two 72-byte spatial-query records at 4096; each `limit` field is at offset 64.
-    for (first, second, refused) in [(2048, 2048, false), (4096, 1, true), (4096, 4096, true)] {
+    for (first, second, refused) in [
+        (2048, 2048, false),
+        (4096, 1, true),
+        (4096, 4096, true),
+        (0, 1, true),
+    ] {
         let wasm = core_server_wat(
             r#"(import "noumena:api/server@0.1.0" "spatial" (func $sp (param i32 i32 i32)))"#,
             &format!(

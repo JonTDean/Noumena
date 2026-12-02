@@ -39,6 +39,7 @@ pub struct SpatialQuery {
     pub membership: Membership,
     /// Absent on the first page, otherwise the last emitted positive identity.
     pub after: Option<EntityId>,
+    /// Positive; the limits of one spatial call must sum to at most [`crate::abi::MAX_RECORDS`].
     pub limit: u32,
 }
 impl SpatialQuery {

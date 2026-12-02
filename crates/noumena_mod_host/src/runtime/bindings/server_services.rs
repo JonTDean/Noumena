@@ -75,10 +75,11 @@ pub fn register_services<H: InvocationHost + 'static>(
                 let mut requested = 0usize;
                 for item in requests.iter(&mut cx).map_err(lift_err)? {
                     let q = item.map_err(lift_err)?;
-                    requested += q.limit as usize;
-                    if q.limit == 0 || requested > MAX_RECORDS {
+                    let limit = q.limit as usize;
+                    if limit == 0 || limit > MAX_RECORDS - requested {
                         return Err(HostError::new(FaultCode::Limit, "spatial call record cap"));
                     }
+                    requested += limit;
                     let after = q.after.map(EntityId::new).transpose()?;
                     decoded.push(SpatialQuery {
                         component: ComponentId(q.component),

@@ -14,7 +14,7 @@ use noumena_mod_sdk::{
 
 pub struct TestHost {
     pub population: Vec<[u8; 256]>,
-    /// Plan-level reads that reached the host.
+    /// Plan-level reads and spatial calls that reached the host.
     pub reads: Cell<usize>,
     pub staged_spawns: usize,
     pub staged_migrations: usize,
