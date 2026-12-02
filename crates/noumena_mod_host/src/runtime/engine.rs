@@ -42,6 +42,8 @@ impl SandboxEngine {
     }
 }
 
+/// An admitted server component. Its `invoke_*` methods link and pre-instantiate on every call,
+/// which suits tools and tests; a scheduler should `prepare` once and invoke the `PreparedMod`.
 #[derive(Clone)]
 pub struct CompiledMod {
     pub(crate) engine: SandboxEngine,
