@@ -1,3 +1,5 @@
+mod admission;
+mod inputs;
 mod limits;
 
 use crate::fixtures::{STUB_ENTRYPOINTS, TestHost, compile_wat, server_wat};
