@@ -4,3 +4,5 @@ mod fixtures;
 mod lifecycle;
 #[path = "runtime/recovery.rs"]
 mod recovery;
+#[path = "runtime/sandbox/mod.rs"]
+mod sandbox;
