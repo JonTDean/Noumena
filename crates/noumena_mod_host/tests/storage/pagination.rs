@@ -116,3 +116,77 @@ fn pagination_neither_misses_nor_repeats_preexisting_due_records_under_updates_d
         .unwrap();
     assert_eq!(Records::decode(&bounded.bytes).unwrap().iter().count(), 5);
 }
+
+#[test]
+fn sparse_due_index_path_visits_exact_due_subset_with_bounded_candidates() {
+    let pkgs = TestPackages::new();
+    let reg = pkgs.registry();
+    let plant_cid = pkgs.cid("test.base:plant");
+    let grass_sid = pkgs.sid("test.base:grass");
+
+    let mut store = ComponentStore::new();
+    let mut events = EventLog::new(10);
+    let mut setup = Transaction::new(10);
+    let mut due_ids = Vec::new();
+    for i in 0..40 {
+        let due = if matches!(i, 5 | 18 | 33) { 10 } else { 100 };
+        let r = setup
+            .submit(
+                &store,
+                &events,
+                reg,
+                &[Command::Spawn {
+                    component: plant_cid,
+                    payload: &sample_plant(grass_sid, i, due),
+                }],
+            )
+            .unwrap();
+        if due == 10 {
+            due_ids.push(r.spawned[0]);
+        }
+    }
+    store.commit(setup.validate(&store, &events, reg).unwrap(), &mut events);
+
+    let tx = Transaction::new(10);
+    let p1 = tx
+        .query(
+            &store,
+            reg,
+            Query {
+                component: plant_cid,
+                after: EntityId::START,
+                limit: 2,
+                due: Some(10),
+                bounds: None,
+            },
+        )
+        .unwrap();
+    let r1: Vec<_> = Records::decode(&p1.bytes)
+        .unwrap()
+        .iter()
+        .map(|r| r.entity)
+        .collect();
+    assert_eq!(r1, vec![due_ids[0], due_ids[1]]);
+    assert_eq!(p1.next, Some(due_ids[1]));
+
+    let p2 = tx
+        .query(
+            &store,
+            reg,
+            Query {
+                component: plant_cid,
+                after: p1.next.unwrap(),
+                limit: 2,
+                due: Some(10),
+                bounds: None,
+            },
+        )
+        .unwrap();
+    let r2: Vec<_> = Records::decode(&p2.bytes)
+        .unwrap()
+        .iter()
+        .map(|r| r.entity)
+        .collect();
+    assert_eq!(r2, vec![due_ids[2]]);
+    assert_eq!(p2.next, None);
+}

@@ -73,39 +73,19 @@ impl Transaction {
                     .bounds
                     .is_none_or(|b| rec.position.is_some_and(|p| in_bounds(p, b)))
         };
-        if let Some(due_tick) = query.due {
-            let mut ids = BTreeSet::new();
-            if let Some(table) = store.table(query.component) {
-                for &(_, eid) in table
-                    .by_due
-                    .range(..=(due_tick, EntityId::new(u64::MAX).unwrap()))
-                {
-                    if eid > query.after {
-                        ids.insert(eid);
-                    }
-                }
-            }
-            if let Some(staged) = self.records.get(&query.component) {
-                for (&eid, opt) in staged.range((Excluded(query.after), Unbounded)) {
-                    if opt.is_some() {
-                        ids.insert(eid);
-                    } else {
-                        ids.remove(&eid);
-                    }
-                }
-            }
-            let mut out = Vec::with_capacity(cap.min(ids.len()));
-            for eid in ids {
-                if let Some(rec) = self.effective_record(store, query.component, eid)
-                    && matches(rec)
-                {
-                    out.push((eid, rec));
-                    if out.len() == cap {
-                        break;
-                    }
-                }
-            }
-            return out;
+        if let Some(due_tick) = query.due
+            && let Some(table) = store.table(query.component)
+            && table.records.len() > cap.saturating_mul(8)
+            && let Some(sparse) = self.try_sparse_due(
+                store,
+                query,
+                cap,
+                due_tick,
+                table.records.len() / 4,
+                &matches,
+            )
+        {
+            return sparse;
         }
         let mut out = Vec::new();
         let mut c_iter = store
@@ -121,10 +101,7 @@ impl Transaction {
             .into_iter()
             .flatten()
             .peekable();
-        loop {
-            if out.len() == cap {
-                break;
-            }
+        while out.len() < cap {
             let next_pair = match (c_iter.peek(), s_iter.peek()) {
                 (Some(&(cid, _)), Some(&(sid, _))) if sid < cid => {
                     let (&eid, opt) = s_iter.next().unwrap();
@@ -153,5 +130,65 @@ impl Transaction {
             }
         }
         out
+    }
+
+    fn try_sparse_due<'a>(
+        &'a self,
+        store: &'a ComponentStore,
+        query: Query,
+        cap: usize,
+        due_tick: u64,
+        step_budget: usize,
+        matches: &impl Fn(&StoredRecord) -> bool,
+    ) -> Option<Vec<(EntityId, &'a StoredRecord)>> {
+        let table = store.table(query.component)?;
+        let due_range = table
+            .by_due
+            .range(..=(due_tick, EntityId::new(u64::MAX).unwrap()));
+        let mut ids = BTreeSet::new();
+        let mut push_bounded = |eid: EntityId| {
+            if ids.len() == cap {
+                if ids.last().is_some_and(|&max| eid >= max) {
+                    return;
+                }
+                ids.pop_last();
+            }
+            ids.insert(eid);
+        };
+        let staged_map = self.records.get(&query.component);
+        for (steps, &(_, eid)) in due_range.enumerate() {
+            if steps > step_budget {
+                // High due density: fall back to the zero-allocation streaming merge-join.
+                return None;
+            }
+            if eid <= query.after
+                || staged_map.is_some_and(|m| m.contains_key(&eid))
+                || matches!(self.entities.get(&eid), Some(TouchEntity::Despawned))
+            {
+                continue;
+            }
+            if let Some(rec) = self.effective_record(store, query.component, eid)
+                && matches(rec)
+            {
+                push_bounded(eid);
+            }
+        }
+        if let Some(staged) = staged_map {
+            for (&eid, opt) in staged.range((Excluded(query.after), Unbounded)) {
+                if let Some(rec) = opt
+                    && matches(rec)
+                {
+                    push_bounded(eid);
+                }
+            }
+        }
+        Some(
+            ids.into_iter()
+                .filter_map(|eid| {
+                    self.effective_record(store, query.component, eid)
+                        .map(|r| (eid, r))
+                })
+                .collect(),
+        )
     }
 }
