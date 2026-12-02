@@ -91,6 +91,12 @@ pub fn core_server_wat_encoded(
     server_world(encoding, BUMP_REALLOC, extra_imports, body)
 }
 
+/// A server guest whose `cabi_realloc` runs `realloc` instead of the bump allocator. `realloc`
+/// sees `$old`, `$old_len`, `$align` and `$new_len`, and may use the `$ptr` local.
+pub fn core_server_wat_realloc(realloc: &str, extra_imports: &str, body: &str) -> Vec<u8> {
+    server_world(StringEncoding::UTF8, realloc, extra_imports, body)
+}
+
 fn server_world(
     encoding: StringEncoding,
     realloc: &str,

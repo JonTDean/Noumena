@@ -1,0 +1,120 @@
+//! Canonical ABI edges. A top-level argument or return pointer Wasmtime cannot use (out of
+//! bounds or misaligned) is a guest Trap raised before the host sees the call; a nested value the
+//! host cannot lift is Malformed. A failing `cabi_realloc` faults with its own cause, whether
+//! Wasmtime is lowering export arguments or an import's results.
+use super::meta;
+use crate::fixtures::{
+    BUMP_REALLOC, CORE_STUB_ENTRYPOINTS, TestHost, core_server_wat, core_server_wat_realloc,
+};
+use noumena_mod_host::runtime::{CompiledMod, HostSlot, SandboxEngine};
+use noumena_mod_sdk::FaultCode;
+
+const IMPORTS: &str = r#"
+    (import "noumena:api/server@0.1.0" "get-context" (func $ctx (param i32)))
+    (import "noumena:api/server@0.1.0" "definitions" (func $defs (param i32 i32 i32)))
+    (import "noumena:api/server@0.1.0" "submit" (func $sub (param i32 i32 i32)))"#;
+
+fn run_code(wasm: &[u8]) -> FaultCode {
+    let engine = SandboxEngine::new().expect("sandbox engine");
+    let compiled = CompiledMod::compile(&engine, wasm).expect("compile guest");
+    let mut slot = HostSlot::new(TestHost::with_population(2));
+    let err = compiled
+        .invoke_run(&mut slot, meta(), b"x")
+        .expect_err("invocation must fault");
+    assert!(slot.is_occupied());
+    err.code
+}
+
+fn run_body(body: &str) -> Vec<u8> {
+    core_server_wat(
+        IMPORTS,
+        &format!(
+            "{CORE_STUB_ENTRYPOINTS}
+            (func (export \"run-system\") (param i32 i32 i32 i32) (result i32)
+              {body}
+              (call $pub_state (i32.const 0) (i32.const 0)))"
+        ),
+    )
+}
+
+#[test]
+fn unusable_top_level_pointers_trap_and_unliftable_nested_values_are_malformed() {
+    for (name, body, code) in [
+        (
+            "out-of-bounds list",
+            "(call $sub (i32.const 0xffff0000) (i32.const 8) (i32.const 2048))",
+            FaultCode::Trap,
+        ),
+        (
+            "misaligned list",
+            "(call $defs (i32.const 1025) (i32.const 1) (i32.const 2048))",
+            FaultCode::Trap,
+        ),
+        (
+            "misaligned return pointer",
+            "(call $ctx (i32.const 1028))",
+            FaultCode::Trap,
+        ),
+        (
+            "out-of-bounds nested string",
+            "(i32.store8 (i32.const 1024) (i32.const 0))
+             (i32.store (i32.const 1028) (i32.const 0xffff0000))
+             (i32.store (i32.const 1032) (i32.const 16))
+             (call $defs (i32.const 1024) (i32.const 1) (i32.const 2048))",
+            FaultCode::Malformed,
+        ),
+    ] {
+        assert_eq!(run_code(&run_body(body)), code, "{name}");
+    }
+}
+
+const FAILURES: [(&str, &str, FaultCode); 4] = [
+    ("trap", "unreachable", FaultCode::Trap),
+    ("loop", "(loop $l (br $l)) (i32.const 0)", FaultCode::Fuel),
+    ("out-of-bounds result", "(i32.const -16)", FaultCode::Trap),
+    (
+        "refused growth",
+        "(if (i32.eq (memory.grow (i32.const 2000)) (i32.const -1)) (then unreachable))
+         (i32.const 0)",
+        FaultCode::Memory,
+    ),
+];
+
+#[test]
+fn realloc_failures_while_lowering_export_arguments() {
+    for (name, realloc, code) in FAILURES {
+        let wasm = core_server_wat_realloc(
+            realloc,
+            "",
+            &format!(
+                "{CORE_STUB_ENTRYPOINTS}
+                (func (export \"run-system\") (param i32 i32 i32 i32) (result i32)
+                  (call $pub_state (i32.const 0) (i32.const 0)))"
+            ),
+        );
+        assert_eq!(run_code(&wasm), code, "{name}");
+    }
+}
+
+#[test]
+fn realloc_failures_while_lowering_import_results() {
+    for (name, failure, code) in FAILURES {
+        let realloc = format!("(if (global.get $armed) (then {failure} (return))) {BUMP_REALLOC}");
+        let wasm = core_server_wat_realloc(
+            &realloc,
+            IMPORTS,
+            &format!(
+                "{CORE_STUB_ENTRYPOINTS}
+                (global $armed (mut i32) (i32.const 0))
+                (func (export \"run-system\") (param i32 i32 i32 i32) (result i32)
+                  (i32.store8 (i32.const 1024) (i32.const 1))
+                  (i32.store (i32.const 1028) (i32.const 0))
+                  (global.set $armed (i32.const 1))
+                  (call $defs (i32.const 1024) (i32.const 1) (i32.const 2048))
+                  (global.set $armed (i32.const 0))
+                  (call $pub_state (i32.const 0) (i32.const 0)))"
+            ),
+        );
+        assert_eq!(run_code(&wasm), code, "{name}");
+    }
+}

@@ -1,4 +1,6 @@
+mod abi;
 mod client;
+mod protocol;
 
 use crate::fixtures::{
     CORE_STUB_ENTRYPOINTS, STUB_ENTRYPOINTS, TestHost, core_server_wat, server_wat,
