@@ -5,13 +5,10 @@ use crate::{
     package::{PackageSet, Phase},
     runtime::{
         CompiledMod, HostSlot, InvocationHost, InvocationMeta, PreparedMod, SandboxEngine,
-        bindings::server::build_server_linker,
-        invoke::classify::{Diagnostic, check_input_state},
+        bindings::server::build_server_linker, invoke::classify::Diagnostic,
     },
 };
-use noumena_mod_sdk::{
-    Chunk, FaultCode, HostError, HostResult, Rule, abi::MAX_STATE_BYTES, schema::encode_footprint,
-};
+use noumena_mod_sdk::{Chunk, FaultCode, HostError, HostResult, Rule};
 use std::collections::BTreeMap;
 
 /// A package's server rule.
@@ -20,23 +17,6 @@ pub enum PackageRule<H: 'static> {
     Native(Box<dyn Rule + Send + Sync>),
     /// A sandboxed component prepared against the host's linker.
     Guest(PreparedMod<H>),
-}
-
-/// The bound a guest's `publish-state` applies, for native output.
-fn checked_state(meta: InvocationMeta<'_>, state: Vec<u8>) -> Result<Vec<u8>, Diagnostic> {
-    if state.len() > MAX_STATE_BYTES {
-        return Err(meta.fault(FaultCode::Limit, "package state exceeds 1 MiB"));
-    }
-    Ok(state)
-}
-
-/// The count and strict ordering a guest's `publish-plan` decoding applies, for native output.
-fn checked_footprint(
-    meta: InvocationMeta<'_>,
-    chunks: Vec<Chunk>,
-) -> Result<Vec<Chunk>, Diagnostic> {
-    encode_footprint(&chunks).map_err(|err| meta.host_fault(err))?;
-    Ok(chunks)
 }
 
 impl<H: InvocationHost + 'static> PackageRule<H> {
@@ -53,10 +33,7 @@ impl<H: InvocationHost + 'static> PackageRule<H> {
     ) -> Result<Vec<u8>, Diagnostic> {
         match self {
             Self::Guest(guest) => guest.invoke_initialize(slot, meta.package, meta.tick),
-            Self::Native(rule) => {
-                let state = native::call(slot, meta, |host| rule.initialize(host))?;
-                checked_state(meta, state)
-            }
+            Self::Native(rule) => native::initialize(slot, meta, &**rule),
         }
     }
 
@@ -70,12 +47,7 @@ impl<H: InvocationHost + 'static> PackageRule<H> {
             Self::Guest(guest) => {
                 guest.invoke_plan(slot, meta.package, meta.system, meta.tick, state)
             }
-            Self::Native(rule) => {
-                check_input_state(meta, state)?;
-                let chunks =
-                    native::call(slot, meta, |host| rule.plan(&*host, meta.system, state))?;
-                checked_footprint(meta, chunks)
-            }
+            Self::Native(rule) => native::plan(slot, meta, &**rule, state),
         }
     }
 
@@ -87,11 +59,7 @@ impl<H: InvocationHost + 'static> PackageRule<H> {
     ) -> Result<Vec<u8>, Diagnostic> {
         match self {
             Self::Guest(guest) => guest.invoke_run(slot, meta, state),
-            Self::Native(rule) => {
-                check_input_state(meta, state)?;
-                let state = native::call(slot, meta, |host| rule.run(host, meta.system, state))?;
-                checked_state(meta, state)
-            }
+            Self::Native(rule) => native::run(slot, meta, &**rule, state),
         }
     }
 }

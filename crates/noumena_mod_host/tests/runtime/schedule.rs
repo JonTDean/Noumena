@@ -1,7 +1,8 @@
 //! Scheduling through native rules: systems run in the package set's order, replaced systems
-//! never run, and a fault disables only its own system and keeps committed package state.
+//! never run, and a fault disables only its own system and keeps committed package state, while
+//! an unavailable read is no fault.
 use crate::fixtures::{
-    packages::{Pkg, Scripted, load, system},
+    packages::{Ignored, Pkg, Scripted, load, system},
     step,
     store::StoreHost,
 };
@@ -161,4 +162,15 @@ fn phases_run_in_tick_order_each_once_per_planned_tick() {
     }
     assert!(run(Phase::Lifecycle).expect("a later phase").is_empty());
     assert_eq!(rule.log.lock().unwrap().len(), 1);
+}
+
+#[test]
+fn an_unavailable_read_is_an_ordinary_outcome_for_native_rules() {
+    let rule = Scripted {
+        ignore: Some(Ignored::Unavailable),
+        ..Scripted::default()
+    };
+    let (mut runtime, mut slot) = runtime(rule, Scripted::default());
+    assert!(step(&mut runtime, &mut slot, 1).is_empty());
+    assert_eq!(runtime.state().package("t.a"), Some(&[0, 1, 2][..]));
 }

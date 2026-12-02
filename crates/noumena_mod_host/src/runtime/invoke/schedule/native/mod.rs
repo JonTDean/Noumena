@@ -6,13 +6,16 @@
 //!
 //! Not yet matched (a v0.3 Task 6 gate): the guest's transfer byte budget, 4 MiB per call and
 //! 16 MiB per invocation, including the 4 MiB command-frame bound.
-use crate::runtime::{HostSlot, InvocationHost, InvocationMeta, invoke::classify::Diagnostic};
+mod host;
+
+use crate::runtime::{
+    HostSlot, InvocationHost, InvocationMeta,
+    invoke::classify::{Diagnostic, check_input_state},
+};
 use noumena_mod_sdk::{
-    Batch, Context, Coord, FaultCode, Host, HostError, HostResult, MigrationHost, PathOutcome,
-    PathRequest, PlanHost, Query, Receipt, SpatialQuery, WorldInfo,
-    abi::{Command, MAX_HOST_CALLS},
-    guest::{Event, EventQuery, checks},
-    schema::{Definition, DefinitionKey},
+    Chunk, FaultCode, HostError, HostResult, Rule,
+    abi::{MAX_HOST_CALLS, MAX_STATE_BYTES},
+    schema::encode_footprint,
 };
 use std::{
     cell::{Cell, RefCell},
@@ -58,7 +61,7 @@ impl<H> NativeHost<'_, H> {
 
     /// Checks the rule's request outside the host, so only a panic inside `call` counts as a
     /// host panic.
-    fn read<T>(
+    pub(super) fn read<T>(
         &self,
         check: impl FnOnce() -> HostResult<()>,
         call: impl FnOnce(&H) -> HostResult<T>,
@@ -69,7 +72,7 @@ impl<H> NativeHost<'_, H> {
         self.settle(call(&*self.host), true)
     }
 
-    fn write<T>(&mut self, call: impl FnOnce(&mut H) -> HostResult<T>) -> HostResult<T> {
+    pub(super) fn write<T>(&mut self, call: impl FnOnce(&mut H) -> HostResult<T>) -> HostResult<T> {
         self.admit()?;
         self.in_host.set(true);
         let result = call(&mut *self.host);
@@ -81,7 +84,7 @@ impl<H> NativeHost<'_, H> {
 /// fault; a panic inside the trusted host is an engine failure and keeps unwinding, even when
 /// the rule caught it. As for a
 /// guest, a latched host fault outranks whatever the rule then did, including a panic.
-pub(super) fn call<H: InvocationHost, T>(
+fn call<H: InvocationHost, T>(
     slot: &mut HostSlot<H>,
     meta: InvocationMeta<'_>,
     rule: impl FnOnce(&mut NativeHost<'_, H>) -> HostResult<T>,
@@ -113,65 +116,46 @@ pub(super) fn call<H: InvocationHost, T>(
     }
 }
 
-impl<H: InvocationHost> PlanHost for NativeHost<'_, H> {
-    fn context(&self) -> HostResult<Context> {
-        self.read(|| Ok(()), |h| h.context())
+/// The bound a guest's `publish-state` applies.
+fn checked_state(meta: InvocationMeta<'_>, state: Vec<u8>) -> Result<Vec<u8>, Diagnostic> {
+    if state.len() > MAX_STATE_BYTES {
+        return Err(meta.fault(FaultCode::Limit, "package state exceeds 1 MiB"));
     }
-
-    fn world(&self) -> HostResult<WorldInfo> {
-        self.read(|| Ok(()), |h| h.world())
-    }
-
-    fn definitions(&self, keys: &[DefinitionKey]) -> HostResult<Vec<Option<Definition>>> {
-        self.read(
-            || checks::definition_count(keys.len()),
-            |h| h.definitions(keys),
-        )
-    }
-
-    fn query(&self, query: Query) -> HostResult<Batch> {
-        self.read(|| query.validate(), |h| h.query(query))
-    }
+    Ok(state)
 }
 
-impl<H: InvocationHost> Host for NativeHost<'_, H> {
-    fn events(&self, query: EventQuery) -> HostResult<Vec<Event>> {
-        self.read(|| checks::event_query(&query), |h| h.events(query))
-    }
-
-    fn terrain(&self, positions: &[Coord]) -> HostResult<Vec<u32>> {
-        self.read(
-            || checks::terrain_count(positions.len()),
-            |h| h.terrain(positions),
-        )
-    }
-
-    fn spatial(&self, queries: &[SpatialQuery]) -> HostResult<Vec<Batch>> {
-        self.read(
-            || checks::spatial(queries),
-            |h| {
-                let batches = h.spatial(queries)?;
-                checks::spatial_results(&batches)?;
-                Ok(batches)
-            },
-        )
-    }
-
-    fn paths(&self, requests: &[PathRequest]) -> HostResult<Vec<PathOutcome>> {
-        self.read(|| checks::paths(requests), |h| h.paths(requests))
-    }
-
-    fn random(&self, stream: u64, counter: u64) -> HostResult<u64> {
-        self.read(|| Ok(()), |h| h.random(stream, counter))
-    }
-
-    fn submit(&mut self, commands: &[Command<'_>]) -> HostResult<Receipt> {
-        self.write(|h| h.submit(commands))
-    }
+/// Initializes a native rule's package, bounded as a guest's initialization is.
+pub(super) fn initialize<H: InvocationHost>(
+    slot: &mut HostSlot<H>,
+    meta: InvocationMeta<'_>,
+    rule: &(dyn Rule + Send + Sync),
+) -> Result<Vec<u8>, Diagnostic> {
+    let state = call(slot, meta, |h| rule.initialize(h))?;
+    checked_state(meta, state)
 }
 
-impl<H: InvocationHost> MigrationHost for NativeHost<'_, H> {
-    fn submit_migration(&mut self, commands: &[Command<'_>]) -> HostResult<()> {
-        self.write(|h| InvocationHost::submit_migration(h, commands))
-    }
+/// Plans one native system. The footprint must meet the count and strict ordering a guest's
+/// footprint decoding applies.
+pub(super) fn plan<H: InvocationHost>(
+    slot: &mut HostSlot<H>,
+    meta: InvocationMeta<'_>,
+    rule: &(dyn Rule + Send + Sync),
+    state: &[u8],
+) -> Result<Vec<Chunk>, Diagnostic> {
+    check_input_state(meta, state)?;
+    let chunks = call(slot, meta, |h| rule.plan(&*h, meta.system, state))?;
+    encode_footprint(&chunks).map_err(|err| meta.host_fault(err))?;
+    Ok(chunks)
+}
+
+/// Runs one native system.
+pub(super) fn run<H: InvocationHost>(
+    slot: &mut HostSlot<H>,
+    meta: InvocationMeta<'_>,
+    rule: &(dyn Rule + Send + Sync),
+    state: &[u8],
+) -> Result<Vec<u8>, Diagnostic> {
+    check_input_state(meta, state)?;
+    let state = call(slot, meta, |h| rule.run(h, meta.system, state))?;
+    checked_state(meta, state)
 }

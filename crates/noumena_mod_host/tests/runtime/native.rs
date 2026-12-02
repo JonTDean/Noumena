@@ -47,17 +47,6 @@ fn native_rules_cannot_commit_after_ignoring_a_host_error_or_panicking() {
 }
 
 #[test]
-fn an_unavailable_read_is_an_ordinary_outcome_for_native_rules() {
-    let rule = Scripted {
-        ignore: Some(Ignored::Unavailable),
-        ..Scripted::default()
-    };
-    let (mut runtime, mut slot) = runtime(rule, Scripted::default());
-    assert!(step(&mut runtime, &mut slot, 1).is_empty());
-    assert_eq!(runtime.state().package("t.a"), Some(&[0, 1, 2][..]));
-}
-
-#[test]
 fn native_requests_meet_the_shared_checks_before_the_host() {
     // This host answers these services `Unavailable`, an ordinary outcome; only the shared
     // checks can turn them into faults.
