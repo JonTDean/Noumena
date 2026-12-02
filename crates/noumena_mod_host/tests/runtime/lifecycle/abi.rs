@@ -10,7 +10,7 @@ use crate::fixtures::{
 };
 use noumena_mod_host::runtime::{CompiledMod, HostSlot, SandboxEngine, fault_from_status};
 use noumena_mod_sdk::{
-    Bounds, ComponentId, Coord, EntityId, FaultCode, Host, Membership, SpatialQuery,
+    Bounds, ComponentId, Coord, EntityId, FaultCode, Host, HostError, Membership, SpatialQuery,
     abi::{Command, MAX_COMMANDS},
 };
 
@@ -186,4 +186,14 @@ fn native_requests_fault_as_decoded_guest_frames_do() {
     let requests = [query(Some(EntityId::START), 1), query(None, 0)];
     let spatial = move |h: &mut dyn Host| h.spatial(&requests).map(|_| Vec::new());
     assert_eq!(native_code(spatial), Some(FaultCode::InvalidId));
+}
+
+#[test]
+fn a_native_rule_cannot_report_an_engine_only_fault() {
+    for code in [FaultCode::Fuel, FaultCode::Memory, FaultCode::Watchdog] {
+        let claim = move |_: &mut dyn Host| Err(HostError::new(code, "claimed"));
+        assert_eq!(native_code(claim), Some(FaultCode::Protocol), "{code:?}");
+    }
+    let own = |_: &mut dyn Host| Err(HostError::new(FaultCode::InvalidId, "its own"));
+    assert_eq!(native_code(own), Some(FaultCode::InvalidId));
 }

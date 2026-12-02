@@ -138,7 +138,7 @@ fn call<H: InvocationHost, T>(
             Ok(()) => Ok(value),
             Err(err) => Err(meta.host_fault(err)),
         },
-        Err(err) => Err(meta.host_fault(err)),
+        Err(err) => Err(meta.claimed_fault(err)),
     }
 }
 

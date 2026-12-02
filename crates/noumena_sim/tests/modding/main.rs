@@ -171,17 +171,16 @@ fn moving_the_clock_back_refuses_ticks_until_mods_are_reinstalled() {
 }
 
 #[test]
-fn a_watchdog_fault_disables_its_system_and_pauses_the_simulation() {
+fn a_mod_cannot_fake_a_watchdog_fault_to_pause_the_simulation() {
     let rule = TestMod {
         fail_run: Some(("t.m:graze", FaultCode::Watchdog)),
         ..TestMod::default()
     };
     let mut app = app(rule);
-    ticks(&mut app, 1);
-    assert_eq!(status(&app, "t.m:graze"), disabled(FaultCode::Watchdog, 1));
-    let watchdog = app.world().resource::<ModWatchdog>();
-    assert_eq!(watchdog.0.system, "t.m:graze");
-    assert_eq!(*app.world().resource::<SimSpeed>(), SimSpeed::Paused);
+    ticks(&mut app, 2);
+    assert_eq!(status(&app, "t.m:graze"), disabled(FaultCode::Protocol, 1));
+    assert!(!app.world().contains_resource::<ModWatchdog>());
+    assert_ne!(*app.world().resource::<SimSpeed>(), SimSpeed::Paused);
 }
 
 #[test]

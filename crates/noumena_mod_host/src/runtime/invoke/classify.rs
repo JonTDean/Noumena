@@ -66,6 +66,19 @@ impl InvocationMeta<'_> {
     pub(crate) fn host_fault(&self, error: HostError) -> Diagnostic {
         Diagnostic::from_host_error(self.package, self.system, self.tick, error)
     }
+
+    /// A fault a rule reported itself. Only the engine observes fuel, memory and watchdog
+    /// exhaustion, and a watchdog halts the simulation, so a rule naming one of those is a
+    /// protocol error instead.
+    pub(crate) fn claimed_fault(&self, error: HostError) -> Diagnostic {
+        match error.code {
+            FaultCode::Fuel | FaultCode::Memory | FaultCode::Watchdog => {
+                let message = format!("a rule reported the engine-only fault {:?}", error.code);
+                self.fault(FaultCode::Protocol, message)
+            }
+            _ => self.host_fault(error),
+        }
+    }
 }
 
 pub fn check_input_state(meta: InvocationMeta<'_>, state: &[u8]) -> Result<(), Diagnostic> {
@@ -149,7 +162,8 @@ fn finalize<T>(
         return Err(meta.host_fault(fault));
     }
     if let Some(code) = fault_from_status(status) {
-        return Err(meta.fault(code, format!("guest returned nonzero status {status}")));
+        let message = format!("guest returned nonzero status {status}");
+        return Err(meta.claimed_fault(HostError::new(code, message)));
     }
     output.ok_or_else(|| meta.fault(FaultCode::Protocol, missing))
 }

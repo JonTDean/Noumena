@@ -127,11 +127,15 @@ fn publication_is_terminal_and_post_return_cannot_publish() {
 }
 
 #[test]
-fn guest_statuses_name_their_fault_and_unknown_statuses_are_protocol() {
+fn guest_statuses_name_their_fault_and_unknown_or_engine_only_statuses_are_protocol() {
     let mut slot = HostSlot::new(TestHost::with_population(2));
     for (status, code) in [
         (1, FaultCode::Malformed),
         (3, FaultCode::Limit),
+        // Only the engine observes these.
+        (10, FaultCode::Protocol),
+        (11, FaultCode::Protocol),
+        (12, FaultCode::Protocol),
         (13, FaultCode::Incompatible),
         (14, FaultCode::Protocol),
         (99, FaultCode::Protocol),
