@@ -12,8 +12,18 @@ use rules::{invoke, occupied};
 use state::PlanClock;
 pub use state::{PlanPass, PlannedTick, RuntimeState, SystemStatus};
 
-use crate::runtime::{HostSlot, InvocationHost, InvocationMeta, invoke::classify::Diagnostic};
+use crate::{
+    package::Phase,
+    runtime::{HostSlot, InvocationHost, InvocationMeta, invoke::classify::Diagnostic},
+};
 use noumena_mod_sdk::{FaultCode, HostResult, Rule};
+
+/// An active system: its ID, the index of its package and its phase.
+struct Scheduled {
+    id: String,
+    owner: usize,
+    phase: Phase,
+}
 
 /// A native rule supplied for a package that declares no server component.
 pub type NativeRule = Box<dyn Rule + Send + Sync>;
@@ -21,8 +31,8 @@ pub type NativeRule = Box<dyn Rule + Send + Sync>;
 pub struct Runtime<H: 'static> {
     /// Packages with a server rule, in dependency order.
     packages: Vec<(String, PackageRule<H>)>,
-    /// Active systems in schedule order, each with the index of its package.
-    systems: Vec<(String, usize)>,
+    /// Active systems in schedule order.
+    systems: Vec<Scheduled>,
     state: RuntimeState,
     plans: PlanClock,
 }
@@ -59,8 +69,8 @@ impl<H: InvocationHost + 'static> Runtime<H> {
                 }
                 Err(fault) => {
                     let owned: Vec<String> = (self.systems.iter())
-                        .filter(|(_, owner)| *owner == index)
-                        .map(|(id, _)| id.clone())
+                        .filter(|system| system.owner == index)
+                        .map(|system| system.id.clone())
                         .collect();
                     owned
                         .iter()
@@ -75,10 +85,10 @@ impl<H: InvocationHost + 'static> Runtime<H> {
     fn enabled(&self) -> impl Iterator<Item = (&str, &str, &PackageRule<H>)> {
         self.systems
             .iter()
-            .filter(|(id, _)| self.state.systems[id] == SystemStatus::Enabled)
-            .map(|(id, index)| {
-                let (package, rule) = &self.packages[*index];
-                (id.as_str(), package.as_str(), rule)
+            .filter(|system| self.state.systems[&system.id] == SystemStatus::Enabled)
+            .map(|system| {
+                let (package, rule) = &self.packages[system.owner];
+                (system.id.as_str(), package.as_str(), rule)
             })
     }
 
@@ -117,26 +127,29 @@ impl<H: InvocationHost + 'static> Runtime<H> {
         Ok(planned)
     }
 
-    /// Runs the planned tick: every enabled system in schedule order, each committing
-    /// atomically or not at all.
-    pub fn run(
+    /// Runs one phase of the planned tick: its enabled systems in schedule order, each
+    /// committing atomically or not at all. Phases run in tick order, each at most once.
+    pub fn run_phase(
         &mut self,
         slot: &mut HostSlot<H>,
-        planned: PlannedTick,
+        planned: &mut PlannedTick,
+        phase: Phase,
     ) -> HostResult<Vec<Diagnostic>> {
         occupied(slot)?;
-        self.plans.admit(&planned)?;
+        self.plans.admit(planned)?;
+        planned.enter(phase)?;
         let tick = planned.tick();
         let mut faults = Vec::new();
         for index in 0..self.systems.len() {
-            let (system, owner) = &self.systems[index];
-            if self.state.systems[system] != SystemStatus::Enabled {
+            let Scheduled { id, owner, .. } = &self.systems[index];
+            if self.systems[index].phase != phase || self.state.systems[id] != SystemStatus::Enabled
+            {
                 continue;
             }
             let (package, rule) = &self.packages[*owner];
             let meta = InvocationMeta {
                 package,
-                system,
+                system: id,
                 tick,
             };
             let state = &self.state.packages[package];
@@ -145,11 +158,24 @@ impl<H: InvocationHost + 'static> Runtime<H> {
                     self.state.packages.insert(package.clone(), next);
                 }
                 Err(fault) => {
-                    let system = system.clone();
-                    self.disable(&system, fault.code, tick);
+                    let id = id.clone();
+                    self.disable(&id, fault.code, tick);
                     faults.push(fault);
                 }
             }
+        }
+        Ok(faults)
+    }
+
+    /// Runs every phase of the planned tick in order.
+    pub fn run(
+        &mut self,
+        slot: &mut HostSlot<H>,
+        mut planned: PlannedTick,
+    ) -> HostResult<Vec<Diagnostic>> {
+        let mut faults = Vec::new();
+        for phase in Phase::ALL {
+            faults.extend(self.run_phase(slot, &mut planned, phase)?);
         }
         Ok(faults)
     }

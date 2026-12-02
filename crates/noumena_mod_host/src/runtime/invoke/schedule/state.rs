@@ -1,7 +1,7 @@
 //! The scheduler's committed state: each package's opaque state and each system's status. Saves
 //! persist it and hashes cover it; it is read without invoking any rule, and diagnostic text
 //! never enters it. Also the planning pass and the token that lets its tick run.
-use crate::runtime::invoke::classify::Diagnostic;
+use crate::{package::Phase, runtime::invoke::classify::Diagnostic};
 use noumena_mod_sdk::{Chunk, FaultCode, HostError, HostResult};
 use std::collections::BTreeMap;
 use xxhash_rust::xxh3::Xxh3;
@@ -98,11 +98,22 @@ impl PlanPass {
 #[derive(Debug)]
 pub struct PlannedTick {
     tick: u64,
+    /// The last phase run under this plan.
+    ran: Option<Phase>,
 }
 
 impl PlannedTick {
     pub fn tick(&self) -> u64 {
         self.tick
+    }
+
+    /// Admits `phase` if it follows every phase already run, so each runs at most once.
+    pub(super) fn enter(&mut self, phase: Phase) -> HostResult<()> {
+        if self.ran.is_some_and(|ran| phase <= ran) {
+            return Err(HostError::new(FaultCode::Protocol, "phase out of order"));
+        }
+        self.ran = Some(phase);
+        Ok(())
     }
 }
 
@@ -117,7 +128,7 @@ impl PlanClock {
             return Err(HostError::new(FaultCode::Protocol, "stale plan pass"));
         }
         self.0 = Some(tick);
-        Ok(PlannedTick { tick })
+        Ok(PlannedTick { tick, ran: None })
     }
 
     pub(super) fn admit(&self, planned: &PlannedTick) -> HostResult<()> {

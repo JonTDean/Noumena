@@ -6,7 +6,7 @@ use crate::fixtures::{
     store::StoreHost,
 };
 use noumena_mod_host::{
-    package::PackageSet,
+    package::{PackageSet, Phase},
     runtime::{HostSlot, NativeRule, Runtime, SandboxEngine, SystemStatus},
 };
 use noumena_mod_sdk::FaultCode;
@@ -137,4 +137,28 @@ fn plan_faults_take_effect_only_when_committed_and_the_first_fault_stands() {
             .expect("planned tick")
             .is_empty()
     );
+}
+
+#[test]
+fn phases_run_in_tick_order_each_once_per_planned_tick() {
+    let rule = Scripted::default();
+    let (mut runtime, mut slot) = runtime(rule.clone(), rule.clone());
+    let pass = runtime.plan(&mut slot, 1).expect("occupied slot");
+    let mut planned = runtime.commit_plan(pass).expect("a fresh plan");
+    let mut run = |phase| runtime.run_phase(&mut slot, &mut planned, phase);
+    assert!(run(Phase::Animals).expect("first phase").is_empty());
+    assert_eq!(
+        *rule.log.lock().unwrap(),
+        ["t.b:graze"],
+        "only that phase's systems"
+    );
+    for phase in [Phase::Plants, Phase::Animals] {
+        assert_eq!(
+            run(phase).unwrap_err().code,
+            FaultCode::Protocol,
+            "{phase:?}"
+        );
+    }
+    assert!(run(Phase::Lifecycle).expect("a later phase").is_empty());
+    assert_eq!(rule.log.lock().unwrap().len(), 1);
 }

@@ -15,6 +15,16 @@ pub enum Phase {
     Lifecycle,
 }
 
+impl Phase {
+    /// Every phase, in tick order.
+    pub const ALL: [Phase; 4] = [
+        Phase::Plants,
+        Phase::Animals,
+        Phase::Liquids,
+        Phase::Lifecycle,
+    ];
+}
+
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct System {

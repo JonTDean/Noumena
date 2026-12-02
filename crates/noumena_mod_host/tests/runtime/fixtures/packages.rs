@@ -92,7 +92,10 @@ impl Rule for Probe {
 pub fn probe(probe: Probe) -> (Runtime<StoreHost>, HostSlot<StoreHost>) {
     let set = load(&[Pkg::new("t.p", &system("t.p:x", "plants", ""))]);
     let rule = PackageRule::Native(Box::new(probe));
-    let mut runtime = Runtime::new(vec![("t.p".into(), rule)], set.systems().to_vec()).unwrap();
+    let systems = (set.systems().iter())
+        .map(|id| (id.clone(), set.system(id).expect("scheduled system").phase))
+        .collect();
+    let mut runtime = Runtime::new(vec![("t.p".into(), rule)], systems).unwrap();
     let mut slot = HostSlot::new(StoreHost::new(set, 0));
     runtime.initialize(&mut slot, 0).expect("occupied slot");
     (runtime, slot)

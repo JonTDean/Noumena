@@ -1,8 +1,8 @@
 //! One server rule per package, native or guest, behind the same phase calls and output bounds,
 //! the host transaction each invocation runs in, and building a runtime from those rules.
-use super::{NativeRule, PlanClock, Runtime, RuntimeState, SystemStatus, native};
+use super::{NativeRule, PlanClock, Runtime, RuntimeState, Scheduled, SystemStatus, native};
 use crate::{
-    package::PackageSet,
+    package::{PackageSet, Phase},
     runtime::{
         CompiledMod, HostSlot, InvocationHost, InvocationMeta, PreparedMod, SandboxEngine,
         bindings::server::build_server_linker,
@@ -152,7 +152,10 @@ pub(super) fn occupied<H>(slot: &HostSlot<H>) -> HostResult<()> {
 impl<H: InvocationHost + 'static> Runtime<H> {
     /// A runtime over `packages`, in dependency order with their rules, and the active
     /// `systems` in schedule order. Every system must belong to one of the packages.
-    pub fn new(packages: Vec<(String, PackageRule<H>)>, systems: Vec<String>) -> HostResult<Self> {
+    pub fn new(
+        packages: Vec<(String, PackageRule<H>)>,
+        systems: Vec<(String, Phase)>,
+    ) -> HostResult<Self> {
         let mut state = RuntimeState::default();
         for (id, _) in &packages {
             if state.packages.insert(id.clone(), Vec::new()).is_some() {
@@ -163,7 +166,7 @@ impl<H: InvocationHost + 'static> Runtime<H> {
             }
         }
         let mut scheduled = Vec::with_capacity(systems.len());
-        for id in systems {
+        for (id, phase) in systems {
             let owner = id.split_once(':').map(|(namespace, _)| namespace);
             let Some(index) = packages.iter().position(|(p, _)| Some(p.as_str()) == owner) else {
                 return Err(HostError::new(
@@ -178,7 +181,11 @@ impl<H: InvocationHost + 'static> Runtime<H> {
             {
                 return Err(HostError::new(FaultCode::Malformed, "duplicate system"));
             }
-            scheduled.push((id, index));
+            scheduled.push(Scheduled {
+                id,
+                owner: index,
+                phase,
+            });
         }
         Ok(Self {
             packages,
@@ -216,6 +223,9 @@ impl<H: InvocationHost + 'static> Runtime<H> {
             let msg = "native rule for a package outside the set";
             return Err(HostError::new(FaultCode::Incompatible, msg));
         }
-        Self::new(packages, set.systems().to_vec())
+        let systems = (set.systems().iter())
+            .map(|id| (id.clone(), set.system(id).expect("scheduled system").phase))
+            .collect();
+        Self::new(packages, systems)
     }
 }
