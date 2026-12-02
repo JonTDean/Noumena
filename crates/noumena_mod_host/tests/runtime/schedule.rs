@@ -190,17 +190,32 @@ fn plan_faults_take_effect_only_when_committed_and_the_first_fault_stands() {
         ..Scripted::default()
     };
     let (mut runtime, mut slot) = runtime(a, Scripted::default());
-    let first = runtime.plan(&mut slot, 1).expect("occupied slot");
-    let second = runtime.plan(&mut slot, 2).expect("occupied slot");
-    assert_eq!((first.faults.len(), first.footprints.len()), (1, 3));
+    let mut plan = |tick| runtime.plan(&mut slot, tick).expect("occupied slot");
+    let (first, second, stale) = (plan(1), plan(2), plan(2));
+    assert_eq!((first.faults().len(), first.footprints().len()), (1, 3));
     let enabled = Some(SystemStatus::Enabled);
     assert_eq!(runtime.state().system("t.a:seed"), enabled);
-    assert_eq!(runtime.commit_plan(first).tick(), 1);
-    runtime.commit_plan(second);
+    let one = runtime.commit_plan(first).expect("first plan");
+    let two = runtime.commit_plan(second).expect("later plan");
     let seed = runtime.state().system("t.a:seed");
     assert_eq!(
         seed,
         disabled(FaultCode::Footprint, 1),
         "a later fault never rewrites it"
+    );
+    // No tick commits its plan twice, and only the latest committed plan runs.
+    assert_eq!(
+        runtime.commit_plan(stale).unwrap_err().code,
+        FaultCode::Protocol
+    );
+    assert_eq!(
+        runtime.run(&mut slot, one).unwrap_err().code,
+        FaultCode::Protocol
+    );
+    assert!(
+        runtime
+            .run(&mut slot, two)
+            .expect("planned tick")
+            .is_empty()
     );
 }

@@ -1,12 +1,13 @@
 //! Canonical ABI edges. A top-level argument or return pointer Wasmtime cannot use (out of
 //! bounds or misaligned) is a guest Trap raised before the host sees the call; a nested value the
 //! host cannot lift is Malformed. A failing `cabi_realloc` faults with its own cause, whether
-//! Wasmtime is lowering export arguments or an import's results.
+//! Wasmtime is lowering export arguments or an import's results. Fault codes keep the values
+//! guests return and saves persist.
 use super::meta;
 use crate::fixtures::{
     BUMP_REALLOC, CORE_STUB_ENTRYPOINTS, TestHost, core_server_wat, core_server_wat_realloc,
 };
-use noumena_mod_host::runtime::{CompiledMod, HostSlot, SandboxEngine};
+use noumena_mod_host::runtime::{CompiledMod, HostSlot, SandboxEngine, fault_from_status};
 use noumena_mod_sdk::FaultCode;
 
 const IMPORTS: &str = r#"
@@ -117,4 +118,29 @@ fn realloc_failures_while_lowering_import_results() {
         );
         assert_eq!(run_code(&wasm), code, "{name}");
     }
+}
+
+#[test]
+fn fault_codes_keep_their_guest_and_persisted_values() {
+    use FaultCode::*;
+    let codes = [
+        Malformed,
+        InvalidId,
+        Limit,
+        Unavailable,
+        ReadOnly,
+        InvalidTransition,
+        Footprint,
+        Protocol,
+        Trap,
+        Fuel,
+        Memory,
+        Watchdog,
+        Incompatible,
+    ];
+    for (value, code) in (1..).zip(codes) {
+        assert_eq!(code as u32, value, "{code:?}");
+        assert_eq!(fault_from_status(value), Some(code));
+    }
+    assert_eq!(fault_from_status(0), None);
 }

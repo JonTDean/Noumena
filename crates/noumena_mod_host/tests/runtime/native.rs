@@ -129,7 +129,7 @@ fn native_call_budget_and_outputs_match_the_guest() {
         plan: unordered,
     });
     let pass = runtime.plan(&mut slot, 1).expect("occupied slot");
-    assert_eq!(pass.faults[0].code, FaultCode::Malformed);
+    assert_eq!(pass.faults()[0].code, FaultCode::Malformed);
 }
 
 #[test]
@@ -186,8 +186,10 @@ fn host_failures_are_engine_errors_never_mod_faults() {
 
     // A missing host is refused before any rule runs.
     let pass = runtime.plan(&mut slot, 2).expect("occupied slot");
-    let planned = runtime.commit_plan(pass);
+    let planned = runtime.commit_plan(pass).expect("a fresh plan");
     let mut empty = HostSlot::<StoreHost>::empty();
+    let refused = runtime.initialize(&mut empty, 2).unwrap_err();
+    assert_eq!(refused.code, FaultCode::Protocol);
     assert_eq!(
         runtime.plan(&mut empty, 2).unwrap_err().code,
         FaultCode::Protocol

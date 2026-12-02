@@ -2,7 +2,7 @@
 //! persist it and hashes cover it; it is read without invoking any rule, and diagnostic text
 //! never enters it. Also the planning pass and the token that lets its tick run.
 use crate::runtime::invoke::classify::Diagnostic;
-use noumena_mod_sdk::{Chunk, FaultCode};
+use noumena_mod_sdk::{Chunk, FaultCode, HostError, HostResult};
 use std::collections::BTreeMap;
 use xxhash_rust::xxh3::Xxh3;
 
@@ -67,24 +67,85 @@ impl RuntimeState {
     }
 }
 
-/// One planning pass. Its faults take effect only through [`Runtime::commit_plan`](super::Runtime::commit_plan), once the
-/// aggregate terrain preflight has passed.
+/// One planning pass, read-only. Its faults take effect only through
+/// [`Runtime::commit_plan`](super::Runtime::commit_plan), once the aggregate terrain preflight
+/// has passed.
 #[derive(Debug)]
 pub struct PlanPass {
-    pub footprints: Vec<(String, Vec<Chunk>)>,
-    pub faults: Vec<Diagnostic>,
+    pub(super) footprints: Vec<(String, Vec<Chunk>)>,
+    pub(super) faults: Vec<Diagnostic>,
     pub(super) tick: u64,
 }
 
-/// A tick whose plan faults are committed. Only [`Runtime::commit_plan`](super::Runtime::commit_plan) makes one, and
-/// running consumes it, so no tick runs unplanned or twice.
+impl PlanPass {
+    /// Each planned system's footprint, for the aggregate terrain preflight.
+    pub fn footprints(&self) -> &[(String, Vec<Chunk>)] {
+        &self.footprints
+    }
+
+    /// Each system whose plan faulted.
+    pub fn faults(&self) -> &[Diagnostic] {
+        &self.faults
+    }
+
+    pub fn tick(&self) -> u64 {
+        self.tick
+    }
+}
+
+/// Permission to run a tick whose plan is committed. Only
+/// [`Runtime::commit_plan`](super::Runtime::commit_plan) makes one; running consumes it.
 #[derive(Debug)]
 pub struct PlannedTick {
-    pub(super) tick: u64,
+    tick: u64,
 }
 
 impl PlannedTick {
     pub fn tick(&self) -> u64 {
         self.tick
+    }
+}
+
+/// The latest tick whose plan was committed. Plans commit at most once per tick, in increasing
+/// tick order, and only the latest committed plan may run, so no tick runs unplanned or twice.
+#[derive(Debug, Default)]
+pub(super) struct PlanClock(Option<u64>);
+
+impl PlanClock {
+    pub(super) fn commit(&mut self, tick: u64) -> HostResult<PlannedTick> {
+        if self.0.is_some_and(|last| tick <= last) {
+            return Err(HostError::new(FaultCode::Protocol, "stale plan pass"));
+        }
+        self.0 = Some(tick);
+        Ok(PlannedTick { tick })
+    }
+
+    pub(super) fn admit(&self, planned: &PlannedTick) -> HostResult<()> {
+        match self.0 == Some(planned.tick) {
+            true => Ok(()),
+            false => Err(HostError::new(FaultCode::Protocol, "superseded plan")),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{BTreeMap, RuntimeState, SystemStatus};
+
+    #[test]
+    fn section_counts_separate_package_state_from_system_status() {
+        // Without counts, a trailing package whose state is 12 zero bytes would hash like an
+        // enabled system with the same ID.
+        let state = |packages: &[(&str, &[u8])], systems: &[&str]| RuntimeState {
+            packages: (packages.iter())
+                .map(|(id, state)| (id.to_string(), state.to_vec()))
+                .collect(),
+            systems: (systems.iter())
+                .map(|id| (id.to_string(), SystemStatus::Enabled))
+                .collect::<BTreeMap<_, _>>(),
+        };
+        let one = state(&[("p", &[1]), ("q", &[0; 12])], &[]);
+        let two = state(&[("p", &[1])], &["q"]);
+        assert_ne!(one.fingerprint(), two.fingerprint());
     }
 }

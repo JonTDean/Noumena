@@ -187,6 +187,6 @@ pub fn step<H: InvocationHost>(
     tick: u64,
 ) -> Vec<Diagnostic> {
     let pass = runtime.plan(slot, tick).expect("occupied slot");
-    let planned = runtime.commit_plan(pass);
+    let planned = runtime.commit_plan(pass).expect("a fresh plan");
     runtime.run(slot, planned).expect("occupied slot")
 }

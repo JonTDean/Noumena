@@ -9,6 +9,7 @@ mod state;
 
 pub use rules::PackageRule;
 use rules::{invoke, occupied};
+use state::PlanClock;
 pub use state::{PlanPass, PlannedTick, RuntimeState, SystemStatus};
 
 use crate::{
@@ -30,6 +31,7 @@ pub struct Runtime<H: 'static> {
     /// Active systems in schedule order, each with the index of its package.
     systems: Vec<(String, usize)>,
     state: RuntimeState,
+    plans: PlanClock,
 }
 
 impl<H: InvocationHost + 'static> Runtime<H> {
@@ -67,6 +69,7 @@ impl<H: InvocationHost + 'static> Runtime<H> {
             packages,
             systems: scheduled,
             state,
+            plans: PlanClock::default(),
         })
     }
 
@@ -180,12 +183,14 @@ impl<H: InvocationHost + 'static> Runtime<H> {
     }
 
     /// Disables every system whose plan faulted, and permits running that tick. Call only
-    /// after terrain preflight has passed.
-    pub fn commit_plan(&mut self, pass: PlanPass) -> PlannedTick {
+    /// after terrain preflight has passed. A pass for a tick no later than the last committed
+    /// plan is refused as an engine error.
+    pub fn commit_plan(&mut self, pass: PlanPass) -> HostResult<PlannedTick> {
+        let planned = self.plans.commit(pass.tick)?;
         for fault in &pass.faults {
             self.disable(&fault.system, fault.code, fault.tick);
         }
-        PlannedTick { tick: pass.tick }
+        Ok(planned)
     }
 
     /// Runs the planned tick: every enabled system in schedule order, each committing
@@ -196,7 +201,8 @@ impl<H: InvocationHost + 'static> Runtime<H> {
         planned: PlannedTick,
     ) -> HostResult<Vec<Diagnostic>> {
         occupied(slot)?;
-        let tick = planned.tick;
+        self.plans.admit(&planned)?;
+        let tick = planned.tick();
         let mut faults = Vec::new();
         for index in 0..self.systems.len() {
             let (system, owner) = &self.systems[index];
