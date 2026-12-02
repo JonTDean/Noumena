@@ -1,12 +1,18 @@
-//! Package sets written to a temporary directory and loaded through the real loader, and a
-//! one-system package whose native rule a test scripts.
+//! Package sets written to a temporary directory and loaded through the real loader, and native
+//! rules that tests script: `Scripted` for whole packages, `Probe` for a one-system package.
 use super::{step, store::StoreHost};
 use noumena_mod_host::{
     package::PackageSet,
     runtime::{HostSlot, PackageRule, Runtime},
 };
-use noumena_mod_sdk::{Chunk, FaultCode, Host, HostResult, MigrationHost, PlanHost, Rule};
-use std::fs;
+use noumena_mod_sdk::{
+    Chunk, ComponentId, EntityId, FaultCode, Host, HostError, HostResult, MigrationHost, PlanHost,
+    Query, Rule, abi::Command,
+};
+use std::{
+    fs,
+    sync::{Arc, Mutex},
+};
 
 /// One package: its ID, extra manifest lines (dependencies), `[[systems]]` tables, data
 /// definitions and an optional server component.
@@ -108,4 +114,79 @@ pub fn run_code(
     step(&mut runtime, &mut slot, 1)
         .first()
         .map(|fault| fault.code)
+}
+
+/// What a scripted rule asks of the host and then ignores before succeeding.
+#[derive(Clone, Copy)]
+pub(crate) enum Ignored {
+    /// An invalid command: a write fault.
+    Submit,
+    /// A query with a zero limit: a read fault.
+    BadQuery,
+    /// A service this host lacks: an ordinary outcome, not a fault.
+    Unavailable,
+}
+
+/// Logs each system it runs and appends one byte to the package state. `fail_run`,
+/// `fail_plan` and `fail_init` script faults; `ignore` makes a host call and ignores its error;
+/// `panic` panics inside the rule.
+#[derive(Clone, Default)]
+pub(crate) struct Scripted {
+    pub log: Arc<Mutex<Vec<String>>>,
+    pub fail_run: Option<&'static str>,
+    pub fail_plan: Option<&'static str>,
+    pub fail_init: bool,
+    pub ignore: Option<Ignored>,
+    pub panic: bool,
+}
+
+impl Rule for Scripted {
+    fn initialize(&self, _: &mut dyn Host) -> HostResult<Vec<u8>> {
+        match self.fail_init {
+            true => Err(HostError::new(FaultCode::InvalidTransition, "scripted")),
+            false => Ok(vec![0]),
+        }
+    }
+
+    fn plan(&self, _: &dyn PlanHost, system: &str, _: &[u8]) -> HostResult<Vec<Chunk>> {
+        match self.fail_plan == Some(system) {
+            true => Err(HostError::new(FaultCode::Footprint, "scripted")),
+            false => Ok(Vec::new()),
+        }
+    }
+
+    fn run(&self, host: &mut dyn Host, system: &str, state: &[u8]) -> HostResult<Vec<u8>> {
+        self.log.lock().unwrap().push(system.to_owned());
+        assert!(!self.panic, "scripted native panic");
+        let component = ComponentId(u32::MAX);
+        let _ = match self.ignore {
+            Some(Ignored::Submit) => host
+                .submit(&[Command::Spawn {
+                    component,
+                    payload: &[],
+                }])
+                .map(drop),
+            Some(Ignored::BadQuery) => {
+                let after = EntityId::new(1)?;
+                let query = Query {
+                    component,
+                    after,
+                    limit: 0,
+                    due: None,
+                    bounds: None,
+                };
+                host.query(query).map(drop)
+            }
+            Some(Ignored::Unavailable) => host.terrain(&[]).map(drop),
+            None => Ok(()),
+        };
+        if self.fail_run == Some(system) {
+            return Err(HostError::new(FaultCode::InvalidId, "scripted"));
+        }
+        Ok([state, &[state.len() as u8]].concat())
+    }
+
+    fn migrate(&self, _: &mut dyn MigrationHost, _: u32, _: u32, _: &[u8]) -> HostResult<Vec<u8>> {
+        unreachable!("not reloaded in these tests")
+    }
 }

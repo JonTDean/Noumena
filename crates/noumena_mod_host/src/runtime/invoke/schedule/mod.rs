@@ -12,15 +12,8 @@ use rules::{invoke, occupied};
 use state::PlanClock;
 pub use state::{PlanPass, PlannedTick, RuntimeState, SystemStatus};
 
-use crate::{
-    package::PackageSet,
-    runtime::{
-        CompiledMod, HostSlot, InvocationHost, InvocationMeta, SandboxEngine,
-        invoke::classify::Diagnostic,
-    },
-};
-use noumena_mod_sdk::{FaultCode, HostError, HostResult, Rule};
-use std::collections::BTreeMap;
+use crate::runtime::{HostSlot, InvocationHost, InvocationMeta, invoke::classify::Diagnostic};
+use noumena_mod_sdk::{FaultCode, HostResult, Rule};
 
 /// A native rule supplied for a package that declares no server component.
 pub type NativeRule = Box<dyn Rule + Send + Sync>;
@@ -35,75 +28,6 @@ pub struct Runtime<H: 'static> {
 }
 
 impl<H: InvocationHost + 'static> Runtime<H> {
-    /// A runtime over `packages`, in dependency order with their rules, and the active
-    /// `systems` in schedule order. Every system must belong to one of the packages.
-    pub fn new(packages: Vec<(String, PackageRule<H>)>, systems: Vec<String>) -> HostResult<Self> {
-        let mut state = RuntimeState::default();
-        for (id, _) in &packages {
-            if state.packages.insert(id.clone(), Vec::new()).is_some() {
-                return Err(HostError::new(
-                    FaultCode::Malformed,
-                    "duplicate package rule",
-                ));
-            }
-        }
-        let mut scheduled = Vec::with_capacity(systems.len());
-        for id in systems {
-            let owner = id.split_once(':').map(|(namespace, _)| namespace);
-            let Some(index) = packages.iter().position(|(p, _)| Some(p.as_str()) == owner) else {
-                return Err(HostError::new(
-                    FaultCode::Incompatible,
-                    "system without a server rule",
-                ));
-            };
-            if state
-                .systems
-                .insert(id.clone(), SystemStatus::Enabled)
-                .is_some()
-            {
-                return Err(HostError::new(FaultCode::Malformed, "duplicate system"));
-            }
-            scheduled.push((id, index));
-        }
-        Ok(Self {
-            packages,
-            systems: scheduled,
-            state,
-            plans: PlanClock::default(),
-        })
-    }
-
-    /// A runtime for a loaded package set: each package's declared server component, or the
-    /// native rule supplied for it, scheduled in the set's order with replacements applied.
-    pub fn from_package_set(
-        engine: &SandboxEngine,
-        set: &PackageSet,
-        mut natives: BTreeMap<String, NativeRule>,
-    ) -> HostResult<Self> {
-        let mut packages = Vec::new();
-        for id in set.package_order() {
-            let package = set.package(id).expect("ordered package is loaded");
-            let rule = match (natives.remove(id), &package.manifest().server) {
-                (Some(_), Some(_)) => {
-                    let msg = "package has both a server component and a native rule";
-                    return Err(HostError::new(FaultCode::Incompatible, msg));
-                }
-                (Some(native), None) => PackageRule::Native(native),
-                (None, Some(path)) => {
-                    let bytes = package.file(path).expect("declared server file is loaded");
-                    PackageRule::guest(&CompiledMod::compile(engine, bytes)?)?
-                }
-                (None, None) => continue,
-            };
-            packages.push((id.clone(), rule));
-        }
-        if !natives.is_empty() {
-            let msg = "native rule for a package outside the set";
-            return Err(HostError::new(FaultCode::Incompatible, msg));
-        }
-        Self::new(packages, set.systems().to_vec())
-    }
-
     /// Committed package states and system statuses, read without invoking any rule.
     pub fn state(&self) -> &RuntimeState {
         &self.state

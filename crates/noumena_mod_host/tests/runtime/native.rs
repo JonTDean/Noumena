@@ -2,10 +2,10 @@
 //! output bounds; an ignored fault or a panic commits nothing.
 use crate::{
     fixtures::{
-        packages::{Probe, RunFn, ignore, probe, run_code},
+        packages::{Ignored, Probe, RunFn, Scripted, ignore, probe, run_code},
         step,
     },
-    schedule::{Ignored, Scripted, runtime},
+    schedule::runtime,
 };
 use noumena_mod_sdk::{
     Bounds, Chunk, ComponentId, Coord, FaultCode, Host, HostError, Membership, PathRequest,
