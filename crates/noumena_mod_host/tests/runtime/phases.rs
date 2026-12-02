@@ -9,6 +9,9 @@ use noumena_mod_sdk::FaultCode::{self, Protocol, ReadOnly};
 const IMPORTS: &str = r#"
   (import "noumena:api/server@0.1.0" "get-context" (func $ctx (param i32)))
   (import "noumena:api/server@0.1.0" "get-world" (func $world (param i32)))
+  (import "noumena:api/server@0.1.0" "definitions" (func $defs (param i32 i32 i32)))
+  (import "noumena:api/server@0.1.0" "query-components"
+    (func $qc (param i32 i64 i32 i32 i64 i32 i32 i32 i32 i32 i32 i32 i32)))
   (import "noumena:api/server@0.1.0" "events" (func $events (param i64 i32 i32 i32 i32 i32)))
   (import "noumena:api/server@0.1.0" "terrain" (func $terrain (param i32 i32 i32)))
   (import "noumena:api/server@0.1.0" "spatial" (func $spatial (param i32 i32 i32)))
@@ -22,9 +25,19 @@ const P: Option<FaultCode> = Some(Protocol);
 const RO: Option<FaultCode> = Some(ReadOnly);
 
 /// Each import's call and its outcome in initialize, plan, run and migrate.
-const MATRIX: [(&str, [Option<FaultCode>; 4]); 9] = [
+const MATRIX: [(&str, [Option<FaultCode>; 4]); 11] = [
     ("(call $ctx (i32.const 2048))", [OK, OK, OK, OK]),
     ("(call $world (i32.const 2048))", [OK, OK, OK, OK]),
+    (
+        "(call $defs (i32.const 4096) (i32.const 0) (i32.const 2048))",
+        [OK, OK, OK, OK],
+    ),
+    (
+        "(call $qc (i32.const 0) (i64.const 0) (i32.const 1) (i32.const 0) (i64.const 0)
+           (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+           (i32.const 0) (i32.const 2048))",
+        [OK, OK, OK, OK],
+    ),
     (
         "(call $events (i64.const 7) (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 1) (i32.const 2048))",
         [OK, P, OK, P],
