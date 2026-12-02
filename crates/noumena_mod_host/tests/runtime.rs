@@ -1,0 +1,6 @@
+#[path = "runtime/fixtures/mod.rs"]
+mod fixtures;
+#[path = "runtime/lifecycle/mod.rs"]
+mod lifecycle;
+#[path = "runtime/recovery.rs"]
+mod recovery;
