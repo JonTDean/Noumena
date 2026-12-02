@@ -1,6 +1,7 @@
 //! Mods in the simulation, through a native test mod over the engine adapter: systems run by
-//! phase in each tick and commit into the hashed state; a refused tick commits nothing; mods
-//! never resume behind their last tick; and a watchdog fault pauses the simulation.
+//! phase in each tick and commit into the hashed state; footprints join terrain admission; a
+//! refused tick commits nothing; mods never resume behind their last tick; and a watchdog fault
+//! pauses the simulation.
 mod fixtures;
 
 use bevy_app::App;
@@ -8,12 +9,13 @@ use bevy_math::IVec3;
 use fixtures::{SEED, TestMod, app};
 use noumena_core::SimTick;
 use noumena_mod_host::runtime::SystemStatus;
-use noumena_mod_sdk::FaultCode;
+use noumena_mod_sdk::{Chunk, FaultCode};
 use noumena_sim::{
     ModDiagnostics, ModRuntime, ModStorage, ModWatchdog, SimSpeed, ViewChunks, WorldReadError,
     reset_clock, run_tick, world_state_hash,
 };
 use noumena_world::{ChunkCoord, ChunkStore};
+use std::collections::BTreeMap;
 
 fn ticks(app: &mut App, count: u64) {
     for _ in 0..count {
@@ -84,29 +86,57 @@ fn mod_systems_run_by_phase_each_tick_and_commit_into_the_hashed_state() {
 }
 
 #[test]
-fn a_tick_refused_at_admission_commits_no_plan_fault_and_runs_no_mod() {
+fn a_footprint_outside_the_world_disables_only_its_system() {
     let rule = TestMod {
-        fail_plan: Some("t.m:far"),
+        footprints: BTreeMap::from([
+            ("t.m:far", vec![Chunk { x: 4, y: 0, z: 0 }]),
+            ("t.m:sow", vec![Chunk { x: 3, y: 3, z: 0 }]),
+        ]),
         ..TestMod::default()
     };
     let mut app = app(rule.clone());
-    let damaged = ChunkCoord(IVec3::new(2, 2, 0));
-    app.world_mut()
-        .resource_mut::<ViewChunks>()
-        .0
-        .insert(damaged);
-    let mut store = app.world_mut().resource_mut::<ChunkStore>();
-    store.insert_loaded(damaged, noumena_world::Chunk::Compressed(vec![1, 2, 3]));
-    store.settle(damaged);
-    assert!(!run_tick(app.world_mut()));
-    assert!(app.world().contains_resource::<WorldReadError>());
-    assert_eq!(app.world().resource::<SimTick>().get(), 0);
-    assert_eq!(status(&app, "t.m:far"), Some(SystemStatus::Enabled));
-    assert!(faults(&app).is_empty() && rule.runs().is_empty());
-    let storage = app.world().resource::<ModStorage>();
-    assert_eq!(storage.components.live_entity_count(), 0);
-    let events = storage.events.current_tick();
-    assert_eq!(events, 0, "planning never moves the event log");
+    ticks(&mut app, 2);
+    assert_eq!(status(&app, "t.m:far"), disabled(FaultCode::Footprint, 1));
+    assert_eq!(status(&app, "t.m:sow"), Some(SystemStatus::Enabled));
+    assert_eq!(faults(&app), [FaultCode::Footprint]);
+    assert!(rule.runs().iter().all(|(_, system)| system != "t.m:far"));
+    assert_eq!(rule.runs().len(), 4);
+}
+
+#[test]
+fn a_tick_refused_at_admission_commits_no_plan_fault_and_runs_no_mod() {
+    // The damaged chunk is required by the view, or by a mod footprint alone.
+    for footprint in [false, true] {
+        let footprints = match footprint {
+            true => BTreeMap::from([("t.m:sow", vec![Chunk { x: 2, y: 2, z: 0 }])]),
+            false => BTreeMap::new(),
+        };
+        let rule = TestMod {
+            footprints,
+            fail_plan: Some("t.m:far"),
+            ..TestMod::default()
+        };
+        let mut app = app(rule.clone());
+        let damaged = ChunkCoord(IVec3::new(2, 2, 0));
+        if !footprint {
+            app.world_mut()
+                .resource_mut::<ViewChunks>()
+                .0
+                .insert(damaged);
+        }
+        let mut store = app.world_mut().resource_mut::<ChunkStore>();
+        store.insert_loaded(damaged, noumena_world::Chunk::Compressed(vec![1, 2, 3]));
+        store.settle(damaged);
+        assert!(!run_tick(app.world_mut()), "footprint {footprint}");
+        assert!(app.world().contains_resource::<WorldReadError>());
+        assert_eq!(app.world().resource::<SimTick>().get(), 0);
+        assert_eq!(status(&app, "t.m:far"), Some(SystemStatus::Enabled));
+        assert!(faults(&app).is_empty() && rule.runs().is_empty());
+        let storage = app.world().resource::<ModStorage>();
+        assert_eq!(storage.components.live_entity_count(), 0);
+        let events = storage.events.current_tick();
+        assert_eq!(events, 0, "planning never moves the event log");
+    }
 }
 
 #[test]

@@ -1,11 +1,13 @@
 //! Mods in the simulation. Before a tick mutates anything, its preparation plans every enabled
-//! mod system read-only, and plan faults commit only once the tick's admission passes, so a
-//! refused tick changes nothing. Each phase's mod systems
+//! mod system read-only; their footprints join the tick's terrain admission, and plan faults
+//! commit only once admission passes, so a refused tick changes nothing. Each phase's mod systems
 //! then run in one exclusive system at the start of the matching [`WorldSet`], before the
 //! engine's own systems there, with the engine containers leased to the runtime for that phase.
 mod adapter;
+mod preflight;
 
 pub use adapter::{EngineAdapter, ModStorage};
+pub(crate) use preflight::admit;
 
 use crate::{SimSpeed, SimTickSchedule, StateHashAppExt, WorldSet};
 use adapter::Lease;

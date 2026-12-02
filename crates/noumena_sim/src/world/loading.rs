@@ -49,11 +49,17 @@ pub(crate) fn prepare_tick(world: &mut World, next_tick: u64) -> Result<(), Stri
         return Ok(());
     }
     let domains = crate::ecology::tiers::terrain::domains(world, next_tick)?;
-    // Mods plan read-only first; their plan faults commit only if the whole tick is admitted.
-    let mods = modding::plan(world, next_tick)?;
+    // Mods plan read-only first; their admitted footprints are required chunks too, and their
+    // plan faults commit only if the whole tick is admitted.
+    let mut mods = modding::plan(world, next_tick)?;
+    let extent = world.resource::<WorldGen>().config.chunk_extent();
+    let footprints = (mods.as_mut())
+        .map(|pass| modding::admit(pass, extent))
+        .unwrap_or_default();
     let store = world.resource::<ChunkStore>();
     if store.pending_chunks() != 0 || !store.unchecked_compressed().is_empty() {
-        let required = domains.values().flat_map(|b| b.required_chunks()).collect();
+        let ecology = domains.values().flat_map(|b| b.required_chunks());
+        let required = ecology.chain(footprints).collect();
         prepare_encoding(world, next_tick, required)?;
     }
     crate::ecology::tiers::terrain::prepare(world, domains)?;
