@@ -50,6 +50,11 @@ impl ModRuntime {
     pub fn state(&self) -> &RuntimeState {
         self.runtime.state()
     }
+
+    /// The installed packages.
+    pub fn packages(&self) -> &PackageSet {
+        &self.packages
+    }
 }
 
 /// Adds mod scheduling. Mods take part once [`install_mods`] installs a runtime.
@@ -86,22 +91,24 @@ impl Plugin for ModPlugin {
 /// initializes every package at the current tick. Returns the initialization faults.
 ///
 /// An ecology is first bound to the base species' IDs in `packages`' registry, which depend on
-/// every package installed. Refused, changing nothing, if the base package is missing or the
-/// ecology holds another species.
+/// every package installed, and its records join the shared ID space and quotas. Refused,
+/// changing nothing, if the base package is missing or the ecology holds another species.
 pub fn install_mods(
     world: &mut World,
     mut runtime: Runtime<EngineAdapter>,
     packages: Arc<PackageSet>,
 ) -> Result<Vec<Diagnostic>, String> {
+    let tick = world.resource::<SimTick>().get();
+    let mut storage = ModStorage::new(tick);
     if let Some(mut ecology) = world.get_resource_mut::<EcologyState>() {
         let registry = packages.registry();
         let species = |name: &str| {
             (registry.id(name)).filter(|&id| registry.species(SpeciesId(id)).is_some())
         };
         ecology.rebind(BaseSpecies::resolve(species)?)?;
+        adapter::register(&mut storage, &mut ecology, registry);
     }
-    let tick = world.resource::<SimTick>().get();
-    world.insert_resource(ModStorage::new(tick));
+    world.insert_resource(storage);
     let faults = {
         let mut lease = Lease::take(world, packages.clone(), tick, true);
         let faults = runtime.initialize(&mut lease.slot, tick);

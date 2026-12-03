@@ -19,6 +19,7 @@ use noumena_world::WorldConfig;
 use std::{
     collections::BTreeMap,
     fs,
+    path::{Path, PathBuf},
     sync::{Arc, Mutex},
 };
 
@@ -36,8 +37,8 @@ schema = { kind = 'plant', version = 1, max_bytes = 40 }
 
 /// Each run as (tick, system); footprints by system; a system whose plan fails; a system and the
 /// code its run fails with; whether `sow` spawns nothing; whether it also edits terrain; whether
-/// every system leaves package state unchanged; and whether `sow` also spawns a fern record and
-/// `graze` reads ferns instead of notes.
+/// every system leaves package state unchanged; whether `sow` also spawns a fern record and
+/// `graze` reads ferns instead of notes; and a native entity `sow` also puts a note on.
 #[derive(Clone, Default)]
 pub struct TestMod {
     pub log: Arc<Mutex<Vec<(u64, String)>>>,
@@ -48,6 +49,7 @@ pub struct TestMod {
     pub terraform: bool,
     pub silent: bool,
     pub fern: bool,
+    pub target: Option<u64>,
 }
 
 impl TestMod {
@@ -93,6 +95,13 @@ impl Rule for TestMod {
                 let payload = &[0; 40];
                 batch.push(Command::Spawn {
                     component: fern,
+                    payload,
+                });
+            }
+            if let Some(entity) = self.target.map(EntityId::new).transpose()? {
+                batch.push(Command::Put {
+                    entity,
+                    component,
                     payload,
                 });
             }
@@ -149,7 +158,12 @@ fn named(host: &(impl PlanHost + ?Sized), name: &str) -> HostResult<ComponentId>
 
 fn packages() -> PackageSet {
     let dir = tempfile::tempdir().expect("temp dir");
-    let root = dir.path().join("t.m");
+    PackageSet::load(&[write_test_mod(dir.path())]).expect("valid package set")
+}
+
+/// Writes the `t.m` package under `dir` and returns its root.
+pub fn write_test_mod(dir: &Path) -> PathBuf {
+    let root = dir.join("t.m");
     fs::create_dir_all(&root).expect("package dir");
     fs::write(root.join("data.toml"), DATA).expect("data file");
     let mut manifest = "id = 't.m'\nversion = '1.0.0'\napi = { major = 0, minor = 1 }\n".to_owned();
@@ -160,7 +174,7 @@ fn packages() -> PackageSet {
         ));
     }
     fs::write(root.join("package.toml"), manifest).expect("manifest");
-    PackageSet::load(&[root]).expect("valid package set")
+    root
 }
 
 /// A 4 by 4 chunk world with `rule` installed as `t.m`.

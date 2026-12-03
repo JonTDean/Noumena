@@ -7,7 +7,9 @@
 //! holds natively), spatial and path services answer `Unavailable` until their engine services
 //! land, so nothing is accepted and then lost or answered from the wrong store.
 mod lease;
+mod native;
 pub(crate) use lease::Lease;
+pub(crate) use native::register;
 
 use bevy_ecs::prelude::Resource;
 use noumena_mod_host::{
@@ -134,6 +136,13 @@ impl Host for EngineAdapter {
         let (components, events) = (&storage.components, &storage.events);
         let admit = |command: &Command<'_>| match *command {
             Command::Terrain { .. } => Self::unavailable("terrain writes"),
+            Command::Put { entity, .. }
+            | Command::Remove { entity, .. }
+            | Command::Despawn { entity }
+                if components.is_external(entity) =>
+            {
+                Self::unavailable("native record access")
+            }
             Command::Spawn { component, .. }
             | Command::Put { component, .. }
             | Command::Remove { component, .. }

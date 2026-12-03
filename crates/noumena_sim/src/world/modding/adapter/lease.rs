@@ -2,7 +2,7 @@
 //! leased the world lacks them, so a pass runs only inside one exclusive system. [`Lease`]
 //! returns them when dropped, also while unwinding: every invocation path puts the adapter back
 //! in its slot first.
-use super::{EngineAdapter, ModStorage};
+use super::{EngineAdapter, ModStorage, native};
 use crate::ecology::EcologyState;
 use bevy_ecs::prelude::World;
 use noumena_core::SimSeed;
@@ -32,6 +32,9 @@ impl<'w> Lease<'w> {
         if run {
             storage.events.advance_tick(tick);
         }
+        if let Some(mut ecology) = world.get_resource_mut::<EcologyState>() {
+            native::sync_in(&mut storage, &mut ecology, packages.registry());
+        }
         let materials = (world.remove_resource::<MaterialRegistry>()).expect("materials installed");
         let adapter = EngineAdapter {
             packages,
@@ -55,6 +58,9 @@ impl Drop for Lease<'_> {
         let slot = std::mem::replace(&mut self.slot, HostSlot::empty());
         match slot.into_inner() {
             Some(adapter) => {
+                if let Some(mut ecology) = self.world.get_resource_mut::<EcologyState>() {
+                    native::sync_out(&adapter.storage, &mut ecology);
+                }
                 self.world.insert_resource(adapter.storage);
                 self.world.insert_resource(adapter.materials);
             }
