@@ -3,7 +3,7 @@
 //! entities and count against the shared quotas, and mods cannot yet touch them.
 use super::{
     disabled,
-    fixtures::{EcologyPlugin, Inert, SEED, TestMod, write_test_mod},
+    fixtures::{EcologyPlugin, Inert, SEED, TestMod, Touch, write_test_mod},
     status, ticks,
 };
 use bevy_app::App;
@@ -195,18 +195,22 @@ fn ecology_records_share_the_id_space_and_count_against_the_quotas() {
 
 #[test]
 fn commands_on_ecology_records_are_unavailable_until_the_engine_serves_them() {
-    let mut app = ecology_app();
-    let plants = app.world().resource::<EcologyState>().plants();
-    let target = plants.keys().next().copied();
-    let rule = TestMod {
-        target,
-        ..TestMod::default()
-    };
-    install(&mut app, true, Some(rule)).expect("installed");
-    ticks(&mut app, 1);
-    assert_eq!(status(&app, "t.m:sow"), disabled(FaultCode::Unavailable, 1));
-    assert!(
-        accounted(&app).0.is_empty(),
-        "nothing of the batch committed"
-    );
+    for touch in [Touch::Put, Touch::Remove, Touch::Despawn] {
+        let mut app = ecology_app();
+        let plants = app.world().resource::<EcologyState>().plants();
+        let (&target, _) = plants.iter().next().expect("founders");
+        let rule = TestMod {
+            target: Some((target, touch)),
+            ..TestMod::default()
+        };
+        install(&mut app, true, Some(rule)).expect("installed");
+        ticks(&mut app, 1);
+        let refused = disabled(FaultCode::Unavailable, 1);
+        assert_eq!(status(&app, "t.m:sow"), refused, "{touch:?}");
+        let (notes, _) = accounted(&app);
+        assert!(notes.is_empty(), "nothing of the batch committed");
+        let storage = &app.world().resource::<ModStorage>().components;
+        let target = EntityId::new(target).unwrap();
+        assert!(storage.is_live(target), "nor its target");
+    }
 }

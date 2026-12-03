@@ -38,7 +38,7 @@ schema = { kind = 'plant', version = 1, max_bytes = 40 }
 /// Each run as (tick, system); footprints by system; a system whose plan fails; a system and the
 /// code its run fails with; whether `sow` spawns nothing; whether it also edits terrain; whether
 /// every system leaves package state unchanged; whether `sow` also spawns a fern record and
-/// `graze` reads ferns instead of notes; and a native entity `sow` also puts a note on.
+/// `graze` reads ferns instead of notes; and a native entity `sow` also touches, and how.
 #[derive(Clone, Default)]
 pub struct TestMod {
     pub log: Arc<Mutex<Vec<(u64, String)>>>,
@@ -49,7 +49,15 @@ pub struct TestMod {
     pub terraform: bool,
     pub silent: bool,
     pub fern: bool,
-    pub target: Option<u64>,
+    pub target: Option<(u64, Touch)>,
+}
+
+/// How `sow` touches its target: putting a note on it, removing one, or despawning it.
+#[derive(Clone, Copy, Debug)]
+pub enum Touch {
+    Put,
+    Remove,
+    Despawn,
 }
 
 impl TestMod {
@@ -98,11 +106,16 @@ impl Rule for TestMod {
                     payload,
                 });
             }
-            if let Some(entity) = self.target.map(EntityId::new).transpose()? {
-                batch.push(Command::Put {
-                    entity,
-                    component,
-                    payload,
+            if let Some((raw, touch)) = self.target {
+                let entity = EntityId::new(raw)?;
+                batch.push(match touch {
+                    Touch::Put => Command::Put {
+                        entity,
+                        component,
+                        payload,
+                    },
+                    Touch::Remove => Command::Remove { entity, component },
+                    Touch::Despawn => Command::Despawn { entity },
                 });
             }
             host.submit(&batch)?;
