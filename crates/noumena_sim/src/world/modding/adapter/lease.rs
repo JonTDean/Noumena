@@ -32,10 +32,7 @@ impl<'w> Lease<'w> {
         if run {
             storage.events.advance_tick(tick);
         }
-        let mut ecology = world.remove_resource::<EcologyState>();
-        if let Some(ecology) = &mut ecology {
-            native::sync_in(&mut storage, ecology, packages.registry());
-        }
+        let ecology = world.remove_resource::<EcologyState>();
         let materials = (world.remove_resource::<MaterialRegistry>()).expect("materials installed");
         let adapter = EngineAdapter {
             packages,
@@ -50,7 +47,13 @@ impl<'w> Lease<'w> {
             validated: None,
         };
         let slot = HostSlot::new(adapter);
-        Self { world, slot }
+        let mut lease = Self { world, slot };
+        // Synced once leased, so that even a panic here returns every container.
+        let adapter = lease.slot.as_mut().expect("just leased");
+        if let Some(ecology) = &mut adapter.ecology {
+            native::sync_in(&mut adapter.storage, ecology, adapter.packages.registry());
+        }
+        lease
     }
 }
 
@@ -112,7 +115,8 @@ fn world_info(world: &World) -> WorldInfo {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use noumena_world::WorldConfig;
+    use crate::ecology::{EcologyConfig, seed_habitat};
+    use noumena_world::{ChunkStore, WorldConfig};
     use std::panic::{AssertUnwindSafe, catch_unwind};
 
     fn world(materials: bool) -> World {
@@ -146,5 +150,23 @@ mod tests {
             std::mem::replace(&mut lease.slot, HostSlot::empty())
         }));
         assert!(kept.is_err(), "a lease dropped without its adapter panics");
+    }
+
+    #[test]
+    fn a_panic_while_syncing_records_still_returns_every_container() {
+        let packages = Arc::new(PackageSet::load(&[]).expect("no packages"));
+        let mut world = world(true);
+        let (mut ecology, mut store) = (EcologyState::default(), ChunkStore::default());
+        ecology.take_record_changes();
+        let (generator, registry) = (world.resource(), world.resource());
+        let config = EcologyConfig::default();
+        seed_habitat(generator, &mut store, registry, &config, &mut ecology, 0).expect("plants");
+        world.insert_resource(ecology);
+        // No package defines the founders' species, so accounting their records panics.
+        let take = || drop(Lease::take(&mut world, packages, 1, true));
+        assert!(catch_unwind(AssertUnwindSafe(take)).is_err());
+        assert!(world.contains_resource::<EcologyState>());
+        assert!(world.contains_resource::<ModStorage>());
+        assert!(world.contains_resource::<MaterialRegistry>());
     }
 }
