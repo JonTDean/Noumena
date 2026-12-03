@@ -92,7 +92,7 @@ fn animal_record(a: &crate::ecology::Animal) -> HostResult<[u8; 61]> {
     .encode()
 }
 
-fn coord(position: IVec3) -> Coord {
+pub(super) fn coord(position: IVec3) -> Coord {
     let [x, y, z] = position.to_array();
     Coord { x, y, z }
 }

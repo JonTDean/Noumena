@@ -3,9 +3,9 @@
 //! stages each invocation in one transaction that commits only through the scheduler.
 //!
 //! This slice serves context, world metadata, definitions, random numbers, generic mod
-//! components and events, and reads of the ecology's plant and animal records. Writes to those
-//! records, terrain reads and writes, spatial and path services answer `Unavailable` until
-//! their engine services land, so nothing is accepted and then lost.
+//! components and events, and the ecology's plant and animal records, read and written. Terrain
+//! reads and writes, spatial and path services answer `Unavailable` until their engine services
+//! land, so nothing is accepted and then lost.
 mod lease;
 mod native;
 pub(crate) use lease::Lease;
@@ -130,17 +130,16 @@ impl Host for EngineAdapter {
         let txn = self.staged.as_mut().ok_or_else(missing)?;
         let (storage, registry) = (&self.storage, self.packages.registry());
         let (components, events) = (&storage.components, &storage.events);
+        let ecology = self.ecology.is_some();
         let admit = |command: &Command<'_>| match *command {
             Command::Terrain { .. } => Self::unavailable("terrain writes"),
-            Command::Despawn { entity } if components.is_external(entity) => {
-                Self::unavailable("native record access")
-            }
             Command::Spawn { component, .. }
             | Command::Put { component, .. }
             | Command::Remove { component, .. }
-                if components.is_native(component) =>
+                if !ecology && components.is_native(component) =>
             {
-                Self::unavailable("native record access")
+                let message = "no ecology holds plant or animal records";
+                Err(HostError::new(FaultCode::Unavailable, message))
             }
             _ => Ok(()),
         };
@@ -164,18 +163,22 @@ impl InvocationHost for EngineAdapter {
         let txn = self.staged.take().ok_or_else(missing)?;
         let storage = &self.storage;
         let registry = self.packages.registry();
-        self.validated = Some(txn.validate(&storage.components, &storage.events, registry)?);
+        let validated = txn.validate(&storage.components, &storage.events, registry)?;
+        if let Some(ecology) = &self.ecology {
+            let (extent, tick) = (self.world.extent, self.tick);
+            native::writes::check(ecology, registry, &validated, extent, tick)?;
+        }
+        self.validated = Some(validated);
         Ok(())
     }
 
     fn commit(&mut self) {
         let validated = self.validated.take().expect("validated before commit");
         let storage = &mut self.storage;
-        let native = storage.components.commit(validated, &mut storage.events);
-        assert!(
-            native.is_empty(),
-            "native-kind writes are refused before validation"
-        );
+        let changes = storage.components.commit(validated, &mut storage.events);
+        if let Some(ecology) = &mut self.ecology {
+            native::writes::apply(ecology, self.packages.registry(), changes);
+        }
         self.invocation = None;
     }
 

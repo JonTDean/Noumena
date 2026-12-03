@@ -1,15 +1,14 @@
 //! Ecology records as mod entities: base species bound to the installed registry, one ID space,
-//! shared quotas, and generic components on them that leave with them.
+//! shared quotas, and generic components on them that leave with them; a despawn takes both.
 use super::{ecology_app, install, species};
 use crate::{
-    disabled,
     fixtures::{TestMod, Touch},
     status, ticks,
 };
 use bevy_app::App;
 use bevy_ecs::prelude::Mut;
 use noumena_mod_host::{runtime::SystemStatus, storage::RECORD_OVERHEAD_BYTES};
-use noumena_mod_sdk::{ComponentId, EntityId, FaultCode, Query, abi::Records};
+use noumena_mod_sdk::{ComponentId, EntityId, Query, abi::Records};
 use noumena_sim::ecology::{BaseSpecies, EcologyState, MEADOW_GRASS};
 use noumena_sim::{ModRuntime, ModStorage};
 use noumena_world::{ChunkStore, MaterialIndex, Shape, Tile, WorldGen};
@@ -144,7 +143,7 @@ fn mods_tag_ecology_records_and_the_tags_leave_with_them() {
 }
 
 #[test]
-fn despawning_an_ecology_record_is_unavailable_until_the_engine_applies_it() {
+fn a_despawned_ecology_entity_takes_its_record_from_the_ecology() {
     let mut app = ecology_app();
     let plants = app.world().resource::<EcologyState>().plants();
     let (&target, _) = plants.iter().next().expect("founders");
@@ -154,10 +153,10 @@ fn despawning_an_ecology_record_is_unavailable_until_the_engine_applies_it() {
     };
     install(&mut app, true, Some(Box::new(rule))).expect("installed");
     ticks(&mut app, 1);
-    assert_eq!(status(&app, "t.m:sow"), disabled(FaultCode::Unavailable, 1));
-    let (notes, _) = accounted(&app);
-    assert!(notes.is_empty(), "nothing of the batch committed");
+    assert_eq!(status(&app, "t.m:sow"), Some(SystemStatus::Enabled));
+    assert_eq!(accounted(&app).0.len(), 1, "the batch committed whole");
+    let ecology = app.world().resource::<EcologyState>();
+    assert!(!ecology.plants().contains_key(&target), "the plant is gone");
     let storage = &app.world().resource::<ModStorage>().components;
-    let target = EntityId::new(target).unwrap();
-    assert!(storage.is_live(target), "nor its target");
+    assert!(!storage.is_live(EntityId::new(target).unwrap()));
 }

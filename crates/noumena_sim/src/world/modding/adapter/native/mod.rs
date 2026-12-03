@@ -9,16 +9,23 @@ use noumena_mod_host::{package::Registry, storage::ComponentStore};
 use noumena_mod_sdk::{ComponentId, EntityId, SpeciesId, schema::SchemaKind};
 
 pub(super) mod reads;
+pub(super) mod writes;
 
 /// Declares every plant- and animal-kind component native: the engine holds their records.
 pub(crate) fn declare(storage: &mut ModStorage, registry: &Registry) {
+    let declared = storage
+        .components
+        .set_native(registry, components(registry));
+    declared.expect("components the registry defines");
+}
+
+/// Every plant- and animal-kind component `registry` defines, in ID order.
+fn components(registry: &Registry) -> impl Iterator<Item = ComponentId> + '_ {
     let ids = (0..registry.names().count() as u32).map(ComponentId);
-    let native = ids.filter(|&component| {
+    ids.filter(|&component| {
         let kind = registry.component(component).map(|(_, schema)| schema.kind);
         matches!(kind, Some(SchemaKind::Plant | SchemaKind::Animal))
-    });
-    let declared = storage.components.set_native(registry, native);
-    declared.expect("components the registry defines");
+    })
 }
 
 /// Starts observing `ecology` and accounts every record it holds. Run when mods are installed.
