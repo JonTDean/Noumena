@@ -182,7 +182,11 @@ impl InvocationHost for EngineAdapter {
     fn commit(&mut self) {
         let validated = self.validated.take().expect("validated before commit");
         let storage = &mut self.storage;
-        storage.components.commit(validated, &mut storage.events);
+        let native = storage.components.commit(validated, &mut storage.events);
+        assert!(
+            native.is_empty(),
+            "native-kind writes are refused before validation"
+        );
         self.invocation = None;
     }
 

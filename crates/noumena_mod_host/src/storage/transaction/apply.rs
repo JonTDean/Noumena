@@ -1,11 +1,7 @@
 use super::{TouchEntity, Transaction, stage::check_migration_owner, undo::BatchUndo};
 use crate::{
     package::Registry,
-    storage::{
-        ComponentStore, EventLog,
-        events::event_charge,
-        table::{charge_for, validate_record},
-    },
+    storage::{ComponentStore, EventLog, events::event_charge, table::validate_record},
 };
 use noumena_mod_sdk::{
     EntityId, FaultCode, HostError, HostResult,
@@ -114,6 +110,14 @@ impl Transaction {
                         ));
                     }
                     let (owner, _, rec) = validate_record(registry, component, payload)?;
+                    if store.is_native(component)
+                        && self.holds_other_native(store, entity, component)
+                    {
+                        return Err(HostError::new(
+                            FaultCode::InvalidTransition,
+                            "an entity holds at most one native record",
+                        ));
+                    }
                     self.stage_put(store, undo, owner, entity, component, rec);
                     check_projected(store, events, self)?;
                 }
@@ -128,7 +132,7 @@ impl Transaction {
                     let Some((owner, _)) = registry.component(component) else {
                         return Err(HostError::new(FaultCode::InvalidId, "unknown component"));
                     };
-                    if self.effective_record(store, component, entity).is_none() {
+                    if self.effective_charge(store, component, entity).is_none() {
                         return Err(HostError::new(
                             FaultCode::InvalidTransition,
                             "component not present on entity",
@@ -148,12 +152,6 @@ impl Transaction {
                     for cid in self.effective_entity_components(store, entity) {
                         let (owner, _) = registry.component(cid).expect("registered component");
                         self.stage_remove(store, undo, owner, entity, cid);
-                    }
-                    if let Some((ext_pkg, ext_len)) = store.external_record(entity) {
-                        let charge = charge_for(ext_len) as isize;
-                        undo.save_package(self, ext_pkg);
-                        self.session_delta -= charge;
-                        *self.package_deltas.entry(ext_pkg.to_owned()).or_default() -= charge;
                     }
                     if self.is_live(store, entity) {
                         self.live_delta -= 1;

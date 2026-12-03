@@ -6,13 +6,13 @@ mod table;
 mod transaction;
 
 pub use events::EventLog;
+pub use external::NativeChange;
 pub use transaction::{Transaction, ValidatedTransaction};
 
 use crate::package::Registry;
 use noumena_mod_sdk::{Batch, ComponentId, EntityId, FaultCode, HostError, HostResult, Query};
 use std::collections::{BTreeMap, BTreeSet};
 use table::ComponentTable;
-use transaction::TouchEntity;
 use xxhash_rust::xxh3::Xxh3;
 
 pub const RECORD_OVERHEAD_BYTES: usize = 128;
@@ -107,16 +107,16 @@ impl ComponentStore {
         hash.digest128()
     }
 
-    /// Infallibly apply a pre-validated transaction and its staged events.
-    pub fn commit(&mut self, validated: ValidatedTransaction, events: &mut EventLog) {
+    /// Infallibly apply a pre-validated transaction and its staged events. Records of native
+    /// components are accounted, not stored, and returned for the engine to apply.
+    pub fn commit(
+        &mut self,
+        validated: ValidatedTransaction,
+        events: &mut EventLog,
+    ) -> Vec<NativeChange> {
         let tx = validated.inner;
         if let Some(next_id) = tx.next_last_id {
             self.last_id = next_id;
-        }
-        for (eid, state) in &tx.entities {
-            if matches!(state, TouchEntity::Despawned) {
-                self.drop_external(*eid);
-            }
         }
         for (pkg, delta) in tx.package_deltas {
             let next = (self.package_bytes(&pkg) as isize + delta) as usize;
@@ -127,7 +127,12 @@ impl ComponentStore {
             }
         }
         self.session_bytes = (self.session_bytes as isize + tx.session_delta) as usize;
+        let mut native = Vec::new();
         for (cid, changes) in tx.records {
+            if self.is_native(cid) {
+                native.push((cid, changes));
+                continue;
+            }
             for (eid, opt) in changes {
                 let table = self.tables.entry(cid).or_default();
                 match opt {
@@ -148,6 +153,7 @@ impl ComponentStore {
         if !tx.events.is_empty() {
             events.commit_current(tx.events);
         }
+        self.commit_native(native)
     }
 
     fn table(&self, component: ComponentId) -> Option<&ComponentTable> {

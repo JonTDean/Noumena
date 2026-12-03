@@ -1,9 +1,21 @@
 //! Records the engine holds natively. Their components are declared native; each such record
 //! is accounted against the shared quotas as an external record of its component, owned by the
 //! component's package like any record, while its payload stays with the engine.
-use super::{ComponentStore, table::charge_for};
+use super::{
+    ComponentStore,
+    table::{StoredRecord, charge_for},
+};
 use crate::package::Registry;
 use noumena_mod_sdk::{ComponentId, EntityId, FaultCode, HostError, HostResult};
+use std::collections::BTreeMap;
+
+/// A committed change to a record the engine holds: its new payload, or `None` once removed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NativeChange {
+    pub component: ComponentId,
+    pub entity: EntityId,
+    pub payload: Option<Vec<u8>>,
+}
 
 /// A record the engine holds: its component and payload length.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -53,6 +65,25 @@ impl ComponentStore {
             .map(|record| record.component)
     }
 
+    /// Whether `entity` holds a committed record of `component`, generic or native.
+    pub(super) fn holds(&self, entity: EntityId, component: ComponentId) -> bool {
+        self.external_component(entity) == Some(component)
+            || (self.entity_components.get(&entity)).is_some_and(|set| set.contains(&component))
+    }
+
+    /// What `entity`'s committed record of `component` is charged, if it holds one.
+    pub(super) fn committed_charge(
+        &self,
+        component: ComponentId,
+        entity: EntityId,
+    ) -> Option<usize> {
+        if let Some(record) = self.table(component).and_then(|t| t.records.get(&entity)) {
+            return Some(record.charge());
+        }
+        let external = self.external_records.get(&entity)?;
+        (external.component == component).then(|| charge_for(external.len))
+    }
+
     /// Accounts a record of the native `component` the engine holds for `entity`, replacing any
     /// earlier accounting for it, and never refuses it: the engine's store is authoritative, so
     /// the quotas it fills bound only the writes mods make.
@@ -86,6 +117,43 @@ impl ComponentStore {
             }
             self.session_bytes = self.session_bytes.saturating_sub(charge);
         }
+    }
+
+    /// Accounts a transaction's staged native records without charging them again, as its
+    /// deltas already did, and returns the changes the engine must apply: every removal first,
+    /// so an entity may give up one native record for another in one transaction.
+    pub(super) fn commit_native(
+        &mut self,
+        staged: Vec<(ComponentId, BTreeMap<EntityId, Option<StoredRecord>>)>,
+    ) -> Vec<NativeChange> {
+        let mut changes = Vec::new();
+        for (component, records) in &staged {
+            for (&entity, _) in records.iter().filter(|(_, record)| record.is_none()) {
+                if self.external_component(entity) == Some(*component) {
+                    self.drop_external(entity);
+                    let (component, payload) = (*component, None);
+                    changes.push(NativeChange {
+                        component,
+                        entity,
+                        payload,
+                    });
+                }
+            }
+        }
+        for (component, records) in staged {
+            for (entity, record) in records {
+                let Some(record) = record else { continue };
+                let len = record.payload.len();
+                self.keep_external(entity, External { component, len });
+                let payload = Some(record.payload);
+                changes.push(NativeChange {
+                    component,
+                    entity,
+                    payload,
+                });
+            }
+        }
+        changes
     }
 
     /// Gives `entity` the generic `component`; an external record's entity, once it holds one,
@@ -124,11 +192,5 @@ impl ComponentStore {
         let bare = !self.entity_components.contains_key(&entity);
         self.external_only -= usize::from(bare);
         Some(record)
-    }
-
-    /// `entity`'s external record: its component's owner and its payload length.
-    pub(super) fn external_record(&self, entity: EntityId) -> Option<(&str, usize)> {
-        let External { component, len } = self.external_records.get(&entity)?;
-        Some((self.native[component].as_str(), *len))
     }
 }

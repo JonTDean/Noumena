@@ -1,10 +1,11 @@
 //! Records the engine holds natively, accounted in the generic store: each entity counts once
 //! however its generic components and external record come and go, and native records filling
 //! a quota past its limit refuse only the writes that would add to it.
+mod native;
 use super::TestPackages;
 use noumena_mod_host::{
     package::Registry,
-    storage::{ComponentStore, EventLog, Transaction},
+    storage::{ComponentStore, EventLog, NativeChange, Transaction},
 };
 use noumena_mod_sdk::{
     EntityId, FaultCode, HostResult,
@@ -17,12 +18,11 @@ fn commit(
     events: &mut EventLog,
     registry: &Registry,
     commands: &[Command<'_>],
-) -> HostResult<()> {
+) -> HostResult<Vec<NativeChange>> {
     let mut tx = Transaction::new(1);
     tx.submit(store, events, registry, commands)?;
     let validated = tx.validate(store, events, registry)?;
-    store.commit(validated, events);
-    Ok(())
+    Ok(store.commit(validated, events))
 }
 
 fn id(raw: u64) -> EntityId {
@@ -94,7 +94,7 @@ fn native_records_past_a_quota_refuse_only_the_writes_that_add_to_it() {
         payload: b"x",
     };
     commit(&mut store, &[spawn(note), spawn(tag), spawn(tag)]).expect("under every quota");
-    let refused = |result: HostResult<()>| {
+    let refused = |result: HostResult<Vec<NativeChange>>| {
         let error = result.unwrap_err();
         assert_eq!(error.code, FaultCode::Limit);
         error.message

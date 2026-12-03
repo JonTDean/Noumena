@@ -48,12 +48,44 @@ impl Transaction {
         store.table(component)?.records.get(&entity)
     }
 
+    /// What `entity`'s record of `component` is charged as this transaction leaves it.
+    pub(super) fn effective_charge(
+        &self,
+        store: &ComponentStore,
+        component: ComponentId,
+        entity: EntityId,
+    ) -> Option<usize> {
+        if let Some(entry) = self.records.get(&component).and_then(|m| m.get(&entity)) {
+            return entry.as_ref().map(StoredRecord::charge);
+        }
+        if matches!(self.entities.get(&entity), Some(TouchEntity::Despawned)) {
+            return None;
+        }
+        store.committed_charge(component, entity)
+    }
+
+    /// Whether `entity` holds, as this transaction leaves it, a native record of a component
+    /// other than `component`.
+    pub(super) fn holds_other_native(
+        &self,
+        store: &ComponentStore,
+        entity: EntityId,
+        component: ComponentId,
+    ) -> bool {
+        let components = self.effective_entity_components(store, entity);
+        components
+            .into_iter()
+            .any(|c| c != component && store.is_native(c))
+    }
+
     pub(super) fn is_live(&self, store: &ComponentStore, entity: EntityId) -> bool {
         match self.entities.get(&entity) {
             None => store.is_live(entity),
             Some(TouchEntity::Despawned) => false,
             Some(TouchEntity::Active { added, removed }) => {
-                store.is_external(entity)
+                store
+                    .external_component(entity)
+                    .is_some_and(|component| !removed.contains(&component))
                     || !added.is_empty()
                     || store
                         .entity_set(entity)
@@ -68,6 +100,7 @@ impl Transaction {
         entity: EntityId,
     ) -> Vec<ComponentId> {
         let mut set = store.entity_set(entity).cloned().unwrap_or_default();
+        set.extend(store.external_component(entity));
         if let Some(TouchEntity::Active { added, removed }) = self.entities.get(&entity) {
             for cid in removed {
                 set.remove(cid);
@@ -90,9 +123,7 @@ impl Transaction {
         undo.save_record(self, component, entity);
         undo.save_entity(self, entity);
         let was_live = self.is_live(store, entity);
-        let old_charge = self
-            .effective_record(store, component, entity)
-            .map_or(0, StoredRecord::charge) as isize;
+        let old_charge = self.effective_charge(store, component, entity).unwrap_or(0) as isize;
         let diff = rec.charge() as isize - old_charge;
         self.session_delta += diff;
         *self.package_deltas.entry(owner.to_owned()).or_default() += diff;
@@ -100,9 +131,7 @@ impl Transaction {
             .entry(component)
             .or_default()
             .insert(entity, Some(rec));
-        let store_had = store
-            .entity_set(entity)
-            .is_some_and(|s| s.contains(&component));
+        let store_had = store.holds(entity, component);
         let touch = self
             .entities
             .entry(entity)
@@ -133,18 +162,14 @@ impl Transaction {
         undo.save_record(self, component, entity);
         undo.save_entity(self, entity);
         let was_live = self.is_live(store, entity);
-        let old_charge = self
-            .effective_record(store, component, entity)
-            .map_or(0, StoredRecord::charge) as isize;
+        let old_charge = self.effective_charge(store, component, entity).unwrap_or(0) as isize;
         self.session_delta -= old_charge;
         *self.package_deltas.entry(owner.to_owned()).or_default() -= old_charge;
         self.records
             .entry(component)
             .or_default()
             .insert(entity, None);
-        let store_had = store
-            .entity_set(entity)
-            .is_some_and(|s| s.contains(&component));
+        let store_had = store.holds(entity, component);
         if let Some(TouchEntity::Active { added, removed }) = self.entities.get_mut(&entity) {
             added.remove(&component);
             if store_had {
