@@ -38,7 +38,7 @@ fn mods_read_every_bound_record_in_id_order_as_they_plan_and_run() {
         planned: Some(Scan::new("noumena.base:plant")),
         ..Reader::default()
     };
-    // A plant-kind component no species is bound to has no records, and the world's own
+    // A plant-kind component whose species has no records yields none, and the world's own
     // habitat bounds every plant.
     let names = ["noumena.base:plant", "noumena.base:animal", "t.m:fern"];
     let habitat = Scan {

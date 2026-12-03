@@ -172,7 +172,7 @@ fn a_terrain_write_faults_its_system_and_commits_none_of_its_batch() {
 }
 
 #[test]
-fn plant_and_animal_writes_are_unavailable_and_reads_come_from_the_ecology() {
+fn without_an_ecology_plant_and_animal_writes_are_unavailable_and_reads_find_none() {
     let rule = TestMod {
         fern: true,
         ..TestMod::default()
