@@ -1,6 +1,7 @@
 //! Records the engine holds natively, accounted in the generic store: each entity counts once
 //! however its generic components and external record come and go, and native records filling
 //! a quota past its limit refuse only the writes that would add to it.
+mod forget;
 mod native;
 use super::TestPackages;
 use noumena_mod_host::{

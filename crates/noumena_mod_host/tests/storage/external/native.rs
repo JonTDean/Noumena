@@ -10,7 +10,9 @@ use noumena_mod_sdk::{
 };
 
 /// A store over `t.base`'s packages with its plant and animal components declared native.
-fn native_store(pkgs: &TestPackages) -> (ComponentStore, EventLog, ComponentId, ComponentId) {
+pub(super) fn native_store(
+    pkgs: &TestPackages,
+) -> (ComponentStore, EventLog, ComponentId, ComponentId) {
     let (plant, animal) = (pkgs.cid("test.base:plant"), pkgs.cid("test.base:animal"));
     let mut store = ComponentStore::new();
     store

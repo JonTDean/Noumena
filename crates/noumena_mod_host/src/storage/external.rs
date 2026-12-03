@@ -119,6 +119,33 @@ impl ComponentStore {
         }
     }
 
+    /// Forgets a record the engine removed on its own, and with it every generic component of
+    /// its entity, refunding each: the entity is gone.
+    pub fn forget_native(&mut self, registry: &Registry, entity: EntityId) {
+        self.remove_external(entity);
+        let components = self.entity_components.remove(&entity).unwrap_or_default();
+        for component in components {
+            let table = self
+                .tables
+                .get_mut(&component)
+                .expect("a linked component's table");
+            let record = table.remove(entity).expect("a linked component's record");
+            if table.is_empty() {
+                self.tables.remove(&component);
+            }
+            let (owner, _) = registry.component(component).expect("a stored component");
+            let used = self
+                .package_bytes
+                .get_mut(owner)
+                .expect("charged to its owner");
+            *used -= record.charge();
+            if *used == 0 {
+                self.package_bytes.remove(owner);
+            }
+            self.session_bytes -= record.charge();
+        }
+    }
+
     /// Accounts a transaction's staged native records without charging them again, as its
     /// deltas already did, and returns the changes the engine must apply: every removal first,
     /// so an entity may give up one native record for another in one transaction.
