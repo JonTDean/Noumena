@@ -1,11 +1,20 @@
 //! The ecology's records as the generic store sees them. One ID space covers them and mod
-//! entities, and every record counts against the shared quotas, owned by its species' package.
+//! entities, and every record counts against the shared quotas, owned by the package defining
+//! the component its species is bound to.
 //! Every lease syncs both: the store allocates past the ecology's IDs and accounts the records
 //! changed since the last lease, and afterwards the ecology allocates past the store's.
 use super::ModStorage;
 use crate::ecology::{EcologyState, LifeId};
 use noumena_mod_host::{package::Registry, storage::ComponentStore};
-use noumena_mod_sdk::{EntityId, SpeciesId};
+use noumena_mod_sdk::{ComponentId, EntityId, SpeciesId};
+
+/// Declares every plant- and animal-kind component native: the engine holds their records.
+pub(crate) fn declare(storage: &mut ModStorage, registry: &Registry) {
+    let ids = (0..registry.names().count() as u32).map(ComponentId);
+    let native = ids.filter(|&component| super::native(registry, component));
+    let declared = storage.components.set_native(registry, native);
+    declared.expect("components the registry defines");
+}
 
 /// Starts observing `ecology` and accounts every record it holds. Run when mods are installed.
 pub(crate) fn register(storage: &mut ModStorage, ecology: &mut EcologyState, registry: &Registry) {
@@ -48,9 +57,8 @@ fn account(components: &mut ComponentStore, registry: &Registry, id: LifeId, spe
     let definition = registry
         .species(species)
         .expect("the ecology is bound to the registry");
-    let package = registry.provider(species.0).expect("a registered species");
     let length = definition.schema.max_bytes as usize;
-    components.account_external(package, entity(id), length);
+    components.account_external(entity(id), definition.component, length);
 }
 
 fn entity(id: LifeId) -> EntityId {

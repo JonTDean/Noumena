@@ -10,7 +10,7 @@ mod lease;
 mod native;
 mod records;
 pub(crate) use lease::Lease;
-pub(crate) use native::register;
+pub(crate) use native::{declare, register};
 
 use crate::ecology::EcologyState;
 use bevy_ecs::prelude::Resource;

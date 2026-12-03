@@ -34,6 +34,8 @@ fn an_external_entity_counts_once_as_components_and_its_record_come_and_go() {
     let pkgs = TestPackages::new();
     let (registry, note) = (pkgs.registry(), pkgs.cid("test.base:note"));
     let (mut store, mut events) = (ComponentStore::new(), EventLog::new(1));
+    let plant = pkgs.cid("test.base:plant");
+    store.set_native(pkgs.registry(), [plant]).expect("known");
     let mut apply = |store: &mut ComponentStore, commands: &[Command<'_>]| {
         commit(store, &mut events, registry, commands).expect("committed");
     };
@@ -46,13 +48,13 @@ fn an_external_entity_counts_once_as_components_and_its_record_come_and_go() {
         entity: id(raw),
         component: note,
     };
-    store.account_external("test.base", id(5), 40);
-    store.account_external("test.base", id(6), 40);
+    store.account_external(id(5), plant, 40);
+    store.account_external(id(6), plant, 40);
     assert_eq!(store.live_entity_count(), 2);
     // A component on a native entity, put again, or the entity accounted again, adds none.
     apply(&mut store, &[put(5)]);
     apply(&mut store, &[put(5)]);
-    store.account_external("test.base", id(5), 40);
+    store.account_external(id(5), plant, 40);
     assert_eq!(store.live_entity_count(), 2);
     // Its last component gone, its record still counts it.
     apply(&mut store, &[put(6)]);
@@ -66,8 +68,8 @@ fn an_external_entity_counts_once_as_components_and_its_record_come_and_go() {
     store.remove_external(id(6));
     assert_eq!(store.live_entity_count(), 0);
     // A despawn takes a native entity's record, and its components if it has any.
-    store.account_external("test.base", id(7), 40);
-    store.account_external("test.base", id(8), 40);
+    store.account_external(id(7), plant, 40);
+    store.account_external(id(8), plant, 40);
     apply(&mut store, &[put(7)]);
     assert_eq!(store.live_entity_count(), 2);
     let despawn = |raw| Command::Despawn { entity: id(raw) };
@@ -82,6 +84,8 @@ fn native_records_past_a_quota_refuse_only_the_writes_that_add_to_it() {
     let registry = pkgs.registry();
     let (note, tag) = (pkgs.cid("test.base:note"), pkgs.cid("test.extra:tag"));
     let (mut store, mut events) = (ComponentStore::new(), EventLog::new(1));
+    let plant = pkgs.cid("test.base:plant");
+    store.set_native(pkgs.registry(), [plant]).expect("known");
     let mut commit = |store: &mut ComponentStore, commands: &[Command<'_>]| {
         commit(store, &mut events, registry, commands)
     };
@@ -96,7 +100,7 @@ fn native_records_past_a_quota_refuse_only_the_writes_that_add_to_it() {
         error.message
     };
     // Native records fill `test.base`'s quota past its limit.
-    store.account_external("test.base", id(100), MAX_PACKAGE_COMPONENT_BYTES);
+    store.account_external(id(100), plant, MAX_PACKAGE_COMPONENT_BYTES);
     assert!(refused(commit(&mut store, &[spawn(note)])).contains("for test.base"));
     commit(&mut store, &[]).expect("a read-only invocation");
     commit(&mut store, &[spawn(tag)]).expect("another package's quota");
@@ -106,7 +110,7 @@ fn native_records_past_a_quota_refuse_only_the_writes_that_add_to_it() {
     };
     commit(&mut store, &[free]).expect("freeing storage");
     // And then the whole session's.
-    store.account_external("test.extra", id(200), MAX_SESSION_COMPONENT_BYTES);
+    store.account_external(id(200), plant, MAX_SESSION_COMPONENT_BYTES);
     assert!(refused(commit(&mut store, &[spawn(tag)])).contains("session"));
     commit(&mut store, &[]).expect("a read-only invocation");
     commit(&mut store, &[Command::Despawn { entity: id(2) }]).expect("freeing storage");

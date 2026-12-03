@@ -23,7 +23,9 @@ pub struct ComponentStore {
     last_id: u64,
     tables: BTreeMap<ComponentId, ComponentTable>,
     entity_components: BTreeMap<EntityId, BTreeSet<ComponentId>>,
-    external_records: BTreeMap<EntityId, (String, usize)>,
+    external_records: BTreeMap<EntityId, external::External>,
+    /// Components whose records the engine holds, with their owning packages.
+    native: BTreeMap<ComponentId, String>,
     /// External records whose entity holds no generic component, so that counting live
     /// entities never walks the native records.
     external_only: usize,

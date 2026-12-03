@@ -1,10 +1,91 @@
+//! Records the engine holds natively. Their components are declared native; each such record
+//! is accounted against the shared quotas as an external record of its component, owned by the
+//! component's package like any record, while its payload stays with the engine.
 use super::{ComponentStore, table::charge_for};
-use noumena_mod_sdk::{ComponentId, EntityId};
+use crate::package::Registry;
+use noumena_mod_sdk::{ComponentId, EntityId, FaultCode, HostError, HostResult};
+
+/// A record the engine holds: its component and payload length.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct External {
+    pub component: ComponentId,
+    pub len: usize,
+}
 
 impl ComponentStore {
+    /// Declares `components` native: their records commit to the engine, not to this store.
+    pub fn set_native(
+        &mut self,
+        registry: &Registry,
+        components: impl IntoIterator<Item = ComponentId>,
+    ) -> HostResult<()> {
+        let mut native = self.native.clone();
+        for component in components {
+            let unknown = || HostError::new(FaultCode::InvalidId, "unknown component");
+            let (owner, _) = registry.component(component).ok_or_else(unknown)?;
+            native.insert(component, owner.to_owned());
+        }
+        self.native = native;
+        Ok(())
+    }
+
+    pub fn is_native(&self, component: ComponentId) -> bool {
+        self.native.contains_key(&component)
+    }
+
     /// Entities holding a generic component or an external record, counting each once.
     pub fn live_entity_count(&self) -> usize {
         self.entity_components.len() + self.external_only
+    }
+
+    pub fn is_live(&self, entity: EntityId) -> bool {
+        self.entity_components.contains_key(&entity) || self.external_records.contains_key(&entity)
+    }
+
+    pub fn is_external(&self, entity: EntityId) -> bool {
+        self.external_records.contains_key(&entity)
+    }
+
+    /// The native component `entity` holds a record of, if any.
+    pub fn external_component(&self, entity: EntityId) -> Option<ComponentId> {
+        self.external_records
+            .get(&entity)
+            .map(|record| record.component)
+    }
+
+    /// Accounts a record of the native `component` the engine holds for `entity`, replacing any
+    /// earlier accounting for it, and never refuses it: the engine's store is authoritative, so
+    /// the quotas it fills bound only the writes mods make.
+    ///
+    /// # Panics
+    /// If `component` is not native: an engine accounts only records it holds.
+    pub fn account_external(&mut self, entity: EntityId, component: ComponentId, len: usize) {
+        self.remove_external(entity);
+        let owner = self
+            .native
+            .get(&component)
+            .expect("a native component")
+            .clone();
+        let charge = charge_for(len);
+        *self.package_bytes.entry(owner).or_default() += charge;
+        self.session_bytes += charge;
+        self.last_id = self.last_id.max(entity.get());
+        self.keep_external(entity, External { component, len });
+    }
+
+    /// Ends the accounting for `entity`'s external record, refunding its charge.
+    pub fn remove_external(&mut self, entity: EntityId) {
+        if let Some(External { component, len }) = self.drop_external(entity) {
+            let charge = charge_for(len);
+            let owner = &self.native[&component];
+            if let Some(used) = self.package_bytes.get_mut(owner) {
+                *used = used.saturating_sub(charge);
+                if *used == 0 {
+                    self.package_bytes.remove(owner);
+                }
+            }
+            self.session_bytes = self.session_bytes.saturating_sub(charge);
+        }
     }
 
     /// Gives `entity` the generic `component`; an external record's entity, once it holds one,
@@ -31,57 +112,23 @@ impl ComponentStore {
     }
 
     /// Records `entity`'s external record without changing any quota.
-    fn keep_external(&mut self, package: &str, entity: EntityId, payload_len: usize) {
-        let record = (package.to_owned(), payload_len);
+    pub(super) fn keep_external(&mut self, entity: EntityId, record: External) {
         let unseen = self.external_records.insert(entity, record).is_none();
         let bare = !self.entity_components.contains_key(&entity);
         self.external_only += usize::from(unseen && bare);
     }
 
     /// Forgets `entity`'s external record without changing any quota, returning it.
-    pub(super) fn drop_external(&mut self, entity: EntityId) -> Option<(String, usize)> {
+    pub(super) fn drop_external(&mut self, entity: EntityId) -> Option<External> {
         let record = self.external_records.remove(&entity)?;
         let bare = !self.entity_components.contains_key(&entity);
         self.external_only -= usize::from(bare);
         Some(record)
     }
 
-    pub fn is_live(&self, entity: EntityId) -> bool {
-        self.entity_components.contains_key(&entity) || self.external_records.contains_key(&entity)
-    }
-
-    pub fn is_external(&self, entity: EntityId) -> bool {
-        self.external_records.contains_key(&entity)
-    }
-
-    /// Accounts a record the engine holds natively, replacing any earlier accounting for it,
-    /// and never refuses it: the native store is authoritative, so the quotas it fills bound
-    /// only the writes mods make.
-    pub fn account_external(&mut self, package: &str, entity: EntityId, payload_len: usize) {
-        self.remove_external(entity);
-        let charge = charge_for(payload_len);
-        *self.package_bytes.entry(package.to_owned()).or_default() += charge;
-        self.session_bytes += charge;
-        self.last_id = self.last_id.max(entity.get());
-        self.keep_external(package, entity, payload_len);
-    }
-
-    pub fn remove_external(&mut self, entity: EntityId) {
-        if let Some((package, payload_len)) = self.drop_external(entity) {
-            let charge = charge_for(payload_len);
-            if let Some(used) = self.package_bytes.get_mut(&package) {
-                *used = used.saturating_sub(charge);
-                if *used == 0 {
-                    self.package_bytes.remove(&package);
-                }
-            }
-            self.session_bytes = self.session_bytes.saturating_sub(charge);
-        }
-    }
-
+    /// `entity`'s external record: its component's owner and its payload length.
     pub(super) fn external_record(&self, entity: EntityId) -> Option<(&str, usize)> {
-        self.external_records
-            .get(&entity)
-            .map(|(pkg, len)| (pkg.as_str(), *len))
+        let External { component, len } = self.external_records.get(&entity)?;
+        Some((self.native[component].as_str(), *len))
     }
 }

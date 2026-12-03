@@ -100,6 +100,7 @@ pub fn install_mods(
 ) -> Result<Vec<Diagnostic>, String> {
     let tick = world.resource::<SimTick>().get();
     let mut storage = ModStorage::new(tick);
+    adapter::declare(&mut storage, packages.registry());
     if let Some(mut ecology) = world.get_resource_mut::<EcologyState>() {
         let registry = packages.registry();
         let species = |name: &str| {
