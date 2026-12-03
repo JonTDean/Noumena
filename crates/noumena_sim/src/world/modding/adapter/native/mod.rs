@@ -38,7 +38,8 @@ pub(crate) fn register(storage: &mut ModStorage, ecology: &mut EcologyState, reg
     sync_in(storage, ecology, registry);
 }
 
-/// Before a pass: allocate past every ecology ID and account the records changed since.
+/// Before a pass: allocate past every ecology ID and account the records changed since. A
+/// record the ecology removed takes its entity, and any components mods gave it, with it.
 pub(super) fn sync_in(storage: &mut ModStorage, ecology: &mut EcologyState, registry: &Registry) {
     let components = &mut storage.components;
     let last = components.last_entity_id().max(ecology.last_id());
@@ -48,7 +49,7 @@ pub(super) fn sync_in(storage: &mut ModStorage, ecology: &mut EcologyState, regi
     for (id, species) in ecology.take_record_changes() {
         match species {
             Some(species) => account(components, registry, id, species),
-            None => components.remove_external(entity(id)),
+            None => components.forget_native(registry, entity(id)),
         }
     }
 }

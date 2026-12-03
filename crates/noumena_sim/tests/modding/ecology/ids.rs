@@ -1,5 +1,5 @@
 //! Ecology records as mod entities: base species bound to the installed registry, one ID space,
-//! shared quotas, and commands on records refused until the engine serves them.
+//! shared quotas, and generic components on them that leave with them.
 use super::{ecology_app, install, species};
 use crate::{
     disabled,
@@ -8,7 +8,7 @@ use crate::{
 };
 use bevy_app::App;
 use bevy_ecs::prelude::Mut;
-use noumena_mod_host::storage::RECORD_OVERHEAD_BYTES;
+use noumena_mod_host::{runtime::SystemStatus, storage::RECORD_OVERHEAD_BYTES};
 use noumena_mod_sdk::{ComponentId, EntityId, FaultCode, Query, abi::Records};
 use noumena_sim::ecology::{BaseSpecies, EcologyState, MEADOW_GRASS};
 use noumena_sim::{ModRuntime, ModStorage};
@@ -74,11 +74,8 @@ fn accounted(app: &App) -> (Vec<u64>, usize) {
     (ids, storage.components.package_bytes("noumena.base"))
 }
 
-#[test]
-fn ecology_records_share_the_id_space_and_count_against_the_quotas() {
-    let mut app = ecology_app();
-    install(&mut app, true, Some(Box::new(TestMod::default()))).expect("installed");
-    // One plant loses its soil and dies at its next update.
+/// Takes the soil from under the first plant, which dies at its next update. Returns its ID.
+fn doom(app: &mut App) -> u64 {
     let plants = app.world().resource::<EcologyState>().plants();
     let (&doomed, plant) = plants.iter().next().expect("founders");
     let (position, open) = (plant.position, Tile::new(MaterialIndex(1), Shape::Open));
@@ -86,6 +83,14 @@ fn ecology_records_share_the_id_space_and_count_against_the_quotas() {
         .resource_scope(|world, mut store: Mut<ChunkStore>| {
             store.set_tile(world.resource::<WorldGen>(), position, open);
         });
+    doomed
+}
+
+#[test]
+fn ecology_records_share_the_id_space_and_count_against_the_quotas() {
+    let mut app = ecology_app();
+    install(&mut app, true, Some(Box::new(TestMod::default()))).expect("installed");
+    let doomed = doom(&mut app);
     // Mods spawn a note every tick while plants are born and die.
     for _ in 0..2 {
         let (notes, bytes) = accounted(&app);
@@ -113,23 +118,46 @@ fn ecology_records_share_the_id_space_and_count_against_the_quotas() {
 }
 
 #[test]
-fn commands_on_ecology_records_are_unavailable_until_the_engine_serves_them() {
-    for touch in [Touch::Put, Touch::Remove, Touch::Despawn] {
-        let mut app = ecology_app();
-        let plants = app.world().resource::<EcologyState>().plants();
-        let (&target, _) = plants.iter().next().expect("founders");
-        let rule = TestMod {
-            target: Some((target, touch)),
-            ..TestMod::default()
-        };
-        install(&mut app, true, Some(Box::new(rule))).expect("installed");
-        ticks(&mut app, 1);
-        let refused = disabled(FaultCode::Unavailable, 1);
-        assert_eq!(status(&app, "t.m:sow"), refused, "{touch:?}");
-        let (notes, _) = accounted(&app);
-        assert!(notes.is_empty(), "nothing of the batch committed");
-        let storage = &app.world().resource::<ModStorage>().components;
-        let target = EntityId::new(target).unwrap();
-        assert!(storage.is_live(target), "nor its target");
-    }
+fn mods_tag_ecology_records_and_the_tags_leave_with_them() {
+    let mut app = ecology_app();
+    let doomed = doom(&mut app);
+    let rule = TestMod {
+        target: Some((doomed, Touch::Put)),
+        ..TestMod::default()
+    };
+    install(&mut app, true, Some(Box::new(rule))).expect("installed");
+    ticks(&mut app, 1);
+    assert_eq!(status(&app, "t.m:sow"), Some(SystemStatus::Enabled));
+    assert!(accounted(&app).0.contains(&doomed), "a note on the plant");
+    ticks(&mut app, 255);
+    let ecology = app.world().resource::<EcologyState>();
+    assert!(!ecology.plants().contains_key(&doomed), "the plant died");
+    let (notes, _) = accounted(&app);
+    assert!(!notes.contains(&doomed), "and its note with it");
+    let storage = &app.world().resource::<ModStorage>().components;
+    let live = ecology.plants().len() + ecology.animals().len() + notes.len();
+    assert_eq!(
+        storage.live_entity_count(),
+        live,
+        "nothing else of it counts"
+    );
+}
+
+#[test]
+fn despawning_an_ecology_record_is_unavailable_until_the_engine_applies_it() {
+    let mut app = ecology_app();
+    let plants = app.world().resource::<EcologyState>().plants();
+    let (&target, _) = plants.iter().next().expect("founders");
+    let rule = TestMod {
+        target: Some((target, Touch::Despawn)),
+        ..TestMod::default()
+    };
+    install(&mut app, true, Some(Box::new(rule))).expect("installed");
+    ticks(&mut app, 1);
+    assert_eq!(status(&app, "t.m:sow"), disabled(FaultCode::Unavailable, 1));
+    let (notes, _) = accounted(&app);
+    assert!(notes.is_empty(), "nothing of the batch committed");
+    let storage = &app.world().resource::<ModStorage>().components;
+    let target = EntityId::new(target).unwrap();
+    assert!(storage.is_live(target), "nor its target");
 }

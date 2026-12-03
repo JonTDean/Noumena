@@ -52,11 +52,10 @@ pub struct TestMod {
     pub target: Option<(u64, Touch)>,
 }
 
-/// How `sow` touches its target: putting a note on it, removing one, or despawning it.
+/// How `sow` touches its target on its first tick: putting a note on it, or despawning it.
 #[derive(Clone, Copy, Debug)]
 pub enum Touch {
     Put,
-    Remove,
     Despawn,
 }
 
@@ -106,7 +105,7 @@ impl Rule for TestMod {
                     payload,
                 });
             }
-            if let Some((raw, touch)) = self.target {
+            if let Some((raw, touch)) = self.target.filter(|_| tick == 1) {
                 let entity = EntityId::new(raw)?;
                 batch.push(match touch {
                     Touch::Put => Command::Put {
@@ -114,7 +113,6 @@ impl Rule for TestMod {
                         component,
                         payload,
                     },
-                    Touch::Remove => Command::Remove { entity, component },
                     Touch::Despawn => Command::Despawn { entity },
                 });
             }

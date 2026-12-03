@@ -132,11 +132,7 @@ impl Host for EngineAdapter {
         let (components, events) = (&storage.components, &storage.events);
         let admit = |command: &Command<'_>| match *command {
             Command::Terrain { .. } => Self::unavailable("terrain writes"),
-            Command::Put { entity, .. }
-            | Command::Remove { entity, .. }
-            | Command::Despawn { entity }
-                if components.is_external(entity) =>
-            {
+            Command::Despawn { entity } if components.is_external(entity) => {
                 Self::unavailable("native record access")
             }
             Command::Spawn { component, .. }
