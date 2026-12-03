@@ -32,14 +32,16 @@ impl<'w> Lease<'w> {
         if run {
             storage.events.advance_tick(tick);
         }
-        if let Some(mut ecology) = world.get_resource_mut::<EcologyState>() {
-            native::sync_in(&mut storage, &mut ecology, packages.registry());
+        let mut ecology = world.remove_resource::<EcologyState>();
+        if let Some(ecology) = &mut ecology {
+            native::sync_in(&mut storage, ecology, packages.registry());
         }
         let materials = (world.remove_resource::<MaterialRegistry>()).expect("materials installed");
         let adapter = EngineAdapter {
             packages,
             storage,
             materials,
+            ecology,
             seed,
             tick,
             world: info,
@@ -58,8 +60,9 @@ impl Drop for Lease<'_> {
         let slot = std::mem::replace(&mut self.slot, HostSlot::empty());
         match slot.into_inner() {
             Some(adapter) => {
-                if let Some(mut ecology) = self.world.get_resource_mut::<EcologyState>() {
+                if let Some(mut ecology) = adapter.ecology {
                     native::sync_out(&adapter.storage, &mut ecology);
+                    self.world.insert_resource(ecology);
                 }
                 self.world.insert_resource(adapter.storage);
                 self.world.insert_resource(adapter.materials);

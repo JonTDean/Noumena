@@ -2,15 +2,17 @@
 //! owns the engine containers rules reach, moved out of the Bevy world without copying, and
 //! stages each invocation in one transaction that commits only through the scheduler.
 //!
-//! This slice serves context, world metadata, definitions, random numbers, and generic mod
-//! components and events. Terrain reads and writes, plant and animal records (which the engine
-//! holds natively), spatial and path services answer `Unavailable` until their engine services
-//! land, so nothing is accepted and then lost or answered from the wrong store.
+//! This slice serves context, world metadata, definitions, random numbers, generic mod
+//! components and events, and reads of the ecology's plant and animal records. Writes to those
+//! records, terrain reads and writes, spatial and path services answer `Unavailable` until
+//! their engine services land, so nothing is accepted and then lost.
 mod lease;
 mod native;
+mod records;
 pub(crate) use lease::Lease;
 pub(crate) use native::register;
 
+use crate::ecology::EcologyState;
 use bevy_ecs::prelude::Resource;
 use noumena_mod_host::{
     package::{PackageSet, Registry},
@@ -48,6 +50,7 @@ pub struct EngineAdapter {
     packages: Arc<PackageSet>,
     storage: ModStorage,
     materials: MaterialRegistry,
+    ecology: Option<EcologyState>,
     seed: u64,
     tick: u64,
     world: WorldInfo,
@@ -93,7 +96,7 @@ impl PlanHost for EngineAdapter {
     fn query(&self, query: Query) -> HostResult<Batch> {
         let (store, registry) = (&self.storage.components, self.packages.registry());
         if native(registry, query.component) {
-            return Self::unavailable("native record access");
+            return records::query(self.ecology.as_ref(), registry, query);
         }
         match &self.staged {
             Some(txn) => txn.query(store, registry, query),

@@ -171,17 +171,23 @@ fn a_terrain_write_faults_its_system_and_commits_none_of_its_batch() {
 }
 
 #[test]
-fn plant_and_animal_records_are_unavailable_until_the_engine_serves_them() {
+fn plant_and_animal_writes_are_unavailable_and_reads_come_from_the_ecology() {
     let rule = TestMod {
         fern: true,
         ..TestMod::default()
     };
     let mut app = app(rule);
     ticks(&mut app, 1);
-    // A write commits none of its batch, and a read never answers from generic storage.
-    let unavailable = disabled(FaultCode::Unavailable, 1);
-    assert_eq!(status(&app, "t.m:sow"), unavailable);
-    assert_eq!(status(&app, "t.m:graze"), unavailable);
+    // A write commits none of its batch. A read answers from the ecology, absent here, never
+    // from generic storage, so `graze` finds no ferns.
+    assert_eq!(status(&app, "t.m:sow"), disabled(FaultCode::Unavailable, 1));
+    assert_eq!(status(&app, "t.m:graze"), Some(SystemStatus::Enabled));
+    let state = app.world().resource::<ModRuntime>().state();
+    assert_eq!(
+        state.package("t.m"),
+        Some(&[1, 100][..]),
+        "far, then graze's count"
+    );
     let storage = app.world().resource::<ModStorage>();
     assert_eq!(storage.components.live_entity_count(), 0, "nor the note");
 }

@@ -1,7 +1,8 @@
 //! Mods over the engine's ecology, in a default world seeded with founders: its base species
-//! take the IDs the installed registry gives them, and its records share one ID space with mod
-//! entities and count against the shared quotas.
+//! take the IDs the installed registry gives them, its records share one ID space with mod
+//! entities and count against the shared quotas, and mods read them through public schemas.
 mod ids;
+mod reads;
 
 use crate::fixtures::{EcologyPlugin, Inert, SEED, write_test_mod};
 use bevy_app::App;
