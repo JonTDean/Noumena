@@ -60,7 +60,7 @@ impl EcologyState {
         parent.hunger += 128;
         parent.reproduce_after = t.saturating_add(768);
         self.changed_at(parent.position);
-        self.herd.insert(
+        self.add_animal(
             id,
             Animal {
                 species: parent.species,
@@ -96,10 +96,7 @@ pub(in crate::ecology) fn update(
         let c = ChunkCoord::of(a.position);
         a.account(t);
         if a.age_ticks >= 4608 || a.hunger >= 1536 {
-            state.changed_at(a.position);
-            state.herd.index.remove(id);
-            state.herd.leave(c);
-            state.herd.records.remove(&id);
+            state.remove_animal(id);
             continue;
         }
         let eaten = if !a.resting() {

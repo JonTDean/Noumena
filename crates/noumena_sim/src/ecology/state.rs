@@ -30,6 +30,9 @@ pub struct Plant {
 pub struct EcologyState {
     // Optional derived transport invalidations, excluded from snapshots and simulation hashes.
     pub(super) changes: Option<BTreeMap<ChunkCoord, u16>>,
+    // Records created (with their species) or removed since the last drain, once observed.
+    // Also excluded from snapshots and hashes.
+    pub(super) records: Option<BTreeMap<LifeId, Option<SpeciesId>>>,
     /// The base species' IDs in the registry this ecology runs with.
     pub(super) base: BaseSpecies,
     pub(super) herd: super::animals::Herd,
@@ -57,6 +60,23 @@ impl EcologyState {
     /// Start observing projected changes or drain changes since the previous poll.
     pub fn take_visible_changes(&mut self) -> BTreeMap<ChunkCoord, u16> {
         std::mem::take(self.changes.get_or_insert_with(BTreeMap::new))
+    }
+
+    /// Start observing records, or drain each record created (with its species) or removed
+    /// (`None`) since the previous drain. A record both created and removed drains as removed.
+    pub fn take_record_changes(&mut self) -> BTreeMap<LifeId, Option<SpeciesId>> {
+        std::mem::take(self.records.get_or_insert_with(BTreeMap::new))
+    }
+
+    pub(super) fn logged(&mut self, id: LifeId, species: Option<SpeciesId>) {
+        if let Some(log) = &mut self.records {
+            log.insert(id, species);
+        }
+    }
+
+    /// Never issues `last` or any earlier ID: they belong to entities outside the ecology.
+    pub fn reserve_through(&mut self, last: LifeId) {
+        self.last_id = self.last_id.max(last);
     }
 
     pub(super) fn changed_at(&mut self, p: IVec3) {
@@ -123,6 +143,7 @@ impl EcologyState {
     }
 
     pub(super) fn insert_plant(&mut self, id: LifeId, plant: Plant) {
+        self.logged(id, Some(plant.species));
         self.changed_at(plant.position);
         if plant.biomass > 0 {
             self.edible.insert(id, plant.position);

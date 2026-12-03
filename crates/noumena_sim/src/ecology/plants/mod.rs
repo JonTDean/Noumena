@@ -72,6 +72,7 @@ impl EcologyState {
 
     fn remove_plant(&mut self, id: LifeId, chunk: ChunkCoord) {
         let plant = self.plants.remove(&id).expect("due plant");
+        self.logged(id, None);
         self.changed_at(plant.position);
         self.edible.remove(id);
         let sites = self.occupied.get_mut(&chunk).expect("inhabited chunk");

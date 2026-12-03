@@ -126,6 +126,6 @@ pub(super) fn animal(
     {
         return Err("impossible grazer decision deadline");
     }
-    state.herd.insert(a.id, animal);
+    state.add_animal(a.id, animal);
     Ok(())
 }

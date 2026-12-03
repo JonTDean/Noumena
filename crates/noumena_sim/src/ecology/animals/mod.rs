@@ -110,6 +110,20 @@ impl EcologyState {
     pub fn animals(&self) -> &BTreeMap<LifeId, Animal> {
         &self.herd.records
     }
+
+    pub(super) fn add_animal(&mut self, id: LifeId, animal: Animal) {
+        self.logged(id, Some(animal.species));
+        self.herd.insert(id, animal);
+    }
+
+    pub(super) fn remove_animal(&mut self, id: LifeId) {
+        let animal = self.herd.records.remove(&id).expect("a live animal");
+        self.changed_at(animal.position);
+        self.herd.index.remove(id);
+        self.herd.leave(ChunkCoord::of(animal.position));
+        self.logged(id, None);
+    }
+
     pub fn nearby_animals(&self, position: IVec3, radius: u32) -> Vec<LifeId> {
         self.herd.index.near(position, radius)
     }
@@ -156,14 +170,39 @@ pub fn seed_animals(
     for position in sites {
         let id = state.allocate()?;
         state.changed_at(position);
-        state.herd.insert(
-            id,
-            Animal::founder(generator.seed, position, t, state.base.grazer),
-        );
+        let founder = Animal::founder(generator.seed, position, t, state.base.grazer);
+        state.add_animal(id, founder);
     }
     state.herd.seeded = true;
     Ok(SeedReport {
         requested: config.initial_animals,
         placed,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_record_log_drains_each_birth_and_death_once_observed() {
+        let mut state = EcologyState::default();
+        let grazer = Animal::founder(0, IVec3::ZERO, 0, SpeciesId(14));
+        state.add_animal(1, grazer);
+        assert!(
+            state.take_record_changes().is_empty(),
+            "unobserved until drained"
+        );
+        state.add_animal(2, grazer);
+        state.remove_animal(1);
+        // Born and dead between drains, it drains as removed.
+        state.add_animal(3, grazer);
+        state.remove_animal(3);
+        let drained = state.take_record_changes();
+        let expected = [(1, None), (2, Some(SpeciesId(14))), (3, None)];
+        assert_eq!(drained, BTreeMap::from(expected));
+        assert!(state.take_record_changes().is_empty());
+        assert_eq!(state.herd.density[&ChunkCoord::of(IVec3::ZERO)], 1);
+        assert!(state.animals().keys().eq([&2]));
+    }
 }
