@@ -22,6 +22,24 @@ use std::{collections::BTreeMap, fs, path::Path, sync::Arc};
 
 /// A default world with a seeded ecology and mod scheduling, before any mod is installed.
 pub fn ecology_app() -> App {
+    let mut app = unseeded_app();
+    app.world_mut()
+        .resource_scope(|world, mut store: Mut<ChunkStore>| {
+            world.resource_scope(|world, mut state: Mut<EcologyState>| {
+                let generator = world.resource::<WorldGen>();
+                let registry = world.resource::<MaterialRegistry>();
+                let config = world.resource::<EcologyConfig>();
+                seed_habitat(generator, &mut store, registry, config, &mut state, 0)
+                    .expect("plants");
+                seed_animals(generator, &mut store, registry, config, &mut state, 0)
+                    .expect("animals");
+            });
+        });
+    app
+}
+
+/// A default world whose ecology has no habitat yet, with mod scheduling.
+pub fn unseeded_app() -> App {
     let config = WorldConfig::default();
     let (seed, pacing, max_ticks) = (SEED, TickPacing::Unlimited, None);
     let mut app = App::new();
@@ -36,18 +54,6 @@ pub fn ecology_app() -> App {
         EcologyPlugin,
         ModPlugin,
     ));
-    app.world_mut()
-        .resource_scope(|world, mut store: Mut<ChunkStore>| {
-            world.resource_scope(|world, mut state: Mut<EcologyState>| {
-                let generator = world.resource::<WorldGen>();
-                let registry = world.resource::<MaterialRegistry>();
-                let config = world.resource::<EcologyConfig>();
-                seed_habitat(generator, &mut store, registry, config, &mut state, 0)
-                    .expect("plants");
-                seed_animals(generator, &mut store, registry, config, &mut state, 0)
-                    .expect("animals");
-            });
-        });
     app
 }
 

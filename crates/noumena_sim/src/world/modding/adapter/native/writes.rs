@@ -1,7 +1,8 @@
 //! Mod writes to the ecology's records. The host transaction stages them like any record; before
-//! it commits they must also suit the ecology: inside the world, accounted no later than the
-//! tick that writes them, as the ecology accounts the time since, and one plant to a tile as the
-//! transaction leaves them. Committed changes then apply to the ecology, every old record
+//! it commits they must also suit the ecology: inside its habitat, accounted no later than the
+//! tick that writes them, as the ecology accounts the time since, and due only after it, since
+//! that tick's preparation readied the terrain for the records due then; and one plant to a tile
+//! as the transaction leaves them. Committed changes then apply to the ecology, every old record
 //! withdrawn before any new one is placed, so that records may trade places in one transaction.
 use super::{components, reads::coord};
 use crate::ecology::{Animal, AnimalActivity, EcologyState, Plant};
@@ -34,12 +35,12 @@ impl Record {
     }
 }
 
-/// Checks the native records `validated` would leave, at `tick` in a world of `extent`.
+/// Checks the native records `validated` would leave at `tick`, in the ecology's `habitat`.
 pub(in super::super) fn check(
     ecology: &EcologyState,
     registry: &Registry,
     validated: &ValidatedTransaction,
-    extent: Bounds,
+    habitat: Option<Bounds>,
     tick: u64,
 ) -> HostResult<()> {
     let refuse = |message| Err(HostError::new(FaultCode::InvalidTransition, message));
@@ -48,16 +49,20 @@ pub(in super::super) fn check(
         for (entity, payload) in validated.staged(component) {
             touched.insert(entity.get());
             let Some(payload) = payload else { continue };
-            let (position, last_accounted, is_plant) =
+            let habitat = habitat.expect("admitted only once the ecology has a habitat");
+            let (position, last_accounted, next_update, is_plant) =
                 match Record::decode(registry, component, payload) {
-                    Record::Plant(p) => (p.position, p.last_accounted, true),
-                    Record::Animal(a) => (a.position, a.last_accounted, false),
+                    Record::Plant(p) => (p.position, p.last_accounted, p.next_update, true),
+                    Record::Animal(a) => (a.position, a.last_accounted, a.next_update, false),
                 };
-            if !extent.contains(coord(position)) {
-                return refuse("a record outside the world");
+            if !habitat.contains(coord(position)) {
+                return refuse("a record outside the habitat");
             }
             if last_accounted > tick {
                 return refuse("a record accounted after the tick writing it");
+            }
+            if next_update <= tick {
+                return refuse("a record due by the tick writing it");
             }
             if is_plant && !rooted.insert(position.to_array()) {
                 return refuse("two plants on one tile");

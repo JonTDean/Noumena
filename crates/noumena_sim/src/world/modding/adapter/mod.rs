@@ -131,15 +131,15 @@ impl Host for EngineAdapter {
         let txn = self.staged.as_mut().ok_or_else(missing)?;
         let (storage, registry) = (&self.storage, self.packages.registry());
         let (components, events) = (&storage.components, &storage.events);
-        let ecology = self.ecology.is_some();
+        let habitat = self.world.habitat.is_some();
         let admit = |command: &Command<'_>| match *command {
             Command::Terrain { .. } => Self::unavailable("terrain writes"),
             Command::Spawn { component, .. }
             | Command::Put { component, .. }
             | Command::Remove { component, .. }
-                if !ecology && components.is_native(component) =>
+                if !habitat && components.is_native(component) =>
             {
-                let message = "no ecology holds plant or animal records";
+                let message = "no habitat holds plant or animal records";
                 Err(HostError::new(FaultCode::Unavailable, message))
             }
             _ => Ok(()),
@@ -166,8 +166,8 @@ impl InvocationHost for EngineAdapter {
         let registry = self.packages.registry();
         let validated = txn.validate(&storage.components, &storage.events, registry)?;
         if let Some(ecology) = &self.ecology {
-            let (extent, tick) = (self.world.extent, self.tick);
-            native::writes::check(ecology, registry, &validated, extent, tick)?;
+            let (habitat, tick) = (self.world.habitat, self.tick);
+            native::writes::check(ecology, registry, &validated, habitat, tick)?;
         }
         self.validated = Some(validated);
         Ok(())

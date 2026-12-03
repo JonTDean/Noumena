@@ -37,10 +37,12 @@ fn write(
     (app, writer)
 }
 
-/// The first `N` plants, with their IDs.
+/// The first `N` plants due after the first tick, with their IDs: a write may keep their
+/// deadlines.
 fn plants<const N: usize>(ecology: &EcologyState) -> [(LifeId, Plant); N] {
     let plants = ecology.plants().iter().map(|(&id, &plant)| (id, plant));
     plants
+        .filter(|(_, plant)| plant.next_update > 1)
         .take(N)
         .collect::<Vec<_>>()
         .try_into()
