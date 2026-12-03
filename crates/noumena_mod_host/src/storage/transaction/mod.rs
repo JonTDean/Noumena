@@ -57,7 +57,15 @@ impl ValidatedTransaction {
             .iter()
             .filter_map(|(&id, state)| matches!(state, TouchEntity::Despawned).then_some(id))
     }
+
+    /// The records of `component` it would write: see [`Transaction::staged`].
+    pub fn staged(&self, component: ComponentId) -> impl Iterator<Item = Staged<'_>> {
+        self.inner.staged(component)
+    }
 }
+
+/// A staged record: its entity, and its payload, or `None` where the transaction leaves none.
+pub type Staged<'a> = (EntityId, Option<&'a [u8]>);
 
 impl Transaction {
     pub fn new(tick: u64) -> Self {
@@ -81,6 +89,12 @@ impl Transaction {
 
     pub fn tick(&self) -> u64 {
         self.tick
+    }
+
+    /// The records of `component` this transaction stages, in ID order.
+    pub fn staged(&self, component: ComponentId) -> impl Iterator<Item = Staged<'_>> {
+        let records = self.records.get(&component).into_iter().flatten();
+        records.map(|(&entity, record)| (entity, record.as_ref().map(|r| &r.payload[..])))
     }
 
     pub fn command_count(&self) -> usize {

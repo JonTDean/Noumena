@@ -7,7 +7,7 @@ mod transaction;
 
 pub use events::EventLog;
 pub use external::NativeChange;
-pub use transaction::{Transaction, ValidatedTransaction};
+pub use transaction::{Staged, Transaction, ValidatedTransaction};
 
 use crate::package::Registry;
 use noumena_mod_sdk::{Batch, ComponentId, EntityId, FaultCode, HostError, HostResult, Query};

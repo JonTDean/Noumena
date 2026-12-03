@@ -116,3 +116,42 @@ fn native_records_past_a_quota_refuse_only_the_writes_that_add_to_it() {
     commit(&mut store, &[]).expect("a read-only invocation");
     commit(&mut store, &[Command::Despawn { entity: id(2) }]).expect("freeing storage");
 }
+
+#[test]
+fn a_transaction_shows_the_records_it_stages_in_id_order() {
+    let pkgs = TestPackages::new();
+    let (registry, note) = (pkgs.registry(), pkgs.cid("test.base:note"));
+    let (mut store, mut events) = (ComponentStore::new(), EventLog::new(1));
+    let spawn = |payload| Command::Spawn {
+        component: note,
+        payload,
+    };
+    commit(
+        &mut store,
+        &mut events,
+        registry,
+        &[spawn(b"a"), spawn(b"b")],
+    )
+    .expect("two notes");
+    let mut tx = Transaction::new(1);
+    let commands = [
+        Command::Remove {
+            entity: id(2),
+            component: note,
+        },
+        Command::Put {
+            entity: id(1),
+            component: note,
+            payload: b"c",
+        },
+    ];
+    tx.submit(&store, &events, registry, &commands)
+        .expect("staged");
+    let owned =
+        |(entity, payload): (EntityId, Option<&[u8]>)| (entity, payload.map(<[u8]>::to_vec));
+    let staged: Vec<_> = tx.staged(note).map(owned).collect();
+    assert_eq!(staged, [(id(1), Some(b"c".to_vec())), (id(2), None)]);
+    let validated = tx.validate(&store, &events, registry).expect("valid");
+    assert!(validated.staged(note).map(owned).eq(staged));
+    assert_eq!(validated.staged(pkgs.cid("test.extra:tag")).count(), 0);
+}
