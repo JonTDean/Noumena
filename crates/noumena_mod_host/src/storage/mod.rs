@@ -24,6 +24,9 @@ pub struct ComponentStore {
     tables: BTreeMap<ComponentId, ComponentTable>,
     entity_components: BTreeMap<EntityId, BTreeSet<ComponentId>>,
     external_records: BTreeMap<EntityId, (String, usize)>,
+    /// External records whose entity holds no generic component, so that counting live
+    /// entities never walks the native records.
+    external_only: usize,
     package_bytes: BTreeMap<String, usize>,
     session_bytes: usize,
 }
@@ -110,7 +113,7 @@ impl ComponentStore {
         }
         for (eid, state) in &tx.entities {
             if matches!(state, TouchEntity::Despawned) {
-                self.external_records.remove(eid);
+                self.drop_external(*eid);
             }
         }
         for (pkg, delta) in tx.package_deltas {
@@ -123,25 +126,20 @@ impl ComponentStore {
         }
         self.session_bytes = (self.session_bytes as isize + tx.session_delta) as usize;
         for (cid, changes) in tx.records {
-            let table = self.tables.entry(cid).or_default();
             for (eid, opt) in changes {
+                let table = self.tables.entry(cid).or_default();
                 match opt {
                     Some(rec) => {
                         table.insert(eid, rec);
-                        self.entity_components.entry(eid).or_default().insert(cid);
+                        self.link(eid, cid);
                     }
                     None => {
                         table.remove(eid);
-                        if let Some(set) = self.entity_components.get_mut(&eid) {
-                            set.remove(&cid);
-                            if set.is_empty() {
-                                self.entity_components.remove(&eid);
-                            }
-                        }
+                        self.unlink(eid, cid);
                     }
                 }
             }
-            if table.is_empty() {
+            if self.tables.get(&cid).is_some_and(|table| table.is_empty()) {
                 self.tables.remove(&cid);
             }
         }
