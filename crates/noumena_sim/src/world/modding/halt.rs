@@ -1,6 +1,7 @@
-//! When mods stop the simulation: the first watchdog fault, or a clock that is not at the tick
-//! the mods continue from. Both are derived when a tick is asked for, so nothing is latched and
-//! reinstalling mods clears them. Faults are kept for reporting either way.
+//! When mods stop the simulation: the first watchdog fault, a clock reset since they were
+//! installed, or a clock that is not at the tick the mods continue from. Each is derived when a
+//! tick is asked for, so nothing is latched and reinstalling mods clears them. Faults are kept
+//! for reporting either way.
 use super::ModRuntime;
 use crate::{SimSpeed, tick::SimDriver};
 use bevy_ecs::prelude::*;
