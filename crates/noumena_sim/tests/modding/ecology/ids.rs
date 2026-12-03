@@ -1,99 +1,18 @@
-//! Mods over the engine's ecology. Its base species take the IDs the installed registry gives
-//! them, which depend on every package installed. Its records share one ID space with mod
-//! entities and count against the shared quotas, and mods cannot yet touch them.
-use super::{
+//! Ecology records as mod entities: base species bound to the installed registry, one ID space,
+//! shared quotas, and commands on records refused until the engine serves them.
+use super::{ecology_app, install, species};
+use crate::{
     disabled,
-    fixtures::{EcologyPlugin, Inert, SEED, TestMod, Touch, write_test_mod},
+    fixtures::{TestMod, Touch},
     status, ticks,
 };
 use bevy_app::App;
 use bevy_ecs::prelude::Mut;
-use noumena_mod_host::{
-    package::PackageSet,
-    runtime::{NativeRule, Runtime, SandboxEngine},
-    storage::RECORD_OVERHEAD_BYTES,
-};
+use noumena_mod_host::storage::RECORD_OVERHEAD_BYTES;
 use noumena_mod_sdk::{ComponentId, EntityId, FaultCode, Query, abi::Records};
-use noumena_sim::ecology::{
-    BaseSpecies, EcologyConfig, EcologyState, MEADOW_GRASS, seed_animals, seed_habitat,
-};
-use noumena_sim::{
-    ModPlugin, ModRuntime, ModStorage, SimPlugin, TickPacing, WorldPlugin, install_mods,
-};
-use noumena_world::{
-    ChunkStore, MaterialIndex, MaterialRegistry, Shape, Tile, WorldConfig, WorldGen,
-};
-use std::{collections::BTreeMap, fs, path::Path, sync::Arc};
-
-/// A default world with a seeded ecology and mod scheduling, before any mod is installed.
-fn ecology_app() -> App {
-    let config = WorldConfig::default();
-    let (seed, pacing, max_ticks) = (SEED, TickPacing::Unlimited, None);
-    let mut app = App::new();
-    app.add_plugins((
-        bevy_time::TimePlugin,
-        SimPlugin {
-            seed,
-            pacing,
-            max_ticks,
-        },
-        WorldPlugin { seed, config },
-        EcologyPlugin,
-        ModPlugin,
-    ));
-    app.world_mut()
-        .resource_scope(|world, mut store: Mut<ChunkStore>| {
-            world.resource_scope(|world, mut state: Mut<EcologyState>| {
-                let generator = world.resource::<WorldGen>();
-                let registry = world.resource::<MaterialRegistry>();
-                let config = world.resource::<EcologyConfig>();
-                seed_habitat(generator, &mut store, registry, config, &mut state, 0)
-                    .expect("plants");
-                seed_animals(generator, &mut store, registry, config, &mut state, 0)
-                    .expect("animals");
-            });
-        });
-    app
-}
-
-/// Installs `aa.m`, whose one definition sorts before every base one, beside the base package
-/// if `base` and `t.m` running `rule` if given. Returns the base species' IDs it should bind.
-fn install(app: &mut App, base: bool, rule: Option<TestMod>) -> Result<BaseSpecies, String> {
-    let dir = tempfile::tempdir().expect("temp dir");
-    let early = dir.path().join("aa.m");
-    fs::create_dir_all(&early).expect("package dir");
-    let manifest = "id = 'aa.m'\nversion = '1.0.0'\napi = { major = 0, minor = 1 }\n";
-    let manifest = format!("{manifest}data = ['data.toml']\n");
-    fs::write(early.join("package.toml"), manifest).expect("manifest");
-    let data = "[[definitions]]\nid = 'aa.m:note'\nkind = 'component'\n";
-    let data = format!("{data}schema = {{ kind = 'opaque', version = 1, max_bytes = 8 }}\n");
-    fs::write(early.join("data.toml"), data).expect("data");
-    let mut roots = vec![early];
-    let mut natives: BTreeMap<String, NativeRule> = BTreeMap::new();
-    if base {
-        roots.push(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content/base"));
-        natives.insert("noumena.base".into(), Box::new(Inert));
-    }
-    if let Some(rule) = rule {
-        roots.push(write_test_mod(dir.path()));
-        natives.insert("t.m".into(), Box::new(rule));
-    }
-    let set = PackageSet::load(&roots).expect("valid package set");
-    let registry = set.registry();
-    let resolved = BaseSpecies::resolve(|name| registry.id(name));
-    let engine = SandboxEngine::new().expect("sandbox engine");
-    let runtime = Runtime::from_package_set(&engine, &set, natives).expect("runtime");
-    let faults = install_mods(app.world_mut(), runtime, Arc::new(set))?;
-    assert!(faults.is_empty(), "{faults:?}");
-    resolved
-}
-
-fn species(app: &App) -> (Vec<u32>, Vec<u32>) {
-    let ecology = app.world().resource::<EcologyState>();
-    let plants = ecology.plants().values().map(|plant| plant.species.0);
-    let animals = ecology.animals().values().map(|animal| animal.species.0);
-    (plants.collect(), animals.collect())
-}
+use noumena_sim::ecology::{BaseSpecies, EcologyState, MEADOW_GRASS};
+use noumena_sim::{ModRuntime, ModStorage};
+use noumena_world::{ChunkStore, MaterialIndex, Shape, Tile, WorldGen};
 
 #[test]
 fn base_species_take_the_ids_the_installed_registry_gives_them() {
@@ -158,7 +77,7 @@ fn accounted(app: &App) -> (Vec<u64>, usize) {
 #[test]
 fn ecology_records_share_the_id_space_and_count_against_the_quotas() {
     let mut app = ecology_app();
-    install(&mut app, true, Some(TestMod::default())).expect("installed");
+    install(&mut app, true, Some(Box::new(TestMod::default()))).expect("installed");
     // One plant loses its soil and dies at its next update.
     let plants = app.world().resource::<EcologyState>().plants();
     let (&doomed, plant) = plants.iter().next().expect("founders");
@@ -203,7 +122,7 @@ fn commands_on_ecology_records_are_unavailable_until_the_engine_serves_them() {
             target: Some((target, touch)),
             ..TestMod::default()
         };
-        install(&mut app, true, Some(rule)).expect("installed");
+        install(&mut app, true, Some(Box::new(rule))).expect("installed");
         ticks(&mut app, 1);
         let refused = disabled(FaultCode::Unavailable, 1);
         assert_eq!(status(&app, "t.m:sow"), refused, "{touch:?}");
