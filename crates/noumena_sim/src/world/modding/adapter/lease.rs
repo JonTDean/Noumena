@@ -73,14 +73,15 @@ impl Drop for Lease<'_> {
     }
 }
 
-/// The world's tile extent and, once established, its habitat over every level.
+/// The world's tile extent and, once established, its habitat over every level, half-open as
+/// all bounds are.
 fn world_info(world: &World) -> WorldInfo {
     let config = &world.resource::<WorldGen>().config;
-    let top = config.levels as i32 - 1;
+    let levels = config.levels as i32;
     let max = Coord {
-        x: config.width as i32 - 1,
-        y: config.depth as i32 - 1,
-        z: top,
+        x: config.width as i32,
+        y: config.depth as i32,
+        z: levels,
     };
     let extent = Bounds {
         min: Coord { x: 0, y: 0, z: 0 },
@@ -94,10 +95,11 @@ fn world_info(world: &World) -> WorldInfo {
                 y: h.min.y,
                 z: 0,
             },
+            // The habitat includes its maximum tile.
             max: Coord {
-                x: h.max.x,
-                y: h.max.y,
-                z: top,
+                x: h.max.x + 1,
+                y: h.max.y + 1,
+                z: levels,
             },
         });
     WorldInfo {
