@@ -11,7 +11,7 @@ use noumena_mod_sdk::{
 };
 
 /// Answers `query` for a plant- or animal-kind component. Without an ecology there are none.
-pub(super) fn query(
+pub(in super::super) fn query(
     ecology: Option<&EcologyState>,
     registry: &Registry,
     query: Query,

@@ -6,12 +6,17 @@
 use super::ModStorage;
 use crate::ecology::{EcologyState, LifeId};
 use noumena_mod_host::{package::Registry, storage::ComponentStore};
-use noumena_mod_sdk::{ComponentId, EntityId, SpeciesId};
+use noumena_mod_sdk::{ComponentId, EntityId, SpeciesId, schema::SchemaKind};
+
+pub(super) mod reads;
 
 /// Declares every plant- and animal-kind component native: the engine holds their records.
 pub(crate) fn declare(storage: &mut ModStorage, registry: &Registry) {
     let ids = (0..registry.names().count() as u32).map(ComponentId);
-    let native = ids.filter(|&component| super::native(registry, component));
+    let native = ids.filter(|&component| {
+        let kind = registry.component(component).map(|(_, schema)| schema.kind);
+        matches!(kind, Some(SchemaKind::Plant | SchemaKind::Animal))
+    });
     let declared = storage.components.set_native(registry, native);
     declared.expect("components the registry defines");
 }
