@@ -1,10 +1,7 @@
 use super::{TouchEntity, Transaction};
 use crate::{
     package::Registry,
-    storage::{
-        ComponentStore, EventLog,
-        table::{StoredRecord, in_bounds},
-    },
+    storage::{ComponentStore, EventLog, table::StoredRecord},
 };
 use noumena_mod_sdk::{
     Batch, EntityId, FaultCode, HostError, HostResult, Query,
@@ -71,7 +68,7 @@ impl Transaction {
                 .is_none_or(|d| rec.next_update.is_some_and(|t| t <= d))
                 && query
                     .bounds
-                    .is_none_or(|b| rec.position.is_some_and(|p| in_bounds(p, b)))
+                    .is_none_or(|b| rec.position.is_some_and(|p| b.contains(p)))
         };
         if let Some(due_tick) = query.due
             && let Some(table) = store.table(query.component)

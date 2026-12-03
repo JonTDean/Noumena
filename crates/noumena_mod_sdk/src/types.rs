@@ -38,6 +38,13 @@ pub struct Bounds {
     pub min: Coord,
     pub max: Coord,
 }
+impl Bounds {
+    /// Whether `position` lies within these bounds.
+    pub const fn contains(&self, position: Coord) -> bool {
+        let (min, max, p) = (self.min, self.max, position);
+        p.x >= min.x && p.x < max.x && p.y >= min.y && p.y < max.y && p.z >= min.z && p.z < max.z
+    }
+}
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Context {
     pub seed: u64,

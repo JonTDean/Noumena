@@ -129,3 +129,25 @@ fn spatial_pages_include_the_first_entity_and_exclude_a_present_cursor() {
     query.after = Some(EntityId::START);
     assert_eq!(query.after_bound().unwrap_err().code, FaultCode::InvalidId);
 }
+
+#[test]
+fn bounds_include_their_minimum_and_exclude_their_maximum_on_every_axis() {
+    use noumena_mod_sdk::{Bounds, Coord};
+    let (min, max) = (Coord { x: -2, y: 0, z: 3 }, Coord { x: 1, y: 4, z: 5 });
+    let bounds = Bounds { min, max };
+    assert!(bounds.contains(min));
+    let last = Coord {
+        x: max.x - 1,
+        y: max.y - 1,
+        z: max.z - 1,
+    };
+    assert!(bounds.contains(last));
+    // One step past either edge, on any one axis, falls outside.
+    let axes: [fn(&mut Coord) -> &mut i32; 3] = [|c| &mut c.x, |c| &mut c.y, |c| &mut c.z];
+    for axis in axes {
+        let (mut below, mut beyond) = (min, last);
+        *axis(&mut below) -= 1;
+        *axis(&mut beyond) += 1;
+        assert!(!bounds.contains(below) && !bounds.contains(beyond));
+    }
+}

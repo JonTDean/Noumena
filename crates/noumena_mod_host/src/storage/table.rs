@@ -1,6 +1,6 @@
 use crate::package::Registry;
 use noumena_mod_sdk::{
-    Bounds, ComponentId, Coord, EntityId, FaultCode, HostError, HostResult,
+    ComponentId, Coord, EntityId, FaultCode, HostError, HostResult,
     schema::{Animal, Plant, Schema, SchemaKind},
 };
 use std::collections::{BTreeMap, BTreeSet};
@@ -118,13 +118,4 @@ pub(super) fn validate_record<'a>(
         }
     };
     Ok((owner, schema, record))
-}
-
-pub(super) const fn in_bounds(pos: Coord, bounds: Bounds) -> bool {
-    pos.x >= bounds.min.x
-        && pos.x < bounds.max.x
-        && pos.y >= bounds.min.y
-        && pos.y < bounds.max.y
-        && pos.z >= bounds.min.z
-        && pos.z < bounds.max.z
 }
