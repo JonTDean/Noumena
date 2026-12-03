@@ -1,6 +1,7 @@
 //! Record edits made from outside the ecology's own rules, for plants and animals alike: a
 //! withdrawn record leaves every index it is in, and a placed one joins each, so the ecology's
-//! rules meet it as they meet their own. Callers check positions and tile vacancy first.
+//! rules meet it as they meet their own, and clients see it as they see theirs. Callers check
+//! positions, deadlines and tile vacancy first.
 use super::super::{Animal, EcologyState, LifeId, Plant};
 use bevy_math::IVec3;
 use noumena_world::ChunkCoord;
@@ -45,6 +46,7 @@ impl EcologyState {
     /// Adds `animal` as `id`, which holds no record.
     pub(crate) fn place_animal(&mut self, id: LifeId, animal: Animal) {
         debug_assert!(!self.plants.contains_key(&id), "a free ID");
+        self.changed_at(animal.position);
         self.add_animal(id, animal);
     }
 }
@@ -86,8 +88,11 @@ mod tests {
         assert!(state.nearby_edible(first.position, 0).is_empty());
         assert!(state.withdraw(2));
         assert!(state.batches.is_empty() && state.occupied.is_empty());
-        let grazer = Animal::founder(0, IVec3::ZERO, 0, SpeciesId(4));
+        let grazer = Animal::founder(0, IVec3::new(40, 0, 17), 0, SpeciesId(4));
+        state.take_visible_changes();
         state.place_animal(3, grazer);
+        let seen = BTreeMap::from([(ChunkCoord(IVec3::new(1, 0, 1)), 1 << 1)]);
+        assert_eq!(state.take_visible_changes(), seen, "clients see it");
         assert!(state.withdraw(3) && state.animals().is_empty() && state.herd.due.is_empty());
         assert!(!state.withdraw(4), "nothing to withdraw");
         let gone = BTreeMap::from([(1, None), (2, None), (3, None)]);
