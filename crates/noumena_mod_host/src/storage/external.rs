@@ -1,8 +1,5 @@
 use super::{ComponentStore, table::charge_for};
-use noumena_mod_sdk::{
-    ComponentId, EntityId, FaultCode, HostError, HostResult,
-    abi::{MAX_ENTITIES, MAX_PACKAGE_COMPONENT_BYTES, MAX_SESSION_COMPONENT_BYTES},
-};
+use noumena_mod_sdk::{ComponentId, EntityId};
 
 impl ComponentStore {
     /// Entities holding a generic component or an external record, counting each once.
@@ -55,45 +52,6 @@ impl ComponentStore {
 
     pub fn is_external(&self, entity: EntityId) -> bool {
         self.external_records.contains_key(&entity)
-    }
-
-    /// Account or update a native-backed record against shared entity and byte quotas.
-    pub fn insert_external(
-        &mut self,
-        package: &str,
-        entity: EntityId,
-        payload_len: usize,
-    ) -> HostResult<()> {
-        let new_charge = charge_for(payload_len) as isize;
-        let prev = self.external_records.get(&entity);
-        if prev.is_some_and(|(old_pkg, _)| old_pkg != package) {
-            return Err(HostError::new(
-                FaultCode::InvalidTransition,
-                "external entity package owner changed",
-            ));
-        }
-        let old_charge = prev.map_or(0, |(_, len)| charge_for(*len) as isize);
-        let diff = new_charge - old_charge;
-        let new_live = if self.is_live(entity) {
-            self.live_entity_count()
-        } else {
-            self.live_entity_count() + 1
-        };
-        if new_live > MAX_ENTITIES {
-            return Err(HostError::new(FaultCode::Limit, "session entity limit"));
-        }
-        let pkg = (self.package_bytes(package) as isize + diff) as usize;
-        let sess = (self.session_bytes as isize + diff) as usize;
-        if pkg > MAX_PACKAGE_COMPONENT_BYTES || sess > MAX_SESSION_COMPONENT_BYTES {
-            return Err(HostError::new(FaultCode::Limit, "component storage bytes"));
-        }
-        if entity.get() > self.last_id {
-            self.last_id = entity.get();
-        }
-        self.keep_external(package, entity, payload_len);
-        *self.package_bytes.entry(package.to_owned()).or_default() = pkg;
-        self.session_bytes = sess;
-        Ok(())
     }
 
     /// Accounts a record the engine holds natively, replacing any earlier accounting for it,

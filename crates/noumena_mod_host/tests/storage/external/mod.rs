@@ -48,11 +48,9 @@ fn an_external_entity_counts_once_as_components_and_its_record_come_and_go() {
     };
     store.account_external("test.base", id(5), 40);
     store.account_external("test.base", id(6), 40);
-    store
-        .insert_external("test.base", id(6), 40)
-        .expect("the same owner");
     assert_eq!(store.live_entity_count(), 2);
-    // A component on a native entity, or accounting it again, adds no entity.
+    // A component on a native entity, put again, or the entity accounted again, adds none.
+    apply(&mut store, &[put(5)]);
     apply(&mut store, &[put(5)]);
     store.account_external("test.base", id(5), 40);
     assert_eq!(store.live_entity_count(), 2);
