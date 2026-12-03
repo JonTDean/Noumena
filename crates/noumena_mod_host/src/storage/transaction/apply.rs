@@ -16,25 +16,30 @@ use noumena_mod_sdk::{
     guest::Receipt,
 };
 
+/// Whether a transaction adding `delta` to `used` breaks the quota `max`. Only one that adds to
+/// a quota can break it: native records may fill a quota past its limit, and mods may still
+/// read, and free storage, then.
+fn exceeds(used: usize, delta: isize, max: usize) -> bool {
+    delta > 0 && used.saturating_add_signed(delta) > max
+}
+
 pub(super) fn check_projected(
     store: &ComponentStore,
     events: &EventLog,
     tx: &Transaction,
 ) -> HostResult<()> {
-    let live = (store.live_entity_count() as isize + tx.live_delta) as usize;
-    if live > MAX_ENTITIES {
+    if exceeds(store.live_entity_count(), tx.live_delta, MAX_ENTITIES) {
         return Err(HostError::new(FaultCode::Limit, "session entity limit"));
     }
-    let session = (store.session_bytes() as isize + tx.session_delta) as usize;
-    if session > MAX_SESSION_COMPONENT_BYTES {
+    let session = store.session_bytes();
+    if exceeds(session, tx.session_delta, MAX_SESSION_COMPONENT_BYTES) {
         return Err(HostError::new(
             FaultCode::Limit,
             "session component storage bytes",
         ));
     }
     for (pkg, &delta) in &tx.package_deltas {
-        let total = (store.package_bytes(pkg) as isize + delta) as usize;
-        if total > MAX_PACKAGE_COMPONENT_BYTES {
+        if exceeds(store.package_bytes(pkg), delta, MAX_PACKAGE_COMPONENT_BYTES) {
             return Err(HostError::new(
                 FaultCode::Limit,
                 format!("package component storage bytes for {pkg}"),

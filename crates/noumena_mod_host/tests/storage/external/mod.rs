@@ -1,11 +1,15 @@
 //! Records the engine holds natively, accounted in the generic store: each entity counts once
-//! however its generic components and external record come and go.
+//! however its generic components and external record come and go, and native records filling
+//! a quota past its limit refuse only the writes that would add to it.
 use super::TestPackages;
 use noumena_mod_host::{
     package::Registry,
     storage::{ComponentStore, EventLog, Transaction},
 };
-use noumena_mod_sdk::{EntityId, HostResult, abi::Command};
+use noumena_mod_sdk::{
+    EntityId, FaultCode, HostResult,
+    abi::{Command, MAX_PACKAGE_COMPONENT_BYTES, MAX_SESSION_COMPONENT_BYTES},
+};
 
 /// Submits, validates and commits `commands` as one transaction at tick 1.
 fn commit(
@@ -72,4 +76,40 @@ fn an_external_entity_counts_once_as_components_and_its_record_come_and_go() {
     apply(&mut store, &[despawn(7), despawn(8)]);
     assert_eq!(store.live_entity_count(), 0);
     assert!(!store.is_live(id(7)) && !store.is_live(id(8)));
+}
+
+#[test]
+fn native_records_past_a_quota_refuse_only_the_writes_that_add_to_it() {
+    let pkgs = TestPackages::new();
+    let registry = pkgs.registry();
+    let (note, tag) = (pkgs.cid("test.base:note"), pkgs.cid("test.extra:tag"));
+    let (mut store, mut events) = (ComponentStore::new(), EventLog::new(1));
+    let mut commit = |store: &mut ComponentStore, commands: &[Command<'_>]| {
+        commit(store, &mut events, registry, commands)
+    };
+    let spawn = |component| Command::Spawn {
+        component,
+        payload: b"x",
+    };
+    commit(&mut store, &[spawn(note), spawn(tag), spawn(tag)]).expect("under every quota");
+    let refused = |result: HostResult<()>| {
+        let error = result.unwrap_err();
+        assert_eq!(error.code, FaultCode::Limit);
+        error.message
+    };
+    // Native records fill `test.base`'s quota past its limit.
+    store.account_external("test.base", id(100), MAX_PACKAGE_COMPONENT_BYTES);
+    assert!(refused(commit(&mut store, &[spawn(note)])).contains("for test.base"));
+    commit(&mut store, &[]).expect("a read-only invocation");
+    commit(&mut store, &[spawn(tag)]).expect("another package's quota");
+    let free = Command::Remove {
+        entity: id(1),
+        component: note,
+    };
+    commit(&mut store, &[free]).expect("freeing storage");
+    // And then the whole session's.
+    store.account_external("test.extra", id(200), MAX_SESSION_COMPONENT_BYTES);
+    assert!(refused(commit(&mut store, &[spawn(tag)])).contains("session"));
+    commit(&mut store, &[]).expect("a read-only invocation");
+    commit(&mut store, &[Command::Despawn { entity: id(2) }]).expect("freeing storage");
 }
