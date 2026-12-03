@@ -2,6 +2,7 @@
 //! take the IDs the installed registry gives them, its records share one ID space with mod
 //! entities and count against the shared quotas, and mods read them through public schemas.
 mod ids;
+mod reader;
 mod reads;
 
 use crate::fixtures::{EcologyPlugin, Inert, SEED, write_test_mod};
