@@ -9,15 +9,19 @@ use super::{ecology_app, install};
 use crate::{status, ticks};
 use bevy_app::App;
 use bevy_math::IVec3;
+use noumena_mod_host::package::Registry;
 use noumena_mod_host::{runtime::SystemStatus, storage::RECORD_OVERHEAD_BYTES};
 use noumena_mod_sdk::EntityId;
-use noumena_sim::ModStorage;
 use noumena_sim::ecology::{Animal, AnimalActivity, EcologyState, LifeId, Plant};
+use noumena_sim::{ModRuntime, ModStorage};
 use writer::{ANIMAL, PLANT, Write, Writer, animal_payload, plant_payload};
 
 /// Installs a writer and runs to the tick `at`. Gives `script` the ecology as that tick begins,
-/// and the writer, for the batch it submits; then runs the tick.
-fn write(at: u64, script: impl FnOnce(&EcologyState, &Writer) -> Vec<Write>) -> (App, Writer) {
+/// the writer and the registry, for the batch it submits; then runs the tick.
+fn write(
+    at: u64,
+    script: impl FnOnce(&EcologyState, &Writer, &Registry) -> Vec<Write>,
+) -> (App, Writer) {
     let writer = Writer {
         at,
         ..Writer::default()
@@ -25,7 +29,9 @@ fn write(at: u64, script: impl FnOnce(&EcologyState, &Writer) -> Vec<Write>) -> 
     let mut app = ecology_app();
     install(&mut app, true, Some(Box::new(writer.clone()))).expect("installed");
     ticks(&mut app, at - 1);
-    let batch = script(app.world().resource::<EcologyState>(), &writer);
+    let world = app.world();
+    let registry = world.resource::<ModRuntime>().packages().registry();
+    let batch = script(world.resource::<EcologyState>(), &writer, registry);
     *writer.batch.lock().unwrap() = batch;
     ticks(&mut app, 1);
     (app, writer)
@@ -65,7 +71,7 @@ fn mods_write_ecology_records_that_the_ecology_then_runs_as_its_own() {
         ..plant
     };
     let mut expected = None;
-    let (mut app, writer) = write(AT, |ecology, _| {
+    let (mut app, writer) = write(AT, |ecology, _, _| {
         let [(fed, a), (cleared, b), (traded, c)] = plants(ecology);
         let (&grazer, &animal) = ecology.animals().iter().next().expect("founders");
         let (fed_plant, sown) = (
@@ -161,7 +167,7 @@ fn mods_write_ecology_records_that_the_ecology_then_runs_as_its_own() {
 #[test]
 fn plants_may_trade_tiles_in_one_batch() {
     let mut swapped = None;
-    let (app, _) = write(1, |ecology, _| {
+    let (app, _) = write(1, |ecology, _, _| {
         let [(a, first), (b, second)] = plants(ecology);
         swapped = Some([(a, second.position), (b, first.position)]);
         let moved = |plant: Plant, position: IVec3| plant_payload(&Plant { position, ..plant });

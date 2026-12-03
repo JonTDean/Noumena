@@ -7,7 +7,8 @@ mod reader;
 mod reads;
 mod writes;
 
-use crate::fixtures::{EcologyPlugin, Inert, SEED, write_test_mod};
+use crate::fixtures::{EcologyPlugin, Inert, SEED};
+use crate::package::write_test_mod;
 use bevy_app::App;
 use bevy_ecs::prelude::Mut;
 use noumena_mod_host::{

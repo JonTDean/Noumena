@@ -4,6 +4,7 @@
 mod ecology;
 mod fixtures;
 mod halts;
+mod package;
 
 use bevy_app::App;
 use bevy_math::IVec3;

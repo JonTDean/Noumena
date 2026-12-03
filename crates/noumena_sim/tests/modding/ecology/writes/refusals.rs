@@ -50,7 +50,7 @@ fn batches_that_would_not_suit_the_ecology_are_refused_whole() {
         }),
     ];
     for (message, script) in cases {
-        let (app, _) = write(1, |ecology, _| [vec![note()], script(ecology)].concat());
+        let (app, _) = write(1, |ecology, _, _| [vec![note()], script(ecology)].concat());
         let refused = disabled(FaultCode::InvalidTransition, 1);
         assert_eq!(status(&app, "t.m:far"), refused, "{message}");
         let faults = &app.world().resource::<ModDiagnostics>().0;
