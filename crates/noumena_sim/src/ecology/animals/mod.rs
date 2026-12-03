@@ -116,8 +116,10 @@ impl EcologyState {
         self.herd.insert(id, animal);
     }
 
+    /// Removes a live animal from every index, its deadline included.
     pub(super) fn remove_animal(&mut self, id: LifeId) {
         let animal = self.herd.records.remove(&id).expect("a live animal");
+        self.herd.due.remove(&(animal.next_update, id));
         self.changed_at(animal.position);
         self.herd.index.remove(id);
         self.herd.leave(ChunkCoord::of(animal.position));
@@ -204,5 +206,9 @@ mod tests {
         assert!(state.take_record_changes().is_empty());
         assert_eq!(state.herd.density[&ChunkCoord::of(IVec3::ZERO)], 1);
         assert!(state.animals().keys().eq([&2]));
+        assert!(
+            state.herd.due.iter().all(|&(_, id)| id == 2),
+            "no stale deadline"
+        );
     }
 }
