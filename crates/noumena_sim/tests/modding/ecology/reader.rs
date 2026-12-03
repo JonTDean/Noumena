@@ -62,7 +62,7 @@ pub struct Reader {
 pub const READ_AT: u64 = 200;
 
 /// Pages through `scan`'s records within `bounds`.
-fn page(host: &dyn PlanHost, scan: &Scan, bounds: Option<Bounds>) -> HostResult<()> {
+pub fn page(host: &dyn PlanHost, scan: &Scan, bounds: Option<Bounds>) -> HostResult<()> {
     let key = DefinitionKey::Name(scan.component.into());
     let component = ComponentId(host.definitions(&[key])?[0].as_ref().unwrap().id);
     let (mut after, due, limit) = (EntityId::START, scan.due, scan.limit.unwrap_or(7));

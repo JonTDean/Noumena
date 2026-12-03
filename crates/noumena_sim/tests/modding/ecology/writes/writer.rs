@@ -1,6 +1,6 @@
 //! A native rule that submits one scripted batch from `t.m:far`, the first system of each tick,
-//! at a given tick; and ecology records as payloads of the public schemas.
-use super::super::reader::coord;
+//! at a given tick, then runs its scans; and ecology records as payloads of the public schemas.
+use super::super::reader::{Scan, coord, page};
 use noumena_mod_sdk::{
     Chunk, ComponentId, EntityId, Host, HostResult, MigrationHost, PlanHost, Rule,
     abi::Command,
@@ -21,12 +21,14 @@ pub enum Write {
     Despawn(u64),
 }
 
-/// Submits `batch` at the tick `at`, keeping the IDs of the entities it spawned.
+/// Submits `batch` at the tick `at`, keeping the IDs of the entities it spawned, then pages
+/// through `reads` in the same invocation.
 #[derive(Clone, Default)]
 pub struct Writer {
     pub at: u64,
     pub batch: Arc<Mutex<Vec<Write>>>,
     pub spawned: Arc<Mutex<Vec<u64>>>,
+    pub reads: Arc<Mutex<Vec<Scan>>>,
 }
 
 fn component(host: &dyn PlanHost, name: &str) -> HostResult<ComponentId> {
@@ -77,6 +79,9 @@ impl Rule for Writer {
         let receipt = host.submit(&commands)?;
         let spawned = receipt.spawned.iter().map(|entity| entity.get());
         self.spawned.lock().unwrap().extend(spawned);
+        for scan in self.reads.lock().unwrap().iter() {
+            page(&*host, scan, scan.bounds)?;
+        }
         Ok(state.to_vec())
     }
 

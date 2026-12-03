@@ -89,7 +89,8 @@ impl PlanHost for EngineAdapter {
     fn query(&self, query: Query) -> HostResult<Batch> {
         let (store, registry) = (&self.storage.components, self.packages.registry());
         if store.is_native(query.component) {
-            return native::reads::query(self.ecology.as_ref(), registry, query);
+            let (ecology, staged) = (self.ecology.as_ref(), self.staged.as_ref());
+            return native::reads::query(ecology, staged, registry, query);
         }
         match &self.staged {
             Some(txn) => txn.query(store, registry, query),
