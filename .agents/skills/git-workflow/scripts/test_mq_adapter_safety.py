@@ -91,3 +91,17 @@ class AdapterSafetyTests(unittest.TestCase):
         for payload, expected in [(pr, 'ready'), *variants]:
             provider = GitHubProvider(cfg, lambda args: json.dumps({'data': {'repository': {'pullRequest': payload}}}))
             self.assertEqual(provider.inspect_ci_and_gates({'branch': 'feat/x'}, 3, HEAD, BASE)['outcome'], expected)
+
+    def test_clone_restart_never_restarts_publisher_or_base_runs(self):
+        from unittest import mock
+        monitor = WoodpeckerMonitor({'repo_id': 1, 'restart_expired_clone_once': True},
+                                    'main', 'git.invalid', FakeHttp(lambda *a: {}))
+        detail = {'event': 'pull_request', 'workflows': [
+            {'name': 'ci', 'children': [{'name': 'clone'}, {'name': 'ci'}]}]}
+        with mock.patch('mq_woodpecker.is_first_clone_token_expiry', return_value=True):
+            self.assertTrue(monitor._restart_candidate(detail))
+            detail['event'] = 'push'
+            self.assertFalse(monitor._restart_candidate(detail))
+            detail['event'] = 'pull_request'
+            detail['workflows'][0]['children'].append({'name': 'main-image'})
+            self.assertFalse(monitor._restart_candidate(detail))

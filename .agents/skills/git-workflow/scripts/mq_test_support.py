@@ -115,4 +115,3 @@ class EngineFixture(ContextFixture):
             if row['state'] == target:
                 return row
         self.fail(f'did not reach {target}: {result}')
-

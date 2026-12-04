@@ -118,7 +118,15 @@ class WoodpeckerMonitor:
         self.http.request("POST", f"/repos/{self.repo_id}/pipelines/{number}")
 
     def _restart_candidate(self, detail):
-        return (self.wcfg.get("restart_expired_clone_once")
+        flows = detail.get("workflows") or []
+        check_only = bool(flows) and all(
+            flow.get("name") in {"ci", "dco", "branch-dco"}
+            and bool(flow.get("children"))
+            and all(step.get("name") in {"fetch-main", "clone", "ci", "dco"}
+                    for step in flow["children"])
+            for flow in flows)
+        return (self.wcfg.get("restart_expired_clone_once") and check_only
+                and detail.get("event") == "pull_request"
                 and is_first_clone_token_expiry(self.http, self.repo_id, detail, self.forge_host))
 
     def duplicate_push_candidates(self, branch, head_sha):
