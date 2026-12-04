@@ -83,6 +83,11 @@ pub trait PlanHost {
 }
 pub trait Host: PlanHost {
     fn events(&self, query: EventQuery) -> HostResult<Vec<Event>>;
+    /// The packed tile at each of `positions` (see [`Command::Terrain`]), as the invocation's own
+    /// submitted batches leave it over the committed terrain. Every position must lie in a chunk
+    /// of the system's footprint, else the read faults with `Footprint`; outside a planned
+    /// tick's run, as a package initializes, terrain is `Unavailable`. At most
+    /// [`crate::abi::MAX_RECORDS`] positions a call.
     fn terrain(&self, positions: &[Coord]) -> HostResult<Vec<u32>>;
     fn spatial(&self, queries: &[SpatialQuery]) -> HostResult<Vec<Batch>>;
     fn paths(&self, requests: &[PathRequest]) -> HostResult<Vec<PathOutcome>>;

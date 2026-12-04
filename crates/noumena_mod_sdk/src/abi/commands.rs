@@ -19,6 +19,12 @@ pub enum Command<'a> {
         entity: EntityId,
         component: ComponentId,
     },
+    /// Writes the packed tile `tile` at `position`, a tile in a chunk of the footprint the
+    /// system declared as it planned. Bits, from least significant: material 12, shape 4,
+    /// liquid kind 2, liquid depth 3, flags 11. The material must be one the world holds and
+    /// the shape one it knows; a liquid depth only with water, and water only with a depth;
+    /// magma and the flags are reserved and must be clear. Anything else refuses the batch.
+    /// Outside a planned tick's run, as a package initializes, terrain is unavailable.
     Terrain {
         position: Coord,
         tile: u32,
