@@ -73,7 +73,7 @@ class QueueEngine:
                 if result['outcome'] != 'queued-native':
                     self.block(item, make_blocker('ambiguous-state', 'native enrollment not confirmed; inspect auto-merge state'))
                     return
-                item['state'] = 'queued-native'
+                item.update(state='queued-native', native_owned=True)
             else:
                 self.block(item, make_blocker('ambiguous-state', 'merge not confirmed; never replay automatically'))
                 return
@@ -142,13 +142,22 @@ class QueueEngine:
         self.recover(item)
 
     def inspect(self, item):
-        if not self.current_refs(item):
-            return
-        if item['state'] != 'queued-native' and not self.base_current(item):
+        if item.get('native_owned') or item['state'] == 'queued-native':
+            item['native_owned'] = True
+            pr = self.provider.find_pr(item['branch'], item['pr_number'])
+            if not self.identity_ok(item, pr):
+                raise QueueError('owned native PR identity changed')
+            if pr['merged']:
+                self.accept_merge(item, pr)
+                return
+            # The numbered PR owns the integration; its source ref may be deleted.
+        elif not self.current_refs(item) or not self.base_current(item):
             return
         result = self.provider.inspect_ci_and_gates(item, item['pr_number'], item['head_sha'], item['base_sha'])
         outcome = result['outcome']
         if outcome == 'blocked':
+            if result['blocker']['kind'] == 'native-evicted':
+                item['native_owned'] = False
             self.block(item, result['blocker'])
         elif outcome == 'merged':
             if item['state'] != 'queued-native':
@@ -170,7 +179,7 @@ class QueueEngine:
         elif outcome in ('ready', 'native-ready'):
             item.update(state='ready-to-merge', native=outcome == 'native-ready')
         elif outcome == 'queued-native':
-            item['state'] = 'queued-native'
+            item.update(state='queued-native', native_owned=True)
         elif outcome == 'outdated':
             raise QueueError('provider and Git disagree about current base')
         elif outcome == 'waiting' and getattr(self.provider, 'wp', None) and result.get('detail', {}).get('pipeline'):
@@ -225,7 +234,7 @@ class QueueEngine:
                 elif item['state'] == 'waiting-base-ci':
                     result = self.provider.inspect_post_merge_base(item['merge_commit_sha'])
                     if result['outcome'] == 'ready':
-                        item['state'] = 'merged'
+                        item.update(state='merged', native_owned=False)
                     elif result['outcome'] == 'blocked':
                         self.block(item, result['blocker'])
             except (QueueError, OSError, ValueError, KeyError) as exc:

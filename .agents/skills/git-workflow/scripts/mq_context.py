@@ -125,7 +125,7 @@ class QueueContext:
             if not item:
                 raise QueueError('unknown item ID')
             if action == 'cancel':
-                if item.get('pending') or item.get('merge_commit_sha') or item['state'] == 'queued-native':
+                if item.get('pending') or item.get('merge_commit_sha') or item.get('native_owned') or item['state'] == 'queued-native':
                     raise QueueError('cannot cancel unresolved remote operation or merged/native item')
                 if item['state'] not in ('queued', 'blocked', 'waiting-ci', 'ready-to-merge'):
                     raise QueueError('item cannot be canceled in this state')
@@ -138,6 +138,8 @@ class QueueContext:
                     item['state'] = item['pending']['resume_state']
                 elif item.get('merge_commit_sha'):
                     item['state'] = 'waiting-base-ci'
+                elif item.get('native_owned'):
+                    item['state'] = 'queued-native'
                 elif item.get('head_sha') and item.get('phase') == 'publish':
                     item['state'] = 'waiting-ci' if item.get('pr_number') else 'preparing'
                 else:

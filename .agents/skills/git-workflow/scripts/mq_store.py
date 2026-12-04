@@ -159,7 +159,7 @@ class QueueStore:
 def next_actionable_item(ledger, policy="strict-serial"):
     by_id = {i["id"]: i for i in ledger["items"]}
     for item in ledger["items"]:
-        if item["state"] == "blocked" and (item.get("merge_commit_sha")
+        if item["state"] == "blocked" and (item.get("merge_commit_sha") or item.get("native_owned")
                 or (item.get("pending") or {}).get("action") in ("merge", "native")):
             return None, item
     for item in ledger["items"]:
