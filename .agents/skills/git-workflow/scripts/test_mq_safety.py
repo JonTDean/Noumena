@@ -53,3 +53,29 @@ class GitSafetyTests(GitFixture, unittest.TestCase):
         self.assertIsNone(blocker)
         for branch in ('feat/owner', 'feat/unrelated'):
             self.assertEqual(self.git('rev-parse', branch), before)
+
+    def rewrite_chain(self):
+        other = self.root / 'redirect.git'
+        self.git('clone', '--bare', '-q', str(self.remote), str(other))
+        self.git('config', f'url.{self.remote}.insteadOf', 'queue-short')
+        self.git('config', f'url.{other}.insteadOf', str(self.remote))
+        self.git('remote', 'set-url', 'origin', 'queue-short')
+        self.assertEqual(self.git('remote', 'get-url', 'origin'), str(self.remote))
+        self.assertEqual(self.git('remote', 'get-url', '--push', 'origin'), str(self.remote))
+        return other
+
+    def test_read_rejects_a_second_literal_url_rewrite(self):
+        from mq_config import QueueError
+        other = self.rewrite_chain()
+        self.git('update-ref', 'refs/heads/only-redirect', self.git('rev-parse', 'HEAD'), cwd=other)
+        with self.assertRaises(QueueError):
+            mq_git.remote_branch_head(self.repo, str(self.remote), 'only-redirect')
+
+    def test_push_rejects_a_second_literal_url_rewrite(self):
+        from mq_config import QueueError
+        other = self.rewrite_chain()
+        with self.assertRaises(QueueError):
+            mq_git.push_synced_head(self.repo, str(self.remote), 'feat/redirect',
+                                    self.git('rev-parse', 'HEAD'), None)
+        for target in (self.remote, other):
+            self.assertEqual(self.git('for-each-ref', '--format=%(refname)', 'refs/heads/feat/', cwd=target), '')

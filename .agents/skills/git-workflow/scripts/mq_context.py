@@ -9,7 +9,7 @@ import re
 from urllib.parse import urlsplit
 
 from mq_config import QueueError, git_common_dir, resolve_state_dir, validate_item_spec
-from mq_git import remote_branch_head, resolve_commit, run_git
+from mq_git import ensure_no_url_rewrites, remote_branch_head, resolve_commit, run_git
 from mq_store import QueueStore
 
 
@@ -18,6 +18,7 @@ def digest(value):
 
 
 def resolve_destination(repo, config):
+    ensure_no_url_rewrites(repo)
     remote = config['remote']
     if remote == 'local' or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]*', remote):
         raise QueueError('remote must be a configured Git remote name')

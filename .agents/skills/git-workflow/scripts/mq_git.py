@@ -17,6 +17,8 @@ GIT_OP_MARKERS = ("MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "BISECT_LOG",
 
 
 def run_git(repo, *args, check=True, env_extra=None):
+    if args and args[0] in ("fetch", "push", "ls-remote"):
+        ensure_no_url_rewrites(repo)
     env = dict(os.environ, GIT_TERMINAL_PROMPT="0", GIT_EDITOR="true")
     if env_extra:
         env.update(env_extra)
@@ -28,6 +30,15 @@ def run_git(repo, *args, check=True, env_extra=None):
         msg = proc.stderr.strip() or proc.stdout.strip() or f"git {args[0]} failed"
         raise QueueError(f"git {args[0]} failed (exit {proc.returncode}); inspect locally")
     return proc
+
+
+def ensure_no_url_rewrites(repo):
+    """A resolved URL is not transport-stable when Git can rewrite it again."""
+    result = run_git(repo, "config", "--get-regexp", r"^url\..*\.(insteadof|pushinsteadof)$", check=False)
+    if result.returncode == 0:
+        raise QueueError("Git URL rewrites are incompatible with pinned queue transport")
+    if result.returncode != 1:
+        raise QueueError("cannot verify Git URL rewrite configuration")
 
 
 def resolve_commit(repo, ref):

@@ -34,3 +34,9 @@ class ContextTests(ContextFixture, unittest.TestCase):
         self.assertEqual(first.store.state_dir, second.store.state_dir)
         first.enqueue({'branch': 'feat/one'})
         self.assertEqual(len(second.status()['items']), 1)
+
+    def test_binding_rejects_url_rewrites_before_transport(self):
+        self.git('config', f'url.{self.remote}.insteadOf', 'queue-short')
+        self.git('remote', 'set-url', 'origin', 'queue-short')
+        with self.assertRaisesRegex(mq_config.QueueError, 'rewrite'):
+            self.context()
