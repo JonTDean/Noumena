@@ -13,7 +13,7 @@ mod terrain;
 mod work;
 pub(crate) use lease::Lease;
 pub(crate) use native::{declare, register};
-pub(crate) use paths::PathCaps;
+pub use paths::PathCaps;
 pub(crate) use terrain::Footprints;
 pub(crate) use work::Grant;
 pub use work::SpatialCaps;

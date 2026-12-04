@@ -1,6 +1,7 @@
 //! Mods search paths through the terrain as their batch leaves it, inside the footprint each
 //! system declares: what the engine's own map finds over the same tiles, the route's steps after
 //! the start and at most as many as asked, and a budget of nodes no search outruns.
+mod caps;
 mod refusals;
 mod walker;
 

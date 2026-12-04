@@ -2,15 +2,17 @@
 //! holds. A domain's map is admitted once for each terrain generation of the open transaction,
 //! charged the domain's volume in tile credits against the system's and the session's caps
 //! before it is built, and held, the oldest given up first, within the invocation's working set.
+use bevy_ecs::prelude::Resource;
 use noumena_mod_sdk::{FaultCode, HostError, HostResult};
 use noumena_navigation::{MapError, NavigationMap};
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
 /// Domain tile credits allowed one system's invocation and all systems in a tick; the bytes one
-/// map may hold as it is built; and the bytes of the maps one invocation holds. The default
-/// holds the design's caps.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// map may hold as it is built; and the bytes of the maps one invocation holds. A hook for
+/// tests to reach the caps, as `SpatialCaps` is: every peer runs the default, the design's.
+#[doc(hidden)]
+#[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PathCaps {
     pub system: u64,
     pub session: u64,

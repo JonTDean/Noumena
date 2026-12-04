@@ -7,13 +7,13 @@ mod adapter;
 mod halt;
 mod preflight;
 
-pub use adapter::{EngineAdapter, ModStorage, SpatialCaps};
+pub use adapter::{EngineAdapter, ModStorage, PathCaps, SpatialCaps};
 pub use halt::{MAX_MOD_DIAGNOSTICS, ModDiagnostics, ModWatchdog, mods_halted};
 pub(crate) use preflight::admit;
 
 use crate::ecology::{BaseSpecies, EcologyState};
 use crate::{SimTickSchedule, StateHashAppExt, WorldSet, tick::SimDriver};
-use adapter::{Grant, Lease};
+use adapter::{Footprints, Grant, Lease};
 use bevy_app::{App, Plugin};
 use bevy_ecs::prelude::*;
 use bevy_math::IVec3;
@@ -78,6 +78,7 @@ impl Plugin for ModPlugin {
         );
         app.init_resource::<ModDiagnostics>()
             .init_resource::<SpatialCaps>()
+            .init_resource::<PathCaps>()
             .configure_sets(SimTickSchedule, order.chain())
             .add_systems(
                 SimTickSchedule,
@@ -116,11 +117,8 @@ pub fn install_mods(
     }
     world.insert_resource(storage);
     let faults = {
-        let grant = Grant {
-            caps: caps(world),
-            ..Grant::default()
-        };
-        let mut lease = Lease::take(world, packages.clone(), tick, true, Arc::new(grant));
+        let grant = Arc::new(grant(world, None));
+        let mut lease = Lease::take(world, packages.clone(), tick, true, grant);
         let faults = runtime.initialize(&mut lease.slot, tick);
         faults.expect("the leased host is in its slot")
     };
@@ -140,10 +138,17 @@ pub fn install_mods(
     Ok(faults)
 }
 
-/// The caps on spatial work a pass is granted: the world's, the design's unless a test lowers
-/// them.
-fn caps(world: &World) -> SpatialCaps {
-    world.get_resource().copied().unwrap_or_default()
+/// A pass's grant of `footprints`, under the world's caps on spatial work and paths: the
+/// design's unless a test lowers them.
+fn grant(world: &World, footprints: Option<Footprints>) -> Grant {
+    let caps = world.get_resource().copied().unwrap_or_default();
+    let paths = world.get_resource().copied().unwrap_or_default();
+    Grant {
+        footprints,
+        caps,
+        paths,
+        ..Grant::default()
+    }
 }
 
 /// Plans every enabled mod system for `tick`, or `None` without mods. `run_tick` refuses a
@@ -168,13 +173,9 @@ pub(crate) fn commit(world: &mut World, pass: PlanPass) {
     };
     let footprints = pass.footprints().iter();
     let footprints = footprints.map(|(system, declared)| (system.clone(), chunks(declared)));
-    let (footprints, caps) = (Some(footprints.collect()), caps(world));
+    let grant = Arc::new(grant(world, Some(footprints.collect())));
     let mut mods = world.resource_mut::<ModRuntime>();
-    mods.grant = Arc::new(Grant {
-        footprints,
-        caps,
-        ..Grant::default()
-    });
+    mods.grant = grant;
     let planned = mods.runtime.commit_plan(pass);
     mods.planned = Some(planned.expect("the next tick's plan, with none partly run"));
     mods.next = tick.saturating_add(1);

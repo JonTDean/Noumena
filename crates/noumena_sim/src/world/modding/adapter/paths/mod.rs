@@ -8,7 +8,7 @@ use super::EngineAdapter;
 use bevy_math::IVec3;
 use ledger::Domain;
 pub(crate) use ledger::Maps;
-pub(crate) use ledger::PathCaps;
+pub use ledger::PathCaps;
 use noumena_mod_sdk::{
     Bounds, Coord, FaultCode, HostError, HostResult, PathOutcome, PathRequest, guest::checks,
 };
