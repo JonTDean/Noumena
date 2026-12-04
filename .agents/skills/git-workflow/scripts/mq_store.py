@@ -41,12 +41,13 @@ def atomic_write_json(path, payload):
 
 
 class QueueStore:
-    def __init__(self, state_dir):
+    def __init__(self, state_dir, create=True):
         self.state_dir = Path(state_dir)
-        self.state_dir.mkdir(parents=True, exist_ok=True)
-        os.chmod(self.state_dir, 0o700)
         self.checkpoints_dir = self.state_dir / "checkpoints"
-        self.checkpoints_dir.mkdir(exist_ok=True)
+        if create:
+            self.state_dir.mkdir(parents=True, exist_ok=True)
+            os.chmod(self.state_dir, 0o700)
+            self.checkpoints_dir.mkdir(exist_ok=True)
         self.ledger_path = self.state_dir / "ledger.json"
 
     @contextmanager
@@ -83,6 +84,8 @@ class QueueStore:
             os.close(fd)
 
     def is_runner_active(self):
+        if not (self.state_dir / "runner.lock").exists():
+            return False
         try:
             with self.runner_lock():
                 return False

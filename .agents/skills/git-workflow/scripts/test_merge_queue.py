@@ -45,3 +45,8 @@ class CliTests(ContextFixture, unittest.TestCase):
             code = merge_queue.run_bounded(engine, max_steps=2, poll_seconds=0, max_seconds=1)
         self.assertEqual(code, 4)
         self.assertEqual(engine.step.call_count, 2)
+
+    def test_readonly_status_does_not_create_queue(self):
+        result = self.cli('status')
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertFalse((self.repo / '.git/merge-queue').exists())

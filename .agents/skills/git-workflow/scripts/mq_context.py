@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Bound queue identity and immutable intake; no forge mutations."""
 import copy
+from contextlib import nullcontext
 import hashlib
 import json
 from pathlib import Path
@@ -44,21 +45,22 @@ def remote_identity(repo, config):
 
 
 class QueueContext:
-    def __init__(self, repo, config):
+    def __init__(self, repo, config, readonly=False):
         self.repo = Path(repo).resolve()
         self.config = copy.deepcopy(config)
         self.identity = {'common_dir': str(git_common_dir(repo)), 'config': digest(config),
                          'destination': remote_identity(repo, config), 'base': config['base_branch']}
-        self.store = QueueStore(resolve_state_dir(repo, config['base_branch']))
+        self.store = QueueStore(resolve_state_dir(repo, config['base_branch']), create=not readonly)
         self.worktree = self.store.state_dir / 'worktree'
-        with self.store.ledger_lock():
+        with (nullcontext() if readonly else self.store.ledger_lock()):
             ledger = self.store.load_ledger()
             if ledger.get('identity') and ledger['identity'] != self.identity:
                 raise QueueError('queue identity changed; inspect old queue before using different config/destination')
             if not ledger.get('identity') and ledger['items']:
                 raise QueueError('legacy queue has no identity; inspect before migration')
             ledger['identity'] = self.identity
-            self.store.save_ledger(ledger)
+            if not readonly:
+                self.store.save_ledger(ledger)
 
     def pin(self, spec):
         spec = dict(spec)
@@ -75,6 +77,7 @@ class QueueContext:
         if not source:
             raise QueueError('feature branch does not exist')
         spec['source_sha'] = resolve_commit(self.repo, source)
+        spec['title'] = spec.get('title') or run_git(self.repo, 'log', '-1', '--format=%s', spec['source_sha']).stdout.strip()
         if remote:
             from mq_git import is_ancestor
             if not is_ancestor(self.repo, remote, spec['source_sha']):
@@ -102,8 +105,7 @@ class QueueContext:
         return self.store.enqueue_manifest({'items': pinned, 'chain': chain}, self.config)
 
     def status(self):
-        with self.store.ledger_lock():
-            ledger = self.store.load_ledger()
+        ledger = self.store.load_ledger()  # Atomic replace gives a complete snapshot without a writer lock.
         return {**ledger, 'runner_active': self.store.is_runner_active()}
 
     def manage(self, item_id, action):

@@ -141,7 +141,7 @@ def load_config(repo, state_dir=None, overrides=None):
                            ("queue_policy", QUEUE_POLICIES), ("default_sync_mode", SYNC_MODES)):
         if cfg[field] not in allowed:
             raise QueueError(f"unsupported {field}: {cfg[field]!r}")
-    if not SAFE_REF.match(cfg["base_branch"]) or ".." in cfg["base_branch"]:
+    if not valid_branch(cfg["base_branch"]):
         raise QueueError(f"invalid base_branch: {cfg['base_branch']!r}")
     if cfg["conventional_title_pattern"]:
         re.compile(cfg["conventional_title_pattern"])
@@ -160,11 +160,17 @@ def _check_hex40(value, label):
     return value
 
 
+def valid_branch(branch):
+    return (isinstance(branch, str) and SAFE_REF.fullmatch(branch)
+            and subprocess.run(["git", "check-ref-format", f"refs/heads/{branch}"],
+                               capture_output=True).returncode == 0)
+
+
 def validate_item_spec(spec, config, known_ids):
     if not isinstance(spec, dict):
         raise QueueError("queue item must be an object")
     branch = spec.get("branch")
-    if not isinstance(branch, str) or not SAFE_REF.match(branch) or ".." in branch or branch.startswith("-"):
+    if not valid_branch(branch) or branch.startswith("-"):
         raise QueueError(f"invalid branch name: {branch!r}")
     if branch == config["base_branch"]:
         raise QueueError("cannot enqueue base_branch into itself")

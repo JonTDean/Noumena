@@ -59,6 +59,12 @@ class QueueConfigTests(unittest.TestCase):
             os.environ.clear()
             os.environ.update(old_env)
 
+    def test_ref_syntax_rejects_git_invalid_names(self):
+        cfg = mq_config.DEFAULT_CONFIG
+        for branch in ('feat/.hidden', 'feat/end.', 'feat/name.lock', 'feat//nested'):
+            with self.subTest(branch=branch), self.assertRaises(mq_config.QueueError):
+                mq_config.validate_item_spec({'branch': branch}, cfg, set())
+
 
 if __name__ == "__main__":
     unittest.main()

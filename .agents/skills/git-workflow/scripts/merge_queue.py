@@ -87,7 +87,7 @@ def main(argv=None):
                   'config_digest': digest(cfg), 'destination_digest': identity,
                   'queue_policy': cfg['queue_policy'], 'connectivity': 'not-queried'})
             return 0
-        context = QueueContext(args.repo, cfg)
+        context = QueueContext(args.repo, cfg, readonly=args.command == 'status')
         if args.command == 'enqueue':
             spec = {k: v for k, v in vars(args).items() if k not in ('repo', 'command', 'mechanical') and v is not None}
             spec['mechanical_paths'] = args.mechanical
