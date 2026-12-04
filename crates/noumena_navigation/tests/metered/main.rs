@@ -50,6 +50,36 @@ fn a_map_holds_what_its_meter_charges_and_is_refused_one_byte_short_of_its_peak(
 }
 
 #[test]
+fn a_build_that_peaks_as_it_links_its_last_portal_is_refused_one_byte_short() {
+    // Floor pairs across the chunk boundary at x = 31/32 on every other row: 128 single-tile
+    // regions, each linked to its pair alone.
+    let mut world = Terrain::new(IVec3::new(31, 0, 0), IVec3::new(32, 127, 1));
+    let tiles: Vec<_> = (0..64)
+        .flat_map(|y| [31, 32].map(|x| IVec3::new(x, 2 * y, 1)))
+        .collect();
+    for &tile in &tiles {
+        world.set(tile, Shape::Floor);
+    }
+    let map = world.map();
+    // 2 x 128 x 2 tiles; eight chunks of two levels, a revision each; 128 regions in a vector of
+    // 128; and one portal each, in a vector of four.
+    let (dense, revisions) = (512 * (1 + 4), 16 * size_of::<(IVec3, u64)>());
+    let (regions, portals) = (128 * 40, 128 * 4 * 32);
+    assert_eq!(map.logical_bytes(), dense + revisions + regions + portals);
+    // Labelling held at most the search stack and both buffers of the regions' vector as it grew
+    // from 64 to 128, 12,288 + 7,680 bytes: less than the regions and portals it ends with.
+    assert_eq!(map.peak_bytes(), map.logical_bytes());
+    let peak = map.peak_bytes();
+    let held = within(&mut world, peak).expect("within its peak");
+    let portals = |m: &NavigationMap, p| m.portals_from(p).collect::<Vec<_>>();
+    for &tile in &tiles {
+        assert_eq!(portals(&held, tile).len(), 1, "{tile}");
+        assert_eq!(portals(&held, tile), portals(&map, tile), "{tile}");
+    }
+    assert_eq!(within(&mut world, peak - 1).err(), Some(MapError::Memory));
+}
+
+#[test]
 fn staged_shapes_build_the_map_the_written_terrain_would() {
     // A floor across the boundary, broken by a solid tile a write will open.
     let (mut world, a, b) = pair();
