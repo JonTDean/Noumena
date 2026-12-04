@@ -22,11 +22,19 @@ pub(super) fn write(
     at: u64,
     script: impl FnOnce(&EcologyState, &Writer, &Registry) -> Vec<Write>,
 ) -> (App, Writer) {
+    write_in(ecology_app(), at, script)
+}
+
+/// Writes as [`write`] does, in `app`.
+pub(super) fn write_in(
+    mut app: App,
+    at: u64,
+    script: impl FnOnce(&EcologyState, &Writer, &Registry) -> Vec<Write>,
+) -> (App, Writer) {
     let writer = Writer {
         at,
         ..Writer::default()
     };
-    let mut app = ecology_app();
     install(&mut app, true, Some(Box::new(writer.clone()))).expect("installed");
     ticks(&mut app, at - 1);
     let world = app.world();

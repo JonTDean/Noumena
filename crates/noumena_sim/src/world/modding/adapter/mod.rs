@@ -15,7 +15,7 @@ pub(crate) use lease::Lease;
 pub(crate) use native::{declare, register};
 pub(crate) use terrain::Footprints;
 pub(crate) use work::Grant;
-pub(crate) use work::SpatialCaps;
+pub use work::SpatialCaps;
 
 use crate::ecology::EcologyState;
 use bevy_ecs::prelude::Resource;

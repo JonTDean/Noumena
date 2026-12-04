@@ -1,12 +1,13 @@
 //! What a committed plan grants its tick's mod systems: each system's terrain footprint, and
 //! spatial work, counted against the design's caps per call, per system and per session.
 use super::Footprints;
+use bevy_ecs::prelude::Resource;
 use noumena_mod_sdk::{FaultCode, HostError, HostResult};
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
 /// Spatial bucket and candidate visits allowed per call, per system invocation and per session
-/// in a tick. The default holds the design's caps.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// in a tick. The default holds the design's caps; read as each pass is leased.
+#[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SpatialCaps {
     pub call: u64,
     pub system: u64,

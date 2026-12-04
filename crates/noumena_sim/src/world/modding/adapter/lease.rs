@@ -32,7 +32,10 @@ impl<'w> Lease<'w> {
     ) -> Self {
         let info = world_info(world);
         let seed = world.resource::<SimSeed>().0;
-        let caps = SpatialCaps::default();
+        let caps = world
+            .get_resource::<SpatialCaps>()
+            .copied()
+            .unwrap_or_default();
         // Check both before taking either, so a missing one never strands the other.
         let materials = world.contains_resource::<MaterialRegistry>();
         assert!(

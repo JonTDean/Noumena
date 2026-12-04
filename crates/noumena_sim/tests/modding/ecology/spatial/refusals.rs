@@ -1,11 +1,50 @@
 //! Searches the host refuses, each faulting the system that made it: one of a component that
-//! holds no places, of edible animals, or within empty bounds.
-use super::super::writes::{write, writer::ANIMAL, writer::PLANT};
+//! holds no places, of edible animals, within empty bounds, or past the work allowed one call,
+//! one system's invocation or all systems in a tick.
+use super::super::ecology_app;
+use super::super::writes::writer::{ANIMAL, PLANT, Write, plant_payload};
+use super::super::writes::{plants as plants_not_due, write_in};
 use super::search::Search;
 use crate::{disabled, status};
 use bevy_math::IVec3;
+use noumena_mod_host::runtime::SystemStatus;
 use noumena_mod_sdk::{Bounds, FaultCode};
-use noumena_sim::ModDiagnostics;
+use noumena_sim::ecology::{EcologyState, Plant};
+use noumena_sim::{ModDiagnostics, SpatialCaps};
+use noumena_world::ChunkCoord;
+use std::collections::BTreeSet;
+
+/// What became of `t.m:far` and `t.m:sow`, and the last fault's message.
+type Outcome = ([Option<SystemStatus>; 2], String);
+
+/// A batch for `t.m:far` to submit, made from the ecology as it runs.
+type Batch = fn(&EcologyState) -> Vec<Write>;
+
+fn none(_: &EcologyState) -> Vec<Write> {
+    Vec::new()
+}
+
+/// Stages the first plant not yet due as it is.
+fn restage(ecology: &EcologyState) -> Vec<Write> {
+    let [(id, plant)] = plants_not_due(ecology, 1);
+    vec![Write::Put(id, PLANT, plant_payload(&plant))]
+}
+
+/// Runs `searches` at the tick 1 under `caps`, once `t.m:far` has submitted `batch`.
+fn run(caps: SpatialCaps, searches: Vec<Search>, batch: Batch) -> Outcome {
+    let mut app = ecology_app();
+    app.insert_resource(caps);
+    let (app, _) = write_in(app, 1, |ecology, writer, _| {
+        *writer.searches.lock().unwrap() = searches;
+        batch(ecology)
+    });
+    let faults = &app.world().resource::<ModDiagnostics>().0;
+    let message = faults
+        .back()
+        .map_or(String::new(), |fault| fault.message.clone());
+    let statuses = ["t.m:far", "t.m:sow"].map(|system| status(&app, system));
+    (statuses, message)
+}
 
 #[test]
 fn malformed_searches_fault_their_system() {
@@ -35,13 +74,104 @@ fn malformed_searches_fault_their_system() {
         }),
     ];
     for (message, code, search) in cases {
-        let (app, _) = write(1, |_, writer, _| {
-            *writer.searches.lock().unwrap() = vec![search];
-            Vec::new()
-        });
-        assert_eq!(status(&app, "t.m:far"), disabled(code, 1), "{message}");
-        let faults = &app.world().resource::<ModDiagnostics>().0;
-        let fault = faults.back().map_or("", |fault| fault.message.as_str());
+        let ([far, _], fault) = run(SpatialCaps::default(), vec![search], none);
+        assert_eq!(far, disabled(code, 1), "{message}");
         assert!(fault.contains(message), "{message}: {fault}");
+    }
+}
+
+#[test]
+fn searches_work_up_to_each_cap_and_no_further() {
+    // A search of the whole world probes each occupied bucket and visits every plant, in one
+    // page: `v` visits in all.
+    let app = ecology_app();
+    let ecology = app.world().resource::<EcologyState>();
+    let plants = ecology.plants();
+    let chunk = |p: &Plant| ChunkCoord::of(p.position);
+    let buckets: BTreeSet<_> = plants.values().map(chunk).collect();
+    let v = (buckets.len() + plants.len()) as u64;
+    assert!(plants.len() < 4096, "one page");
+    let whole = |system| Search {
+        system,
+        limit: 4096,
+        ..Search::new(PLANT, IVec3::ZERO, u32::MAX)
+    };
+    // A search of one plant's tile probes its chunk alone and visits each plant in it.
+    let [(_, plant)] = plants_not_due(ecology, 1);
+    let tile = Search {
+        limit: 4096,
+        ..Search::new(PLANT, plant.position, 0)
+    };
+    let t = 1 + plants
+        .values()
+        .filter(|p| chunk(p) == chunk(&plant))
+        .count() as u64;
+    let caps = |call, system, session| SpatialCaps {
+        call,
+        system,
+        session,
+    };
+    let (enabled, limited) = (Some(SystemStatus::Enabled), disabled(FaultCode::Limit, 1));
+    let (far, sow, wide) = (whole("t.m:far"), whole("t.m:sow"), u64::MAX);
+    let (none, restage): (Batch, Batch) = (none, restage);
+    let cases = [
+        // Each cap reached exactly; each system's work starts afresh.
+        (
+            caps(v, v, 2 * v),
+            vec![far.clone(), sow.clone()],
+            none,
+            [enabled, enabled],
+        ),
+        (
+            caps(v - 1, wide, wide),
+            vec![far.clone()],
+            none,
+            [limited, enabled],
+        ),
+        (
+            caps(t, wide, wide),
+            vec![tile.clone()],
+            none,
+            [enabled, enabled],
+        ),
+        (
+            caps(t - 1, wide, wide),
+            vec![tile],
+            none,
+            [limited, enabled],
+        ),
+        (
+            caps(v + 1, wide, wide),
+            vec![far.clone()],
+            restage,
+            [enabled, enabled],
+        ),
+        // Staging a plant as it was adds a visit; its committed record is visited and passed
+        // over.
+        (
+            caps(v, wide, wide),
+            vec![far.clone()],
+            restage,
+            [limited, enabled],
+        ),
+        // A system's calls share its cap; all systems share the session's.
+        (
+            caps(v, 2 * v - 1, wide),
+            vec![far.clone(), far.clone()],
+            none,
+            [limited, enabled],
+        ),
+        (
+            caps(v, v, 2 * v - 1),
+            vec![far, sow],
+            none,
+            [enabled, limited],
+        ),
+    ];
+    for (caps, searches, batch, expected) in cases {
+        let (statuses, fault) = run(caps, searches, batch);
+        assert_eq!(statuses, expected, "{caps:?}: {fault}");
+        let refused = expected.contains(&limited);
+        assert_eq!(fault.contains("spatial work"), refused, "{caps:?}: {fault}");
     }
 }
