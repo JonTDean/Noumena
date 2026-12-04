@@ -20,7 +20,7 @@ fn staged_in(edits: usize, at: IVec3) -> (bool, usize) {
         looked.set(looked.get() + 1);
         position == coord(at)
     };
-    let unstaged = unstaged((&list, &staged_at), bounds, (8, LO, HI));
+    let unstaged = unstaged((&list, &staged_at), bounds, (LO, HI));
     (!unstaged, looked.get())
 }
 

@@ -68,14 +68,14 @@ fn covers(footprint: Option<&BTreeSet<ChunkCoord>>, lo: IVec3, hi: IVec3) -> boo
 /// A batch's terrain edits, and whether it stages a tile at a position.
 type Staged<'a> = (&'a [(Coord, u32)], &'a dyn Fn(Coord) -> bool);
 
-/// Whether no edit staged in `edits` lies in `bounds`, the domain of `volume` tiles `lo..=hi`:
-/// looking at its tiles or the edits, whichever are fewer, so at most the tiles its admission
-/// charges.
-fn unstaged(
-    (edits, staged): Staged,
-    bounds: Bounds,
-    (volume, lo, hi): (u64, IVec3, IVec3),
-) -> bool {
+/// Whether no edit staged in `edits` lies in `bounds`, the domain `lo..=hi`: looking at its
+/// tiles or the edits, whichever are fewer, so at most the tiles its admission charges.
+fn unstaged((edits, staged): Staged, bounds: Bounds, (lo, hi): (IVec3, IVec3)) -> bool {
+    let sides = (hi - lo + IVec3::ONE).to_array();
+    let volume: u64 = sides
+        .map(|side| u64::from(side.unsigned_abs()))
+        .iter()
+        .product();
     if edits.len() as u64 <= volume {
         return !edits.iter().any(|&(position, _)| bounds.contains(position));
     }
@@ -134,7 +134,7 @@ impl EngineAdapter {
         for (request, (domain, volume, lo, hi)) in requests.iter().zip(domains) {
             let (caps, session) = (self.grant.paths, &self.grant.tiles);
             let admitted = maps.admit((domain, volume, generation), caps, session, |limit| {
-                let committed = unstaged(edits, request.bounds, (volume, lo, hi));
+                let committed = unstaged(edits, request.bounds, (lo, hi));
                 let kept = committed.then(|| cache.map(&domain, &store)).flatten();
                 if let Some(map) = kept {
                     // As a build would be, within its peak.
