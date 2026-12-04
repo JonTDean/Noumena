@@ -133,8 +133,8 @@ fn kept_maps_and_searches_answer_as_fresh_ones_warm_or_cleared() {
 
 #[test]
 fn a_kept_map_is_served_at_its_peak_and_refused_past_it_as_its_build_would_be() {
-    // The map cap a byte short of the map's peak, warm or cleared; then at its peak, warm.
-    for (cleared, short) in [(false, 1), (true, 1), (false, 0)] {
+    // The map cap a byte short of the map's peak, then at it, warm or cleared.
+    for (cleared, short) in [(false, 1), (true, 1), (false, 0), (true, 0)] {
         let walker = Walker {
             footprint: vec![chunk(MIN)],
             ..Walker::default()

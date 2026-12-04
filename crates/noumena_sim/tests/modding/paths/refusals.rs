@@ -41,6 +41,9 @@ fn malformed_oversized_or_undeclared_path_requests_fault_their_system() {
         goal: coord(MAX),
         ..path
     };
+    // The bounds reach into the next chunk east, outside the footprint.
+    let outside = within(MIN, IVec3::new(40, MAX.y, MAX.z));
+    let vast = within(IVec3::ZERO, IVec3::new(1025, 1024, 1));
     let cases = [
         (
             "empty path bounds",
@@ -48,22 +51,24 @@ fn malformed_oversized_or_undeclared_path_requests_fault_their_system() {
             vec![within(MIN, flat)],
         ),
         // A tile past a map's 1,048,576, checked before the endpoints.
-        (
-            "path domain tiles",
-            FaultCode::Limit,
-            vec![within(IVec3::ZERO, IVec3::new(1025, 1024, 1))],
-        ),
+        ("path domain tiles", FaultCode::Limit, vec![vast]),
         (
             "path endpoints outside",
             FaultCode::Malformed,
             vec![path, past],
         ),
-        // The bounds reach into the next chunk east, outside the footprint.
         (
             "outside the footprint",
             FaultCode::Footprint,
-            vec![path, within(MIN, IVec3::new(40, MAX.y, MAX.z))],
+            vec![path, outside],
         ),
+        // Every request's form and tiles, before any request's footprint.
+        (
+            "path endpoints outside",
+            FaultCode::Malformed,
+            vec![outside, past],
+        ),
+        ("path domain tiles", FaultCode::Limit, vec![outside, vast]),
         (
             "path search limit",
             FaultCode::Limit,

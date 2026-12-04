@@ -6,6 +6,8 @@
 mod cache;
 mod fifo;
 mod ledger;
+#[cfg(test)]
+mod tests;
 
 use super::EngineAdapter;
 use bevy_math::IVec3;
