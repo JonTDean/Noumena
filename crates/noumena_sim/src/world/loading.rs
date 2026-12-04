@@ -29,8 +29,21 @@ fn halo(c: ChunkCoord, r: i32) -> impl Iterator<Item = ChunkCoord> {
 }
 
 /// Whether a chunk lies in a world `extent` chunks across.
-fn in_extent(extent: IVec3) -> impl Fn(&ChunkCoord) -> bool {
+pub(in crate::world) fn in_extent(extent: IVec3) -> impl Fn(&ChunkCoord) -> bool {
     move |c| c.0.cmpge(IVec3::ZERO).all() && c.0.cmplt(extent).all()
+}
+
+/// Every chunk inside a world `extent` chunks across and within the cube of side `2r + 1`
+/// around one of `chunks`. Grown one axis at a time, a chunk of the result is reached at most
+/// `2r + 1` times an axis, not once for each chunk whose cube holds it.
+fn grown(chunks: &BTreeSet<ChunkCoord>, r: i32, extent: IVec3) -> BTreeSet<ChunkCoord> {
+    let mut grown = chunks.clone();
+    for axis in [IVec3::X, IVec3::Y, IVec3::Z] {
+        let along = |&ChunkCoord(c): &ChunkCoord| (-r..=r).map(move |d| ChunkCoord(c + axis * d));
+        grown = grown.iter().flat_map(along).collect();
+    }
+    grown.retain(in_extent(extent));
+    grown
 }
 
 /// Possible awake coordinates *after* this tick's transfers. A changed tile is a source or its
@@ -116,11 +129,7 @@ fn prepare_encoding(
         awake.extend(woken_by(footprints, extent));
         if store.pending_chunks() > 0 {
             // Established deferred admission halo. Lifecycle-only Deferred entries need metadata.
-            // Each chunk once, however many awake chunks it lies near.
-            let liquid: BTreeSet<_> = (awake.iter())
-                .flat_map(|&c| halo(c, 2))
-                .filter(in_extent(extent))
-                .collect();
+            let liquid = grown(&awake, 2, extent);
             store
                 .prepare_chunks(liquid.into_iter().chain(required.iter().copied()))
                 .map_err(|e| e.to_string())?;
@@ -140,4 +149,27 @@ fn prepare_encoding(
         }
         Ok(())
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn growing_an_axis_at_a_time_reaches_the_cube_around_each_chunk_inside_the_world() {
+        let extent = IVec3::new(7, 6, 4);
+        let at = |x, y, z| ChunkCoord(IVec3::new(x, y, z));
+        // Corners, a pair of neighbours whose cubes overlap, and one in the middle of the world.
+        let chunks = BTreeSet::from([
+            at(0, 0, 0),
+            at(6, 5, 3),
+            at(2, 2, 1),
+            at(3, 2, 1),
+            at(4, 3, 2),
+        ]);
+        let cubes = chunks.iter().flat_map(|&c| halo(c, 2));
+        let cubes: BTreeSet<_> = cubes.filter(in_extent(extent)).collect();
+        assert_eq!(grown(&chunks, 2, extent), cubes);
+        assert_eq!(grown(&BTreeSet::new(), 2, extent), BTreeSet::new());
+    }
 }

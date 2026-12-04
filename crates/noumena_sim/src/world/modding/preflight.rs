@@ -27,13 +27,13 @@ fn admit_within(
     extent: IVec3,
     cap: usize,
 ) -> (BTreeSet<ChunkCoord>, Vec<(String, &'static str)>) {
-    let inside = |c: &ChunkCoord| c.0.cmpge(IVec3::ZERO).all() && c.0.cmplt(extent).all();
+    let inside = super::super::loading::in_extent(extent);
     let mut admitted = BTreeSet::new();
     let mut rejected = Vec::new();
     for (system, chunks) in footprints {
         let coords = chunks.iter().map(|c| ChunkCoord(IVec3::new(c.x, c.y, c.z)));
         let coords: Vec<ChunkCoord> = coords.collect();
-        if !coords.iter().all(inside) {
+        if !coords.iter().all(&inside) {
             rejected.push((system.clone(), "footprint chunk outside the world"));
             continue;
         }
