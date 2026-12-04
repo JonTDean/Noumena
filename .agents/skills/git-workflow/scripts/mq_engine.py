@@ -126,10 +126,11 @@ class QueueEngine:
             return
         if resolve_commit(self.wt, 'HEAD') != head:
             raise QueueError('local checks changed HEAD')
-        if not self.base_current(item):
-            # No push yet: preserve original lease/source for a safe reprepare.
-            item.update(remote_tip=item.get('remote_tip'), state='blocked',
-                        blocker=make_blocker('concurrent-modification', 'base moved during local checks'))
+        if not self.current_refs(item):
+            return
+        if (fetch_base(self.wt, self.cfg['remote'], self.cfg['base_branch']) != base
+                or self.provider.live_base_sha() != base):
+            self.block(item, make_blocker('concurrent-modification', 'base moved during local checks'))
             return
         self.checkpoint(item, 'push')
         blocker = push_synced_head(self.wt, self.cfg['remote'], item['branch'], head,
@@ -189,6 +190,7 @@ class QueueEngine:
         if result['outcome'] != expected:
             item['state'] = 'waiting-ci'
             return
+        item['state'] = 'merging'
         self.checkpoint(item, 'native' if item.get('native') else 'merge')
         if item.get('native'):
             self.provider.enroll_native(item)

@@ -126,8 +126,8 @@ class QueueContext:
                     item['state'] = item['pending']['resume_state']
                 elif item.get('merge_commit_sha'):
                     item['state'] = 'waiting-base-ci'
-                elif item.get('head_sha'):
-                    item['state'] = 'waiting-ci'
+                elif item.get('head_sha') and item.get('phase') == 'publish':
+                    item['state'] = 'waiting-ci' if item.get('pr_number') else 'preparing'
                 else:
                     item['state'] = 'queued'
                 item['blocker'] = None
