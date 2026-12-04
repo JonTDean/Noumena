@@ -1,17 +1,17 @@
 //! Spatial queries over the ecology's records as the open transaction leaves them: the records
 //! of species bound to a plant- or animal-kind component inside a closed sphere and half-open,
 //! nonempty bounds, in ID order after the cursor, paged as any query; edible plants are those
-//! holding food. Committed candidates come from the
-//! ecology's spatial buckets, unless the transaction stages their ID; staged records are judged
-//! by their staged position. Every bucket probe, committed candidate and staged record examined
-//! is charged to the work ledger before it is made, and only a page's worth of IDs is kept.
+//! holding food. Committed candidates come from the ecology's spatial buckets, unless the
+//! transaction stages their ID; staged records are judged by their staged position. Every
+//! bucket probe, committed candidate and staged record examined is charged to the work ledger
+//! before it is made, and only a page's worth of IDs is kept.
 use super::super::work::Ledger;
 use super::reads::{animal_record, coord, entity, plant_record};
 use crate::ecology::{EcologyState, LifeId};
 use bevy_math::IVec3;
 use noumena_mod_host::{package::Registry, storage::Transaction};
 use noumena_mod_sdk::{
-    Batch, Bounds, FaultCode, HostError, HostResult,
+    Batch, Bounds, EntityId, FaultCode, HostError, HostResult,
     abi::{Record, encode_records},
     guest::{Membership, SpatialQuery},
     schema::{Animal, Plant, SchemaKind},
@@ -138,10 +138,8 @@ pub(in super::super) fn spatial(
             }
         }
     };
-    let mut touched = Vec::new();
     for (entity, payload) in staged.staged(query.component) {
         ledger.charge(1)?;
-        touched.push(entity.get());
         let Some(payload) = payload else { continue };
         const VALID: &str = "validated against its schema";
         let (position, food) = match plants {
@@ -169,7 +167,8 @@ pub(in super::super) fn spatial(
                 false => ecology.animals().get(&id).map(|a| (a.species, a.position)),
             }
             .expect("an indexed record");
-            if touched.binary_search(&id).is_err() && bound(species) && within(query, position) {
+            let touched = EntityId::new(id).is_ok_and(|e| staged.stages(query.component, e));
+            if !touched && bound(species) && within(query, position) {
                 keep(id, None);
             }
         };

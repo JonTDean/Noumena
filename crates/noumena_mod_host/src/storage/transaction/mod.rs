@@ -97,6 +97,11 @@ impl Transaction {
         records.map(|(&entity, record)| (entity, record.as_ref().map(|r| &r.payload[..])))
     }
 
+    /// Whether this transaction stages `entity`'s record of `component`, written or removed.
+    pub fn stages(&self, component: ComponentId, entity: EntityId) -> bool {
+        (self.records.get(&component)).is_some_and(|records| records.contains_key(&entity))
+    }
+
     pub fn command_count(&self) -> usize {
         self.command_count
     }
