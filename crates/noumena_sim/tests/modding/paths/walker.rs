@@ -1,6 +1,6 @@
-//! A native rule whose systems plan one terrain footprint and, at each tick its script names for
-//! them, write terrain and search paths in turn, keeping each call's outcomes; and that searches
-//! paths as its package initializes, keeping any fault.
+//! A native rule whose systems plan one terrain footprint, or none if it leaves them out, and, at
+//! each tick its script names for them, write terrain and search paths in turn, keeping each
+//! call's outcomes; and that searches paths as its package initializes, keeping any fault.
 use noumena_mod_sdk::{
     Chunk, Coord, FaultCode, Host, HostResult, MigrationHost, PathOutcome, PathRequest, PlanHost,
     Rule, abi::Command,
@@ -23,6 +23,8 @@ pub type Found = Arc<Mutex<Vec<(u64, String, Vec<PathOutcome>)>>>;
 #[derive(Clone, Default)]
 pub struct Walker {
     pub footprint: Vec<Chunk>,
+    /// Systems that declare no footprint.
+    pub undeclared: Vec<&'static str>,
     pub script: Arc<Mutex<Script>>,
     pub found: Found,
     pub initialize: Vec<PathRequest>,
@@ -38,7 +40,10 @@ impl Rule for Walker {
         Ok(Vec::new())
     }
 
-    fn plan(&self, _: &dyn PlanHost, _: &str, _: &[u8]) -> HostResult<Vec<Chunk>> {
+    fn plan(&self, _: &dyn PlanHost, system: &str, _: &[u8]) -> HostResult<Vec<Chunk>> {
+        if self.undeclared.contains(&system) {
+            return Ok(Vec::new());
+        }
         Ok(self.footprint.clone())
     }
 

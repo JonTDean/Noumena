@@ -1,5 +1,8 @@
 //! Committed maps and searches kept across systems and ticks: a path's outcome is the same with
 //! them kept as with them cleared, and as a fresh map's search, its budget of nodes included.
+mod edges;
+mod pressure;
+
 use super::walker::{Script, Step, Walker};
 use super::{EAST, MIN, WALL, WEST, chunk, expected, layout, request, tile, writes};
 use crate::fixtures::app;
@@ -9,7 +12,7 @@ use bevy_ecs::prelude::*;
 use bevy_math::IVec3;
 use noumena_mod_sdk::{FaultCode, PathOutcome, PathRequest};
 use noumena_navigation::{NavigationBounds, NavigationMap};
-use noumena_sim::{ModDiagnostics, PathCache, PathCaps};
+use noumena_sim::{ModDiagnostics, PathCache, PathCaps, world_state_hash};
 use noumena_world::{ChunkStore, Shape, WorldGen};
 
 /// The committed terrain's map of `request`'s box.
@@ -25,20 +28,23 @@ fn committed(app: &mut App, request: &PathRequest) -> NavigationMap {
 
 type Calls = Vec<(u64, String, Vec<PathOutcome>)>;
 
-/// What a run of the corridor's searches found, and what the engine's maps of the box, built
-/// fresh, find before and after the wall.
+/// What a run of the corridor's searches found; what the engine's maps of the box, built fresh,
+/// find before the wall, with it and once it is gone; and the world's state hash at the end.
 struct Run {
     calls: Calls,
     open: Vec<PathOutcome>,
     walled: Vec<PathOutcome>,
+    reopened: Vec<PathOutcome>,
+    hash: u64,
     /// The maps and searches kept after tick 3, and those served then since it was made.
     kept: (usize, usize),
     served: (u64, u64),
 }
 
 /// Lays the corridor out at tick 1, then searches it from both systems at tick 2, from the far
-/// system at tick 3, and, once the far system walls it at tick 4, from the sow system. Clears
-/// the kept maps and searches before each tick if `cleared`.
+/// system at tick 3, and, as the far system walls it at tick 4 and opens it again at tick 5,
+/// from the sow system at ticks 4 and 6. Clears the kept maps and searches before each tick if
+/// `cleared`.
 fn run(cleared: bool) -> Run {
     let walker = Walker {
         footprint: vec![chunk(MIN)],
@@ -56,16 +62,19 @@ fn run(cleared: bool) -> Run {
     let requests = [vec![whole], budgets.to_vec()].concat();
     let open = expected(&mut app, &requests);
     let paths = || vec![Step::Paths(requests.clone())];
-    let wall = writes(material, Shape::Solid, &[WALL]);
+    let [wall, opening] =
+        [Shape::Solid, Shape::Floor].map(|shape| writes(material, shape, &[WALL]));
     *walker.script.lock().unwrap() = Script::from([
         ((2, "t.m:far"), paths()),
         ((2, "t.m:sow"), paths()),
         ((3, "t.m:far"), paths()),
         ((4, "t.m:far"), vec![wall]),
         ((4, "t.m:sow"), paths()),
+        ((5, "t.m:far"), vec![opening]),
+        ((6, "t.m:sow"), paths()),
     ]);
-    let mut kept = ((0, 0), (0, 0));
-    for tick in 2..=4 {
+    let (mut kept, mut walled) = (((0, 0), (0, 0)), Vec::new());
+    for tick in 2..=6 {
         if cleared {
             app.insert_resource(PathCache::default());
         }
@@ -74,14 +83,19 @@ fn run(cleared: bool) -> Run {
             let cache = app.world().resource::<PathCache>();
             kept = (cache.kept(), cache.served());
         }
+        if tick == 4 {
+            walled = expected(&mut app, &requests);
+        }
     }
-    let walled = expected(&mut app, &requests);
+    let reopened = expected(&mut app, &requests);
     let calls = walker.found.lock().unwrap().clone();
-    let (kept, served) = kept;
+    let ((kept, served), hash) = (kept, world_state_hash(app.world_mut()));
     Run {
         calls,
         open,
         walled,
+        reopened,
+        hash,
         kept,
         served,
     }
@@ -100,7 +114,9 @@ fn kept_maps_and_searches_answer_as_fresh_ones_warm_or_cleared() {
         at(2, "t.m:sow", open),
         at(3, "t.m:far", open),
         at(4, "t.m:sow", walled),
+        at(6, "t.m:sow", open),
     ];
+    assert_eq!(warm.reopened, *open, "open again");
     assert_eq!(warm.calls, calls);
     // One map and one search kept. By tick 3, the map served to the sow system and then to the
     // far system; and every search but the first answered as remembered.
@@ -108,6 +124,7 @@ fn kept_maps_and_searches_answer_as_fresh_ones_warm_or_cleared() {
     let cleared = run(true);
     assert_eq!((&cleared.open, &cleared.walled), (open, walled));
     assert_eq!(cleared.calls, calls);
+    assert_eq!(cleared.hash, warm.hash, "the cache is no state");
     // Cleared before tick 3: the map built afresh, and only its last two searches answered.
     assert_eq!((cleared.kept, cleared.served), ((1, 1), (0, 2)));
 }
