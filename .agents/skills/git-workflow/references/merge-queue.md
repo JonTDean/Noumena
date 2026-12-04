@@ -85,7 +85,9 @@ GitHub settings: `repo` and `native_queue` (`auto`, `require`, `off`). Authentic
 complete current-head required status checks, resolved review threads and clean
 merge state. The adapter fails closed for ruleset-only policies, missing check
 contexts or more than 100 check/review-thread records. Native enrollment requires
-ready checks; subsequent polling detects eviction without re-enrolling. A delayed
+ready checks and approved reviews; the native queue supplies base freshness, so
+its protection need not enable strict head-update checks. See [GitHub merge queue
+semantics](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/managing-a-merge-queue). subsequent polling detects eviction without re-enrolling. A delayed
 entry/auto-merge response can conservatively block for inspection. The `local`
 provider exists solely for injected offline test transports; CLI runners reject it.
 

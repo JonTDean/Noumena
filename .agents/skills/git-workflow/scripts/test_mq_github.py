@@ -30,7 +30,7 @@ class GitHubProviderTests(unittest.TestCase):
                         "mergeStateStatus": "CLEAN", "reviewDecision": "APPROVED",
                         "headRefOid": HEAD, "baseRefName": "main", "mergeCommit": None,
                         "mergeQueueEntry": None,
-                        "baseRef": {"branchProtectionRule": {"requiresStatusChecks": True, "requiresStrictStatusChecks": True, "requiredStatusCheckContexts": ["ci"]}},
+                        "baseRef": {"branchProtectionRule": {"requiresStatusChecks": True, "requiresStrictStatusChecks": False, "requiredStatusCheckContexts": ["ci"]}},
                         "reviewThreads": {"pageInfo": {"hasNextPage": False}, "nodes": []},
                         "commits": {"nodes": [{"commit": {"oid": HEAD, "statusCheckRollup": {
                             "contexts": {"pageInfo": {"hasNextPage": False}, "nodes": [{"__typename": "CheckRun", "name": "ci",

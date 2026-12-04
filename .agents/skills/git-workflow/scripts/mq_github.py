@@ -53,6 +53,8 @@ class GitHubProvider:
     def __init__(self, config, runner=None):
         self.config = config
         gh_cfg = config.get("github") or {}
+        if gh_cfg.get("host", "github.com") != "github.com":
+            raise QueueError("GitHub Enterprise host is not supported by this adapter")
         repo = gh_cfg.get("repo") or ""
         if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo):
             raise QueueError(f"github.repo must be OWNER/REPO, got {repo!r}")
@@ -66,7 +68,7 @@ class GitHubProvider:
 
     @staticmethod
     def _default_runner(args):
-        env = dict(os.environ, GH_PROMPT_DISABLED="1")
+        env = dict(os.environ, GH_PROMPT_DISABLED="1", GH_HOST="github.com")
         proc = subprocess.run(["gh", *args], capture_output=True, text=True, env=env)
         if proc.returncode != 0:
             raise QueueError(f"gh command failed (exit {proc.returncode}); inspect authenticated CLI locally")
@@ -135,6 +137,7 @@ class GitHubProvider:
         ])
         repo_data = json.loads(raw)["data"]["repository"]
         pr = repo_data["pullRequest"]
+        use_native = bool(repo_data.get("mergeQueue")) and self.native_queue in ("auto", "require")
         if pr["state"] == "MERGED":
             return {"outcome": "merged", "blocker": None,
                     "detail": {"merge_commit_sha": (pr.get("mergeCommit") or {}).get("oid")}}
@@ -146,7 +149,7 @@ class GitHubProvider:
             return {"outcome": "queued-native", "blocker": None, "detail": pr["mergeQueueEntry"]}
         if item.get("state") == "queued-native":
             return {"outcome": "blocked", "blocker": make_blocker("native-evicted", "PR no longer enrolled in native queue")}
-        if pr.get("mergeStateStatus") == "BEHIND":
+        if pr.get("mergeStateStatus") == "BEHIND" and not use_native:
             return {"outcome": "outdated", "blocker": None, "detail": {}}
         if pr.get("mergeable") == "CONFLICTING" or pr.get("mergeStateStatus") == "DIRTY":
             return {"outcome": "blocked", "blocker": make_blocker("conflict", "GitHub PR has merge conflicts")}
@@ -154,7 +157,7 @@ class GitHubProvider:
             return {"outcome": "blocked", "blocker": make_blocker("review-blocked", "changes requested on PR")}
 
         protection = ((pr.get("baseRef") or {}).get("branchProtectionRule") or {})
-        if not protection.get("requiresStatusChecks") or not protection.get("requiresStrictStatusChecks"):
+        if not protection.get("requiresStatusChecks") or (not use_native and not protection.get("requiresStrictStatusChecks")):
             return {"outcome": "blocked", "blocker": make_blocker("protection-mismatch", "strict status protection required")}
         threads = pr.get("reviewThreads") or {}
         if threads.get("pageInfo", {}).get("hasNextPage", True) or any(not t.get("isResolved") for t in threads.get("nodes", [])):
@@ -192,7 +195,9 @@ class GitHubProvider:
         has_mq = bool(repo_data.get("mergeQueue"))
         if self.native_queue == "require" and not has_mq:
             return {"outcome": "blocked", "blocker": make_blocker("protection-mismatch", "GitHub merge queue not enabled")}
-        if has_mq and self.native_queue in ("auto", "require"):
+        if use_native:
+            if pr.get("reviewDecision") != "APPROVED":
+                return {"outcome": "waiting", "blocker": None}
             return {"outcome": "native-ready", "blocker": None}
         if pr.get("mergeStateStatus") != "CLEAN":
             return {"outcome": "waiting", "blocker": None}
