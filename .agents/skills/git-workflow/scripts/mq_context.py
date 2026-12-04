@@ -87,6 +87,7 @@ class QueueContext:
         if not source:
             raise QueueError('feature branch does not exist')
         spec['source_sha'] = resolve_commit(self.repo, source)
+        spec['requested_title'] = spec.get('title')
         spec['title'] = spec.get('title') or run_git(self.repo, 'log', '-1', '--format=%s', spec['source_sha']).stdout.strip()
         if remote:
             from mq_git import is_ancestor

@@ -65,9 +65,10 @@ class FakeForge:
 
     def ensure_pr(self, item, head, base, title, body):
         self.creates += 1
-        self.prs[item['branch']] = dict(number=len(self.prs)+1, state='open', merged=False,
+        pr = self.prs.setdefault(item['branch'], dict(number=len(self.prs)+1, state='open', merged=False,
             head_sha=head, head_ref=item['branch'], base_ref='main', head_repo='local',
-            merge_commit_sha=None)
+            merge_commit_sha=None))
+        pr.update(item['publication'])
         if self.fail_after == 'publish':
             raise QueueError('lost create response')
         return self.find_pr(item['branch'])

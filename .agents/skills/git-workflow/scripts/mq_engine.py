@@ -2,7 +2,7 @@
 """Serial queue transitions with write-ahead mutation checkpoints."""
 from contextlib import nullcontext
 
-from mq_config import QueueError, make_blocker, HEX40, validate_delivery_profile
+from mq_config import QueueError, make_blocker, HEX40, validate_delivery_profile, publication_fields
 from mq_git import (ensure_queue_worktree, fetch_base, is_ancestor, push_synced_head,
                     remote_branch_head, resolve_commit, run_git, sync_in_worktree, verify_local_gates)
 from mq_store import next_actionable_item
@@ -65,7 +65,10 @@ class QueueEngine:
                 self.block(item, make_blocker('ambiguous-state', 'remote mutation result cannot be proven'))
                 return
             if action == 'publish' and pr['state'] == 'open' and not pr['merged']:
-                item.update(pr_number=pr['number'], state='waiting-ci')
+                if any(pr.get(key) != value for key, value in pending['metadata'].items()):
+                    self.block(item, make_blocker('ambiguous-state', 'requested PR metadata is not confirmed'))
+                    return
+                item.update(pr_number=pr['number'], title=pr['title'], state='waiting-ci')
             elif action in ('merge', 'native') and pr['merged']:
                 self.accept_merge(item, pr)
             elif action == 'native':
@@ -108,8 +111,12 @@ class QueueEngine:
         if not self.current_refs(item):
             return
         if item.get('phase') == 'publish':
-            self.checkpoint(item, 'publish')
-            self.provider.ensure_pr(item, item['head_sha'], item['base_sha'], item['title'], item.get('body') or '')
+            existing = self.provider.find_pr(item['branch'], item.get('pr_number'))
+            if existing and (not self.identity_ok(item, existing) or existing['state'] != 'open' or existing['merged']):
+                raise QueueError('existing PR identity/state differs')
+            item['publication'] = publication_fields(item, existing, self.cfg)
+            self.checkpoint(item, 'publish', metadata=item['publication'])
+            self.provider.ensure_pr(item, item['head_sha'], item['base_sha'], item.get('requested_title'), item.get('body'))
             self.recover(item)
             return
         ensure_queue_worktree(self.ctx.repo, self.wt, item['source_sha'])

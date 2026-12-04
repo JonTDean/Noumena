@@ -7,7 +7,7 @@ from urllib.parse import quote
 
 sys.dont_write_bytecode = True
 
-from mq_config import validate_delivery_profile
+from mq_config import validate_delivery_profile, publication_fields
 from mq_store import QueueError, make_blocker, read_secret  # noqa: E402
 from mq_woodpecker import JsonHttpsClient, WoodpeckerMonitor  # noqa: E402
 
@@ -32,6 +32,7 @@ class GiteaProvider:
             "head_repo": (pr["head"].get("repo") or {}).get("full_name"),
             "head_sha": pr["head"]["sha"], "head_ref": pr["head"]["ref"],
             "base_ref": pr["base"]["ref"], "base_sha": pr["base"].get("sha"),
+            "body": pr.get("body") or "",
             "draft": bool(pr.get("draft")), "title": pr["title"], "mergeable": pr.get("mergeable"),
         }
 
@@ -60,18 +61,19 @@ class GiteaProvider:
 
     def ensure_pr(self, item, head_sha, base_sha, title, body):
         validate_delivery_profile(self.config)
-        wip = self.config["gitea"].get("stage_as_wip") and not title.startswith("WIP: ")
-        staged_title = f"WIP: {title}" if wip else title
         existing = self.find_pr(item["branch"], item.get("pr_number"))
-        payload = {"title": staged_title, "body": body, "base": self.base_branch}
+        payload = item.get("publication")
+        if payload is None:
+            payload = publication_fields(dict(item, requested_title=title, body=body), existing, self.config)
         if existing and (existing["state"] != "open" or existing["head_ref"] != item["branch"]
                          or existing["base_ref"] != self.base_branch
                          or existing["head_repo"] != self.repo):
             raise QueueError("existing PR identity/state differs; inspect before publication")
         if existing and existing["state"] == "open":
-            pr = self._norm_pr(self.gitea.request("PATCH", f"/pulls/{existing['number']}", payload))
+            pr = (self._norm_pr(self.gitea.request("PATCH", f"/pulls/{existing['number']}", payload))
+                  if payload else existing)
         else:
-            pr = self._norm_pr(self.gitea.request("POST", "/pulls", {**payload, "head": item["branch"]}))
+            pr = self._norm_pr(self.gitea.request("POST", "/pulls", {**payload, "base": self.base_branch, "head": item["branch"]}))
         if pr["head_sha"] != head_sha or pr["base_ref"] != self.base_branch:
             raise QueueError("Gitea PR head/base does not match pushed revision")
         return pr

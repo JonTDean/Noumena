@@ -11,9 +11,10 @@ from urllib.parse import urlencode
 
 sys.dont_write_bytecode = True
 
+from mq_config import publication_fields
 from mq_store import QueueError, make_blocker, sanitize_url  # noqa: E402
 
-GH_PR_FIELDS = "headRepositoryOwner,isCrossRepository,number,state,mergedAt,mergeCommit,headRefOid,headRefName,baseRefName,isDraft,title,mergeable"
+GH_PR_FIELDS = "body,headRepositoryOwner,isCrossRepository,number,state,mergedAt,mergeCommit,headRefOid,headRefName,baseRefName,isDraft,title,mergeable"
 BAD_CHECK_CONCLUSIONS = frozenset({"FAILURE", "ERROR", "TIMED_OUT", "CANCELLED", "ACTION_REQUIRED", "STARTUP_FAILURE"})
 METHOD_FLAGS = {"squash": "--squash", "merge": "--merge", "rebase": "--rebase"}
 
@@ -88,7 +89,7 @@ class GitHubProvider:
             "merged": merged, "merge_commit_sha": mc.get("oid"),
             "head_sha": pr["headRefOid"], "head_ref": pr["headRefName"],
             "base_ref": pr["baseRefName"], "base_sha": None,
-            "draft": bool(pr.get("isDraft")), "title": pr["title"],
+            "draft": bool(pr.get("isDraft")), "title": pr["title"], "body": pr.get("body") or "",
             "mergeable": True if pr.get("mergeable") == "MERGEABLE" else (False if pr.get("mergeable") == "CONFLICTING" else None),
         }
 
@@ -115,17 +116,26 @@ class GitHubProvider:
         if existing and (existing["state"] != "open" or existing["head_ref"] != item["branch"]
                          or existing["base_ref"] != self.base_branch or existing["head_repo"] != self.repo):
             raise QueueError("existing PR identity/state differs")
+        fields = item.get("publication")
+        if fields is None:
+            fields = publication_fields(dict(item, requested_title=title, body=body), existing, self.config)
+        if existing and not fields:
+            return existing
         with tempfile.NamedTemporaryFile("w", encoding="utf-8", suffix=".md", delete=False) as tf:
-            tf.write(body or "")
+            tf.write(fields.get("body", ""))
             body_path = tf.name
         try:
             if existing and existing["state"] == "open":
-                self._runner(["pr", "edit", str(existing["number"]), "--repo", self.repo,
-                              "--base", self.base_branch, "--title", title, "--body-file", body_path])
+                args = ["pr", "edit", str(existing["number"]), "--repo", self.repo]
+                if "title" in fields:
+                    args.extend(["--title", fields["title"]])
+                if "body" in fields:
+                    args.extend(["--body-file", body_path])
+                self._runner(args)
                 pr = self.find_pr(item["branch"], existing["number"])
             else:
                 self._runner(["pr", "create", "--repo", self.repo, "--base", self.base_branch,
-                              "--head", item["branch"], "--title", title, "--body-file", body_path])
+                              "--head", item["branch"], "--title", fields["title"], "--body-file", body_path])
                 pr = self.find_pr(item["branch"])
         finally:
             os.unlink(body_path)

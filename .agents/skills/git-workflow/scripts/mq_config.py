@@ -205,6 +205,7 @@ def validate_item_spec(spec, config, known_ids):
         raise QueueError("size_exception must be a non-empty justification string")
     return {
         "branch": branch, "pr_number": pr_number, "title": title,
+        "requested_title": spec.get("requested_title", title),
         "body": spec.get("body"), "body_file": spec.get("body_file"),
         "sync_mode": sync_mode, "depends_on": depends_on, "source_sha": source_sha,
         "predecessor_tip": pred_tip, "expected_tree": exp_tree,
@@ -231,3 +232,17 @@ def validate_delivery_profile(config):
         required = config.get('github', {}).get('post_merge_workflow_ids')
         if not isinstance(required, list) or not required or any(type(n) is not int or n < 1 for n in required):
             raise QueueError('GitHub delivery requires nonempty base workflow IDs')
+
+
+def publication_fields(item, existing, config):
+    """Only explicitly requested fields are editable on an existing PR."""
+    fields = {}
+    title = item.get('requested_title')
+    if existing is None or title is not None:
+        title = title if title is not None else item['title']
+        if config['provider'] == 'gitea' and config.get('gitea', {}).get('stage_as_wip'):
+            title = title if title.startswith('WIP: ') else f'WIP: {title}'
+        fields['title'] = title
+    if existing is None or item.get('body') is not None:
+        fields['body'] = item.get('body') or ''
+    return fields
