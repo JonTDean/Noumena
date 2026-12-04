@@ -23,7 +23,7 @@ use noumena_mod_host::{
     package::{PackageSet, Phase},
     runtime::{Diagnostic, PlanPass, PlannedTick, Runtime, RuntimeState},
 };
-use noumena_mod_sdk::SpeciesId;
+use noumena_mod_sdk::{HostError, SpeciesId};
 use noumena_world::ChunkCoord;
 use std::sync::Arc;
 
@@ -120,8 +120,9 @@ pub fn install_mods(
     let faults = {
         let grant = Arc::new(Grant::of(world, None));
         let mut lease = Lease::take(world, packages.clone(), tick, true, grant);
+        // The engine's own failure, as its allocation failing, refuses the install.
         let faults = runtime.initialize(&mut lease.slot, tick);
-        faults.expect("the leased host is in its slot")
+        faults.map_err(|error| format!("engine error initializing mods: {error}"))?
     };
     let epoch = world.resource::<SimDriver>().epoch();
     let (next, planned) = (tick.saturating_add(1), None);
@@ -147,7 +148,7 @@ pub(crate) fn plan(world: &mut World, tick: u64) -> Option<PlanPass> {
     let pass = world.resource_scope(|world, mods: Mut<ModRuntime>| {
         let mut lease = Lease::take(world, mods.packages.clone(), tick, false, Arc::default());
         let pass = mods.runtime.plan(&mut lease.slot, tick);
-        pass.expect("the leased host is in its slot")
+        pass.unwrap_or_else(|error| engine_failure("planning", tick, &error))
     });
     Some(pass)
 }
@@ -188,7 +189,7 @@ fn run_phase(world: &mut World, phase: Phase) {
         let planned = planned.as_ref().expect("a committed plan");
         let mut lease = Lease::take(world, packages.clone(), tick, true, grant.clone());
         let faults = runtime.run_phase(&mut lease.slot, planned, phase);
-        faults.expect("each committed phase runs once, in order")
+        faults.unwrap_or_else(|error| engine_failure("running", tick, &error))
     });
     if phase == Phase::Animals {
         // Animals navigate the terrain as this tick's mods have left it.
@@ -199,6 +200,13 @@ fn run_phase(world: &mut World, phase: Phase) {
         (mods.planned, mods.grant) = (None, Arc::default());
     }
     record(world, &faults);
+}
+
+/// The engine's own failure while mods ran: its allocation failing, or a broken invariant.
+/// It is no mod's fault and depends on the machine, so it fails the tick as a host panic does,
+/// and nothing of the tick is recorded.
+fn engine_failure(doing: &str, tick: u64, error: &HostError) -> ! {
+    panic!("engine error {doing} mods for tick {tick}: {error}")
 }
 
 fn plants(world: &mut World) {
