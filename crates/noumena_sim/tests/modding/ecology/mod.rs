@@ -2,6 +2,7 @@
 //! take the IDs the installed registry gives them, its records share one ID space with mod
 //! entities and count against the shared quotas, and mods read and write them through public
 //! schemas.
+mod guest;
 mod ids;
 mod reader;
 mod reads;

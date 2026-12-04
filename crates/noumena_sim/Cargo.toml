@@ -28,6 +28,9 @@ workspace = true
 tempfile.workspace = true
 bevy_math.workspace = true
 criterion.workspace = true
+wat.workspace = true
+wit-component.workspace = true
+wit-parser.workspace = true
 
 [[bench]]
 name = "tick"
