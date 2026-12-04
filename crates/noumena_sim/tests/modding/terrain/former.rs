@@ -1,7 +1,8 @@
 //! A native rule whose `t.m:far` declares a terrain footprint as it plans, and at the tick `at`
-//! reads tiles, writes others in one batch and reads the first again, keeping what it read.
+//! reads tiles, writes others in one batch and reads the first again, keeping what it read; it
+//! reads them as its package initializes too, keeping any fault.
 use noumena_mod_sdk::{
-    Chunk, Coord, Host, HostResult, MigrationHost, PlanHost, Rule, abi::Command,
+    Chunk, Coord, FaultCode, Host, HostResult, MigrationHost, PlanHost, Rule, abi::Command,
 };
 use std::sync::{Arc, Mutex};
 
@@ -12,10 +13,13 @@ pub struct Former {
     pub reads: Vec<Coord>,
     pub writes: Arc<Mutex<Vec<(Coord, u32)>>>,
     pub seen: Arc<Mutex<Vec<Vec<u32>>>>,
+    pub initialized: Arc<Mutex<Vec<Option<FaultCode>>>>,
 }
 
 impl Rule for Former {
-    fn initialize(&self, _: &mut dyn Host) -> HostResult<Vec<u8>> {
+    fn initialize(&self, host: &mut dyn Host) -> HostResult<Vec<u8>> {
+        let read = host.terrain(&self.reads).err().map(|error| error.code);
+        self.initialized.lock().unwrap().push(read);
         Ok(Vec::new())
     }
 

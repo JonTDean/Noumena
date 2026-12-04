@@ -55,8 +55,9 @@ pub struct EngineAdapter {
     /// The terrain, locked only to read through a shared borrow; and how it generates.
     terrain: Option<Mutex<ChunkStore>>,
     generator: WorldGen,
-    /// Each admitted system's footprint in the pass, empty when planning.
-    footprints: Arc<Footprints>,
+    /// Each admitted system's footprint as a planned tick runs. None as packages initialize or
+    /// plans are made: no chunk was prepared for them, so terrain is unavailable there.
+    footprints: Option<Arc<Footprints>>,
     seed: u64,
     tick: u64,
     world: WorldInfo,
@@ -136,8 +137,14 @@ impl Host for EngineAdapter {
     fn submit(&mut self, commands: &[Command<'_>]) -> HostResult<Receipt> {
         let missing = || HostError::new(FaultCode::Protocol, "no open invocation");
         let invocation = self.invocation.as_ref();
-        let footprint = invocation.and_then(|(_, system)| self.footprints.get(system));
-        let (materials, terrain) = (&self.materials, self.terrain.is_some());
+        let footprints = self
+            .footprints
+            .as_deref()
+            .filter(|_| self.terrain.is_some());
+        let footprint = invocation
+            .zip(footprints)
+            .and_then(|((_, system), all)| all.get(system));
+        let (materials, terrain) = (&self.materials, footprints.is_some());
         let txn = self.staged.as_mut().ok_or_else(missing)?;
         let (storage, registry) = (&self.storage, self.packages.registry());
         let (components, events) = (&storage.components, &storage.events);

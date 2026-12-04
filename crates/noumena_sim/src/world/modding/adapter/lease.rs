@@ -17,7 +17,8 @@ pub(crate) struct Lease<'w> {
 }
 
 impl<'w> Lease<'w> {
-    /// Leases the containers for a pass at `tick`, its systems confined to `footprints`. A run
+    /// Leases the containers for a pass at `tick`, its systems confined to `footprints`, if it
+    /// runs a planned tick's systems and so may reach terrain. A run
     /// pass (`run`) first moves the event log to `tick`; planning never changes it, so a refused
     /// tick leaves it as it was.
     pub fn take(
@@ -25,7 +26,7 @@ impl<'w> Lease<'w> {
         packages: Arc<PackageSet>,
         tick: u64,
         run: bool,
-        footprints: Arc<Footprints>,
+        footprints: Option<Arc<Footprints>>,
     ) -> Self {
         let info = world_info(world);
         let seed = world.resource::<SimSeed>().0;
@@ -156,32 +157,18 @@ mod tests {
     fn a_lease_returns_both_containers_and_never_strands_one() {
         let packages = Arc::new(PackageSet::load(&[]).expect("no packages"));
         let mut whole = world(true);
-        drop(Lease::take(
-            &mut whole,
-            packages.clone(),
-            3,
-            true,
-            Arc::default(),
-        ));
+        drop(Lease::take(&mut whole, packages.clone(), 3, true, None));
         assert_eq!(whole.resource::<ModStorage>().events.current_tick(), 3);
         assert!(whole.contains_resource::<MaterialRegistry>());
         let mut partial = world(false);
-        let take = || {
-            drop(Lease::take(
-                &mut partial,
-                packages.clone(),
-                3,
-                true,
-                Arc::default(),
-            ))
-        };
+        let take = || drop(Lease::take(&mut partial, packages.clone(), 3, true, None));
         assert!(catch_unwind(AssertUnwindSafe(take)).is_err());
         assert!(
             partial.contains_resource::<ModStorage>(),
             "storage stays put"
         );
         let kept = catch_unwind(AssertUnwindSafe(|| {
-            let mut lease = Lease::take(&mut whole, packages, 4, false, Arc::default());
+            let mut lease = Lease::take(&mut whole, packages, 4, false, None);
             std::mem::replace(&mut lease.slot, HostSlot::empty())
         }));
         assert!(kept.is_err(), "a lease dropped without its adapter panics");
@@ -198,7 +185,7 @@ mod tests {
         seed_habitat(generator, &mut store, registry, &config, &mut ecology, 0).expect("plants");
         world.insert_resource(ecology);
         // No package defines the founders' species, so accounting their records panics.
-        let take = || drop(Lease::take(&mut world, packages, 1, true, Arc::default()));
+        let take = || drop(Lease::take(&mut world, packages, 1, true, None));
         assert!(catch_unwind(AssertUnwindSafe(take)).is_err());
         assert!(world.contains_resource::<EcologyState>());
         assert!(world.contains_resource::<ModStorage>());

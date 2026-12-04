@@ -69,6 +69,23 @@ fn mods_read_and_write_terrain_inside_their_footprint() {
 }
 
 #[test]
+fn terrain_is_unavailable_as_a_package_initializes() {
+    // No chunk is prepared before a tick, so a read there is unavailable, a fault the rule may
+    // take in its stride: its systems run on.
+    let former = Former {
+        at: 1,
+        footprint: vec![chunk(INSIDE)],
+        reads: vec![coord(INSIDE)],
+        ..Former::default()
+    };
+    let mut app = app(former.clone());
+    let read = former.initialized.lock().unwrap().clone();
+    assert_eq!(read, [Some(FaultCode::Unavailable)]);
+    ticks(&mut app, 1);
+    assert_eq!(status(&app, "t.m:far"), Some(SystemStatus::Enabled));
+}
+
+#[test]
 fn terrain_outside_the_footprint_malformed_or_unknown_refuses_the_batch() {
     let outside = coord(INSIDE + IVec3::new(32, 0, 0));
     let mut world = app(Former::default());

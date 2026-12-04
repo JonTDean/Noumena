@@ -115,7 +115,7 @@ pub fn install_mods(
     }
     world.insert_resource(storage);
     let faults = {
-        let mut lease = Lease::take(world, packages.clone(), tick, true, Arc::default());
+        let mut lease = Lease::take(world, packages.clone(), tick, true, None);
         let faults = runtime.initialize(&mut lease.slot, tick);
         faults.expect("the leased host is in its slot")
     };
@@ -141,7 +141,7 @@ pub(crate) fn plan(world: &mut World, tick: u64) -> Option<PlanPass> {
     let mods = world.get_resource::<ModRuntime>()?;
     assert_eq!(tick, mods.next, "run_tick refuses halted mods first");
     let pass = world.resource_scope(|world, mods: Mut<ModRuntime>| {
-        let mut lease = Lease::take(world, mods.packages.clone(), tick, false, Arc::default());
+        let mut lease = Lease::take(world, mods.packages.clone(), tick, false, None);
         let pass = mods.runtime.plan(&mut lease.slot, tick);
         pass.expect("the leased host is in its slot")
     });
@@ -181,7 +181,8 @@ fn run_phase(world: &mut World, phase: Phase) {
             ..
         } = &mut *mods;
         let planned = planned.as_ref().expect("a committed plan");
-        let mut lease = Lease::take(world, packages.clone(), tick, true, footprints.clone());
+        let footprints = Some(footprints.clone());
+        let mut lease = Lease::take(world, packages.clone(), tick, true, footprints);
         let faults = runtime.run_phase(&mut lease.slot, planned, phase);
         faults.expect("each committed phase runs once, in order")
     });

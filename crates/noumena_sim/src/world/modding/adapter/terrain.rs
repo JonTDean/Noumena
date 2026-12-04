@@ -28,28 +28,26 @@ fn inside(footprint: Option<&BTreeSet<ChunkCoord>>, position: Coord) -> HostResu
 }
 
 impl EngineAdapter {
-    /// The open invocation's footprint, if its system declared one.
-    pub(super) fn footprint(&self) -> Option<&BTreeSet<ChunkCoord>> {
-        let (_, system) = self.invocation.as_ref()?;
-        self.footprints.get(system)
-    }
-
-    /// Each tile at `positions`, as the open batch leaves it.
+    /// Each tile at `positions`, as the open batch leaves it; all inside the open invocation's
+    /// footprint, checked before any is read.
     pub(super) fn read_terrain(&self, positions: &[Coord]) -> HostResult<Vec<u32>> {
         let txn = self.open()?;
-        let Some(store) = &self.terrain else {
+        let (Some(store), Some(footprints)) = (&self.terrain, &self.footprints) else {
             return Self::unavailable("terrain");
         };
+        let invocation = self.invocation.as_ref();
+        let footprint = invocation.and_then(|(_, system)| footprints.get(system));
+        for &position in positions {
+            inside(footprint, position)?;
+        }
         let mut store = store
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        let footprint = self.footprint();
         let read = |&position: &Coord| {
-            inside(footprint, position)?;
             let committed = || store.tile(&self.generator, ivec(position)).bits();
-            Ok(txn.terrain_at(position).unwrap_or_else(committed))
+            txn.terrain_at(position).unwrap_or_else(committed)
         };
-        positions.iter().map(read).collect()
+        Ok(positions.iter().map(read).collect())
     }
 }
 
