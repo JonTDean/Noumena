@@ -1,7 +1,8 @@
 //! Maximal cardinally connected components within one world chunk and absolute level.
 //! Every inter-component movement has a directed portal with both real tile endpoints.
 mod refine;
-use crate::{MapError, NavigationMap, map::CARDINAL, map::Meter};
+use crate::map::{CARDINAL, Charged, Meter};
+use crate::{MapError, NavigationMap};
 use bevy_math::IVec3;
 use noumena_world::{CHUNK_SIZE_XY, ChunkCoord};
 
@@ -27,6 +28,17 @@ pub(crate) struct Portal {
     pub to: IVec3,
     pub destination: usize,
 }
+
+impl Charged for Region {
+    const BYTES: usize = 40;
+}
+
+impl Charged for Portal {
+    const BYTES: usize = 32;
+}
+
+#[cfg(target_pointer_width = "64")]
+const _: () = assert!(size_of::<Region>() == Region::BYTES && size_of::<Portal>() == Portal::BYTES);
 
 impl Regions {
     /// Labels `map`'s components and links them, charging `meter` for all it holds. The search

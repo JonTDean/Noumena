@@ -3,7 +3,7 @@ mod edges;
 mod meter;
 use crate::regions::Regions;
 pub(crate) use edges::CARDINAL;
-pub(crate) use meter::Meter;
+pub(crate) use meter::{Charged, Meter};
 
 use bevy_math::IVec3;
 use noumena_world::{ChunkCoord, ChunkStore, Shape, WorldGen};

@@ -33,14 +33,15 @@ fn a_map_holds_what_its_meter_charges_and_is_refused_one_byte_short_of_its_peak(
     let map = world.map();
     // 6 x 3 x 2 tiles: a shape and a label each.
     let dense = 36 * (1 + 4);
-    // Two chunks of two levels: four revisions, (IVec3, u64) each, in a vector of four.
-    let revisions = 4 * size_of::<(IVec3, u64)>();
+    // Two chunks of two levels: four revisions, 24 bytes each on every platform, in a vector of
+    // four.
+    let revisions = 4 * 24;
     // Two regions (an anchor and a portal vector, 40 bytes) in a vector of four, and one portal
     // (two positions and a destination, 32 bytes) each, in a vector of four.
     let (regions, portals) = (4 * 40, 2 * 4 * 32);
     assert_eq!(map.logical_bytes(), dense + revisions + regions + portals);
     // At its peak the build held a search stack of a chunk's slice, and no portal yet.
-    let stack = (CHUNK_SIZE_XY * CHUNK_SIZE_XY) as usize * size_of::<IVec3>();
+    let stack = (CHUNK_SIZE_XY * CHUNK_SIZE_XY) as usize * 12;
     let peak = dense + revisions + regions + stack;
     assert_eq!(map.peak_bytes(), peak);
     let held = within(&mut world, peak).expect("within its peak");
@@ -63,7 +64,7 @@ fn a_build_that_peaks_as_it_links_its_last_portal_is_refused_one_byte_short() {
     let map = world.map();
     // 2 x 128 x 2 tiles; eight chunks of two levels, a revision each; 128 regions in a vector of
     // 128; and one portal each, in a vector of four.
-    let (dense, revisions) = (512 * (1 + 4), 16 * size_of::<(IVec3, u64)>());
+    let (dense, revisions) = (512 * (1 + 4), 16 * 24);
     let (regions, portals) = (128 * 40, 128 * 4 * 32);
     assert_eq!(map.logical_bytes(), dense + revisions + regions + portals);
     // Labelling held at most the search stack and both buffers of the regions' vector as it grew
