@@ -13,9 +13,10 @@ pub(crate) use preflight::admit;
 
 use crate::ecology::{BaseSpecies, EcologyState};
 use crate::{SimTickSchedule, StateHashAppExt, WorldSet, tick::SimDriver};
-use adapter::Lease;
+use adapter::{Footprints, Lease};
 use bevy_app::{App, Plugin};
 use bevy_ecs::prelude::*;
+use bevy_math::IVec3;
 use halt::record;
 use noumena_core::{SimTick, StateHasher};
 use noumena_mod_host::{
@@ -23,6 +24,7 @@ use noumena_mod_host::{
     runtime::{Diagnostic, PlanPass, PlannedTick, Runtime, RuntimeState},
 };
 use noumena_mod_sdk::SpeciesId;
+use noumena_world::ChunkCoord;
 use std::sync::Arc;
 
 /// Where each phase's mod systems run: just before the engine's own systems in that phase.
@@ -43,6 +45,8 @@ pub struct ModRuntime {
     epoch: u64,
     next: u64,
     planned: Option<PlannedTick>,
+    /// The committed plan's admitted footprints, by system.
+    footprints: Arc<Footprints>,
 }
 
 impl ModRuntime {
@@ -111,7 +115,7 @@ pub fn install_mods(
     }
     world.insert_resource(storage);
     let faults = {
-        let mut lease = Lease::take(world, packages.clone(), tick, true);
+        let mut lease = Lease::take(world, packages.clone(), tick, true, Arc::default());
         let faults = runtime.initialize(&mut lease.slot, tick);
         faults.expect("the leased host is in its slot")
     };
@@ -125,6 +129,7 @@ pub fn install_mods(
         epoch,
         next,
         planned,
+        footprints: Arc::default(),
     });
     record(world, &faults);
     Ok(faults)
@@ -136,7 +141,7 @@ pub(crate) fn plan(world: &mut World, tick: u64) -> Option<PlanPass> {
     let mods = world.get_resource::<ModRuntime>()?;
     assert_eq!(tick, mods.next, "run_tick refuses halted mods first");
     let pass = world.resource_scope(|world, mods: Mut<ModRuntime>| {
-        let mut lease = Lease::take(world, mods.packages.clone(), tick, false);
+        let mut lease = Lease::take(world, mods.packages.clone(), tick, false, Arc::default());
         let pass = mods.runtime.plan(&mut lease.slot, tick);
         pass.expect("the leased host is in its slot")
     });
@@ -146,7 +151,14 @@ pub(crate) fn plan(world: &mut World, tick: u64) -> Option<PlanPass> {
 /// Commits an admitted plan: its faults disable their systems and its tick may run.
 pub(crate) fn commit(world: &mut World, pass: PlanPass) {
     let (faults, tick) = (pass.faults().to_vec(), pass.tick());
+    let chunks = |chunks: &[noumena_mod_sdk::Chunk]| {
+        let coord = |c: &noumena_mod_sdk::Chunk| ChunkCoord(IVec3::new(c.x, c.y, c.z));
+        chunks.iter().map(coord).collect()
+    };
+    let footprints = pass.footprints().iter();
+    let footprints = footprints.map(|(system, declared)| (system.clone(), chunks(declared)));
     let mut mods = world.resource_mut::<ModRuntime>();
+    mods.footprints = Arc::new(footprints.collect());
     let planned = mods.runtime.commit_plan(pass);
     mods.planned = Some(planned.expect("the next tick's plan, with none partly run"));
     mods.next = tick.saturating_add(1);
@@ -154,25 +166,28 @@ pub(crate) fn commit(world: &mut World, pass: PlanPass) {
 }
 
 fn run_phase(world: &mut World, phase: Phase) {
-    if !world.contains_resource::<ModRuntime>() {
+    let planned = world
+        .get_resource::<ModRuntime>()
+        .and_then(|mods| mods.planned.as_ref());
+    let Some(tick) = planned.map(PlannedTick::tick) else {
         return;
-    }
+    };
     let faults = world.resource_scope(|world, mut mods: Mut<ModRuntime>| {
         let ModRuntime {
             runtime,
             packages,
             planned,
+            footprints,
             ..
         } = &mut *mods;
-        let Some(planned) = planned.as_ref() else {
-            return Vec::new();
-        };
-        let mut lease = Lease::take(world, packages.clone(), planned.tick(), true);
+        let planned = planned.as_ref().expect("a committed plan");
+        let mut lease = Lease::take(world, packages.clone(), tick, true, footprints.clone());
         let faults = runtime.run_phase(&mut lease.slot, planned, phase);
         faults.expect("each committed phase runs once, in order")
     });
     if phase == Phase::Lifecycle {
-        world.resource_mut::<ModRuntime>().planned = None;
+        let mut mods = world.resource_mut::<ModRuntime>();
+        (mods.planned, mods.footprints) = (None, Arc::default());
     }
     record(world, &faults);
 }

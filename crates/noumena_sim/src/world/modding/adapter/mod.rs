@@ -3,13 +3,15 @@
 //! stages each invocation in one transaction that commits only through the scheduler.
 //!
 //! This slice serves context, world metadata, definitions, random numbers, generic mod
-//! components and events, and the ecology's plant and animal records, read and written. Terrain
-//! reads and writes, spatial and path services answer `Unavailable` until their engine services
-//! land, so nothing is accepted and then lost.
+//! components and events and the ecology's plant and animal records, read and written, and
+//! terrain inside each system's footprint, read. Terrain writes, spatial and path services answer
+//! `Unavailable` until their engine services land, so nothing is accepted and then lost.
 mod lease;
 mod native;
+mod terrain;
 pub(crate) use lease::Lease;
 pub(crate) use native::{declare, register};
+pub(crate) use terrain::Footprints;
 
 use crate::ecology::EcologyState;
 use bevy_ecs::prelude::Resource;
@@ -25,8 +27,8 @@ use noumena_mod_sdk::{
     guest::{Event, EventQuery},
     schema::{Definition, DefinitionKey},
 };
-use noumena_world::MaterialRegistry;
-use std::sync::Arc;
+use noumena_world::{ChunkStore, MaterialRegistry, WorldGen};
+use std::sync::{Arc, Mutex};
 
 /// The mod-owned part of the world: generic components and the event log.
 #[derive(Resource, Debug)]
@@ -50,6 +52,11 @@ pub struct EngineAdapter {
     storage: ModStorage,
     materials: MaterialRegistry,
     ecology: Option<EcologyState>,
+    /// The terrain, locked only to read through a shared borrow; and how it generates.
+    terrain: Option<Mutex<ChunkStore>>,
+    generator: WorldGen,
+    /// Each admitted system's footprint in the pass, empty when planning.
+    footprints: Arc<Footprints>,
     seed: u64,
     tick: u64,
     world: WorldInfo,
@@ -105,8 +112,8 @@ impl Host for EngineAdapter {
         self.open()?.events(&self.storage.events, registry, query)
     }
 
-    fn terrain(&self, _: &[Coord]) -> HostResult<Vec<u32>> {
-        Self::unavailable("terrain")
+    fn terrain(&self, positions: &[Coord]) -> HostResult<Vec<u32>> {
+        self.read_terrain(positions)
     }
 
     fn spatial(&self, _: &[SpatialQuery]) -> HostResult<Vec<Batch>> {

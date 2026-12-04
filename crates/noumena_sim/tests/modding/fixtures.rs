@@ -161,7 +161,7 @@ fn packages() -> PackageSet {
 }
 
 /// A 4 by 4 chunk world with `rule` installed as `t.m`.
-pub fn app(rule: TestMod) -> App {
+pub fn app(rule: impl Rule + Send + Sync + 'static) -> App {
     let config = WorldConfig {
         width: 128,
         depth: 128,
@@ -183,7 +183,7 @@ pub fn app(rule: TestMod) -> App {
 }
 
 /// Installs a fresh runtime with `rule` as `t.m`, replacing any installed one.
-pub fn install(app: &mut App, rule: TestMod) {
+pub fn install(app: &mut App, rule: impl Rule + Send + Sync + 'static) {
     let set = packages();
     let engine = SandboxEngine::new().expect("sandbox engine");
     let natives = BTreeMap::from([("t.m".to_owned(), Box::new(rule) as NativeRule)]);

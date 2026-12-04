@@ -1,10 +1,12 @@
 //! Mods in the simulation, through a native test mod over the engine adapter: systems run by
 //! phase in each tick and commit into the hashed state; footprints join terrain admission; a
-//! refused tick commits nothing; terrain writes are refused; and base species resolve by name.
+//! refused tick commits nothing; terrain reads keep to footprints and terrain writes are
+//! refused; and base species resolve by name.
 mod ecology;
 mod fixtures;
 mod halts;
 mod package;
+mod terrain;
 
 use bevy_app::App;
 use bevy_math::IVec3;
