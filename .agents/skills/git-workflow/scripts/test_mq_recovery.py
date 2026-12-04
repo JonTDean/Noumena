@@ -3,10 +3,11 @@ from unittest import mock
 
 from mq_config import QueueError
 from mq_store import next_actionable_item
-from test_mq_engine import EngineTests
+import unittest
+from mq_test_support import EngineFixture
 
 
-class RecoveryTests(EngineTests):
+class RecoveryTests(EngineFixture, unittest.TestCase):
     def test_ambiguous_merge_blocks_independent_quarantine(self):
         ledger = {'items': [
             {'id': 'mq-1', 'state': 'blocked', 'pending': {'action': 'merge'}},

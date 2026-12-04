@@ -5,23 +5,11 @@ from unittest import mock
 
 import mq_config
 import mq_context
-from test_mq_git import QueueGitTests
+import unittest
+from mq_test_support import ContextFixture
 
 
-class ContextTests(QueueGitTests):
-    def context(self, config=None, repo=None):
-        cfg = copy.deepcopy(mq_config.DEFAULT_CONFIG)
-        cfg.update(provider='local', require_signoff=True)
-        cfg.update(config or {})
-        return mq_context.QueueContext(repo or self.repo, cfg)
-
-    def feature(self, branch='feat/one'):
-        self.git('switch', '-qc', branch)
-        (self.repo / 'one.txt').write_text('one\n')
-        self.git('add', 'one.txt')
-        self.git('commit', '-s', '-qm', 'feat: one')
-        return self.git('rev-parse', 'HEAD')
-
+class ContextTests(ContextFixture, unittest.TestCase):
     def test_pins_head_and_rejects_config_drift(self):
         head = self.feature()
         ctx = self.context()

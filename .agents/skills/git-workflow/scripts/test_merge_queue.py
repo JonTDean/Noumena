@@ -7,10 +7,11 @@ import sys
 from unittest import mock
 
 import merge_queue
-from test_mq_context import ContextTests
+import unittest
+from mq_test_support import ContextFixture
 
 
-class CliTests(ContextTests):
+class CliTests(ContextFixture, unittest.TestCase):
     def cli(self, *args):
         return subprocess.run([sys.executable, '-B', str(Path(merge_queue.__file__)),
                                *args, '--repo', str(self.repo)], capture_output=True, text=True)

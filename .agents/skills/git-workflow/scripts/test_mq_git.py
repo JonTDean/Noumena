@@ -7,30 +7,10 @@ import mq_git
 import mq_store
 
 
-class QueueGitTests(unittest.TestCase):
-    def setUp(self):
-        self.temp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.temp.cleanup)
-        self.root = Path(self.temp.name)
-        self.remote = self.root / "remote.git"
-        subprocess.check_call(["git", "init", "--bare", "-q", "-b", "main", str(self.remote)])
+from mq_test_support import GitFixture
 
-        self.repo = self.root / "repo"
-        self.repo.mkdir()
-        self.git("init", "-q", "-b", "main")
-        self.git("config", "user.email", "test@example.invalid")
-        self.git("config", "user.name", "Skill Test")
-        self.git("remote", "add", "origin", str(self.remote))
-        (self.repo / "base.txt").write_text("base\n", encoding="utf-8")
-        self.git("add", "base.txt")
-        self.git("commit", "-s", "-qm", "chore: initial")
-        self.git("push", "-q", "origin", "main")
-        self.qwt = self.root / "qwt"
-        mq_git.ensure_queue_worktree(self.repo, self.qwt, "main")
 
-    def git(self, *args, cwd=None):
-        return subprocess.check_output(["git", "-C", str(cwd or self.repo), *args], text=True).strip()
-
+class QueueGitTests(GitFixture, unittest.TestCase):
     def test_rebase_works_even_when_branch_checked_out_in_agent_worktree(self):
         agent_wt = self.root / "agent-wt"
         self.git("worktree", "add", "-q", "-b", "feat/agent", str(agent_wt), "main")

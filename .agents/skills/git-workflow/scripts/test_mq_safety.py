@@ -3,10 +3,11 @@ from unittest import mock
 import sys
 
 import mq_git
-from test_mq_git import QueueGitTests
+import unittest
+from mq_test_support import GitFixture
 
 
-class GitSafetyTests(QueueGitTests):
+class GitSafetyTests(GitFixture, unittest.TestCase):
     def test_local_check_preserves_dirty_evidence(self):
         head = self.git('rev-parse', 'HEAD')
         config = {'local_checks': [[sys.executable, '-c', "open('base.txt','w').write('evidence')"]]}
