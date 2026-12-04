@@ -2,6 +2,7 @@
 //! system declares: what the engine's own map finds over the same tiles, the route's steps after
 //! the start and at most as many as asked, and a budget of nodes no search outruns.
 mod caps;
+mod faults;
 mod kept;
 mod refusals;
 mod walker;
