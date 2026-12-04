@@ -26,11 +26,18 @@ def atomic_write_json(path, payload):
     tmp = path.with_name(f".{path.name}.tmp.{os.getpid()}")
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     try:
-        os.write(fd, (json.dumps(payload, indent=2, ensure_ascii=True) + "\n").encode("utf-8"))
+        data = (json.dumps(payload, indent=2, ensure_ascii=True) + "\n").encode("utf-8")
+        while data:
+            data = data[os.write(fd, data):]
         os.fsync(fd)
     finally:
         os.close(fd)
     os.replace(tmp, path)
+    directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(directory)
+    finally:
+        os.close(directory)
 
 
 class QueueStore:
@@ -155,7 +162,7 @@ def next_actionable_item(ledger, policy="strict-serial"):
         if item["state"] in TERMINAL_STATES:
             continue
         if item["state"] == "blocked":
-            if policy == "strict-serial":
+            if policy == "strict-serial" or item.get("merge_commit_sha"):
                 return None, item
             continue
         dep_id = item.get("depends_on")

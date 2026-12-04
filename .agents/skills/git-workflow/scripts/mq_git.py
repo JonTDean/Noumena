@@ -22,7 +22,7 @@ def run_git(repo, *args, check=True, env_extra=None):
     proc = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, env=env)
     if check and proc.returncode != 0:
         msg = proc.stderr.strip() or proc.stdout.strip() or f"git {args[0]} failed"
-        raise QueueError(sanitize_url(msg))
+        raise QueueError(f"git {args[0]} failed (exit {proc.returncode}); inspect locally")
     return proc
 
 
@@ -86,8 +86,9 @@ def resolve_item_source(worktree, item, remote=None):
 
 def _abort_and_collect_conflicts(worktree, op, base_sha):
     conflicts = sorted(filter(None, run_git(worktree, "diff", "--name-only", "--diff-filter=U", check=False).stdout.splitlines()))
-    run_git(worktree, op, "--abort", check=False)
-    run_git(worktree, "checkout", "--detach", "-f", "-q", base_sha)
+    run_git(worktree, op, "--abort")
+    ensure_queue_worktree(worktree, worktree, base_sha)
+    run_git(worktree, "checkout", "--detach", "-q", base_sha)
     return conflicts
 
 
@@ -182,15 +183,13 @@ def verify_local_gates(worktree, item, base_sha, head_sha, config):
             return sizing, make_blocker("dco-missing", "commits missing Signed-off-by line", commits=missing)
 
     run_git(worktree, "checkout", "--detach", "-q", head_sha)
-    for cmd in config.get("local_checks") or []:
+    for index, cmd in enumerate(config.get("local_checks") or []):
         cmd_args = cmd if isinstance(cmd, list) else ["sh", "-c", cmd]
         proc = subprocess.run(cmd_args, cwd=str(worktree), capture_output=True, text=True)
         if proc.returncode != 0:
-            tail = (proc.stderr or proc.stdout or "")[-1000:].strip()
-            return sizing, make_blocker("local-check", f"local check failed: {cmd}", detail=tail)
+            return sizing, make_blocker("local-check", f"local check {index + 1} failed", exit_code=proc.returncode)
         if run_git(worktree, "status", "--porcelain").stdout.strip():
-            run_git(worktree, "checkout", "--detach", "-f", "-q", base_sha)
-            return sizing, make_blocker("local-check", f"local check dirtied queue worktree: {cmd}")
+            return sizing, make_blocker("local-check", f"local check {index + 1} dirtied queue worktree; evidence preserved")
 
     return sizing, None
 
@@ -219,10 +218,10 @@ def push_synced_head(worktree, remote, branch, head_sha, prior_remote_sha, allow
     live = remote_branch_head(worktree, remote, branch)
     if live == head_sha:
         return None
-    if live not in (None, prior_remote_sha):
+    if live != prior_remote_sha:
         return make_blocker("concurrent-modification", "remote branch moved unexpectedly",
                             expected=prior_remote_sha, actual=live)
-    push_args = ["push", remote, f"{head_sha}:refs/heads/{branch}"]
+    push_args = ["push", f"--force-with-lease=refs/heads/{branch}:{prior_remote_sha or ''}", remote, f"{head_sha}:refs/heads/{branch}"]
     if live is not None and not is_ancestor(worktree, live, head_sha):
         if not allow_lease_rewrite:
             return make_blocker("concurrent-modification", "non-fast-forward push forbidden for sync_mode")
@@ -233,4 +232,4 @@ def push_synced_head(worktree, remote, branch, head_sha, prior_remote_sha, allow
     if confirmed == head_sha:
         return None
     msg = proc.stderr.strip() or proc.stdout.strip() or "push failed and remote head not confirmed"
-    return make_blocker("concurrent-modification" if "stale info" in msg.lower() else "ambiguous-state", msg)
+    return make_blocker("concurrent-modification" if "stale info" in msg.lower() else "ambiguous-state", "push not confirmed; inspect destination")
