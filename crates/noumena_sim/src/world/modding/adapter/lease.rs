@@ -78,19 +78,21 @@ impl Drop for Lease<'_> {
         let slot = std::mem::replace(&mut self.slot, HostSlot::empty());
         match slot.into_inner() {
             Some(adapter) => {
-                if let Some(mut ecology) = adapter.ecology {
-                    native::sync_out(&adapter.storage, &mut ecology);
-                    self.world.insert_resource(ecology);
-                }
+                // Those that return without work first, so a panic syncing records strands
+                // none of them.
                 if let Some(store) = adapter.terrain {
                     let store = store
                         .into_inner()
                         .unwrap_or_else(|poisoned| poisoned.into_inner());
                     self.world.insert_resource(store);
                 }
-                self.world.insert_resource(adapter.storage);
                 self.world.insert_resource(adapter.materials);
                 self.world.insert_resource(adapter.generator);
+                if let Some(mut ecology) = adapter.ecology {
+                    native::sync_out(&adapter.storage, &mut ecology);
+                    self.world.insert_resource(ecology);
+                }
+                self.world.insert_resource(adapter.storage);
             }
             None if !std::thread::panicking() => panic!("a pass kept the leased containers"),
             None => {}
@@ -147,6 +149,7 @@ mod tests {
         world.insert_resource(generator.expect("default world"));
         world.insert_resource(SimSeed(0));
         world.insert_resource(ModStorage::new(0));
+        world.insert_resource(ChunkStore::default());
         if materials {
             world.insert_resource(registry);
         }
@@ -154,12 +157,13 @@ mod tests {
     }
 
     #[test]
-    fn a_lease_returns_both_containers_and_never_strands_one() {
+    fn a_lease_returns_every_container_and_never_strands_one() {
         let packages = Arc::new(PackageSet::load(&[]).expect("no packages"));
         let mut whole = world(true);
         drop(Lease::take(&mut whole, packages.clone(), 3, true, None));
         assert_eq!(whole.resource::<ModStorage>().events.current_tick(), 3);
         assert!(whole.contains_resource::<MaterialRegistry>());
+        assert!(whole.contains_resource::<ChunkStore>() && whole.contains_resource::<WorldGen>());
         let mut partial = world(false);
         let take = || drop(Lease::take(&mut partial, packages.clone(), 3, true, None));
         assert!(catch_unwind(AssertUnwindSafe(take)).is_err());
@@ -167,6 +171,7 @@ mod tests {
             partial.contains_resource::<ModStorage>(),
             "storage stays put"
         );
+        assert!(partial.contains_resource::<ChunkStore>());
         let kept = catch_unwind(AssertUnwindSafe(|| {
             let mut lease = Lease::take(&mut whole, packages, 4, false, None);
             std::mem::replace(&mut lease.slot, HostSlot::empty())
@@ -184,11 +189,13 @@ mod tests {
         let config = EcologyConfig::default();
         seed_habitat(generator, &mut store, registry, &config, &mut ecology, 0).expect("plants");
         world.insert_resource(ecology);
+        world.insert_resource(store);
         // No package defines the founders' species, so accounting their records panics.
         let take = || drop(Lease::take(&mut world, packages, 1, true, None));
         assert!(catch_unwind(AssertUnwindSafe(take)).is_err());
         assert!(world.contains_resource::<EcologyState>());
         assert!(world.contains_resource::<ModStorage>());
         assert!(world.contains_resource::<MaterialRegistry>());
+        assert!(world.contains_resource::<ChunkStore>() && world.contains_resource::<WorldGen>());
     }
 }
