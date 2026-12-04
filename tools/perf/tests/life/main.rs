@@ -73,14 +73,14 @@ fn soak_requires_actual_turnover() {
 
 #[test]
 fn the_limits_fixture_is_the_combined_one_measured_against_the_mod_limits() {
-    let r = run(
-        &Scenario {
-            name: "ecology-limits",
-            ticks: 2,
-        },
-        0,
-    )
-    .unwrap();
+    let [combined, r] = ["ecology-combined", "ecology-limits"]
+        .map(|name| run(&Scenario { name, ticks: 2 }, 0).unwrap());
+    let hash = |r: &noumena_perf::scenario::PerfResult| r.details["final_state_hash"];
+    assert_eq!(
+        hash(&r),
+        hash(&combined),
+        "measuring leaves the run as it was"
+    );
     assert_eq!(r.details["initial_animals"], 10_000);
     assert_eq!(r.details["initial_plants"], 50_000);
     let most = |ask: &str| r.details[&format!("max_{ask}")];

@@ -46,7 +46,8 @@ pub(super) fn run(scenario: &Scenario, seed: u64) -> Result<PerfResult, Scenario
     let mut started = Instant::now();
     let mut messages_drained = 0;
     let mut measured_start = state_counts(&app);
-    // The limits scenario is the combined one, measured against the mod limits and untimed.
+    // The limits scenario is the combined one, measured against the mod limits. Its measuring is
+    // timed with it, so its rate is its own, not the combined one's.
     let mut limits = (scenario.name == "ecology-limits").then(limits::Limits::default);
     for t in 1..=warmup + scenario.ticks {
         if t == warmup + 1 {
@@ -57,9 +58,6 @@ pub(super) fn run(scenario: &Scenario, seed: u64) -> Result<PerfResult, Scenario
             limits.before(app.world(), t)?;
         }
         app.update();
-        if let Some(limits) = &mut limits {
-            limits.after(app.world())?;
-        }
         if let Some(rx) = &messages {
             for m in rx.try_iter() {
                 if let ServerMessage::CommandRejected(e) = m {
@@ -74,6 +72,9 @@ pub(super) fn run(scenario: &Scenario, seed: u64) -> Result<PerfResult, Scenario
                 noumena_sim::simulation_error(app.world())
             )
             .into());
+        }
+        if let Some(limits) = &mut limits {
+            limits.after(app.world())?;
         }
         let state = app.world().resource::<EcologyState>();
         counts.observe(state)?;
@@ -97,7 +98,8 @@ pub(super) fn run(scenario: &Scenario, seed: u64) -> Result<PerfResult, Scenario
         .values()
         .filter(|p| active(p.position))
         .count();
-    if scenario.name == "ecology-combined" && (active_animals == 0 || active_plants == 0) {
+    let combined = matches!(scenario.name, "ecology-combined" | "ecology-limits");
+    if combined && (active_animals == 0 || active_plants == 0) {
         return Err("empty camera in combined workload".into());
     }
     let habitat = state.habitat().ok_or("missing habitat")?;

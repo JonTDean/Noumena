@@ -137,12 +137,20 @@ mod tests {
     }
 
     #[test]
+    fn each_ask_is_held_to_its_design_limit() {
+        let design = [1 << 25, 64 << 20, 192 << 20, 4096, 4096, 32_768, 131_072];
+        assert_eq!(ASKS.map(limit), design);
+    }
+
+    #[test]
     fn a_tick_past_a_limit_fails_the_run() {
         for (i, ask) in ASKS.into_iter().enumerate() {
             let mut asked = [0; 7];
             asked[i] = limit(ask);
             let mut limits = Limits::default();
+            // A later, smaller ask leaves the most.
             limits.ask(asked);
+            limits.ask([0; 7]);
             let mut r = PerfResult::measured("ecology-limits", 1, Default::default());
             assert!(limits.report(&mut r).is_ok(), "{ask} at its limit");
             assert_eq!(r.details[&format!("max_{ask}")], limit(ask));
