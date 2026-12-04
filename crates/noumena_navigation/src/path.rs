@@ -129,6 +129,9 @@ impl NavigationMap {
 
     /// Uniform-cost region traversal. Each component is connected by construction, so every
     /// selected portal can be reached from its predecessor by cardinal refinement in that region.
+    /// It queues no region past the first the budget cannot expand: that one keeps running out
+    /// an answer of `BudgetExceeded`, and the regions behind it could never be expanded, so the
+    /// search holds at most one region more than its budget.
     fn corridor(
         &self,
         origin: usize,
@@ -155,6 +158,9 @@ impl NavigationMap {
             }
             let outgoing = &self.regions.nodes[id].portals;
             for group in outgoing.chunk_by(|a, b| a.destination == b.destination) {
+                if queue.len() > budget.0 {
+                    break;
+                }
                 let next = group[0].destination;
                 if let std::collections::hash_map::Entry::Vacant(slot) = visited.entry(next) {
                     // Equal-distance ties retain canonical row-major endpoint order.

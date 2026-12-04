@@ -1,4 +1,5 @@
 //! Maps built under a memory limit, over staged shapes, and searched without remembered routes.
+mod frontier;
 #[path = "../support/mod.rs"]
 mod support;
 
