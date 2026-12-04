@@ -6,7 +6,7 @@ import tempfile
 
 import mq_config
 import mq_git
-from mq_config import QueueError
+from mq_config import QueueError, validate_publication_target
 
 class GitFixture:
     def setUp(self):
@@ -64,6 +64,7 @@ class FakeForge:
         return copy.deepcopy(self.prs.get(branch))
 
     def ensure_pr(self, item, head, base, title, body):
+        validate_publication_target(item.get('publication_target'), self.find_pr(item['branch']), head)
         self.creates += 1
         pr = self.prs.setdefault(item['branch'], dict(number=len(self.prs)+1, state='open', merged=False,
             head_sha=head, head_ref=item['branch'], base_ref='main', head_repo='local',

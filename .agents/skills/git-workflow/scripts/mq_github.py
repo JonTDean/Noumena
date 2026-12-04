@@ -11,7 +11,7 @@ from urllib.parse import urlencode
 
 sys.dont_write_bytecode = True
 
-from mq_config import publication_fields
+from mq_config import publication_fields, validate_publication_target
 from mq_store import QueueError, make_blocker, sanitize_url  # noqa: E402
 
 GH_PR_FIELDS = "body,headRepositoryOwner,isCrossRepository,number,state,mergedAt,mergeCommit,headRefOid,headRefName,baseRefName,isDraft,title,mergeable"
@@ -112,8 +112,11 @@ class GitHubProvider:
         return self._norm_pr(chosen) if chosen else None
 
     def ensure_pr(self, item, head_sha, base_sha, title, body):
-        existing = self.find_pr(item["branch"], item.get("pr_number"))
-        if existing and (existing["state"] != "open" or existing["head_ref"] != item["branch"]
+        target = item.get("publication_target")
+        number = target["number"] if target else item.get("pr_number")
+        existing = self.find_pr(item["branch"], number)
+        validate_publication_target(target, existing, head_sha)
+        if existing and (existing["state"] != "open" or existing["head_sha"] != head_sha or existing["head_ref"] != item["branch"]
                          or existing["base_ref"] != self.base_branch or existing["head_repo"] != self.repo):
             raise QueueError("existing PR identity/state differs")
         fields = item.get("publication")

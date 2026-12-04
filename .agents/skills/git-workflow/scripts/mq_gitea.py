@@ -7,7 +7,7 @@ from urllib.parse import quote
 
 sys.dont_write_bytecode = True
 
-from mq_config import validate_delivery_profile, publication_fields
+from mq_config import validate_delivery_profile, publication_fields, validate_publication_target
 from mq_store import QueueError, make_blocker, read_secret  # noqa: E402
 from mq_woodpecker import JsonHttpsClient, WoodpeckerMonitor  # noqa: E402
 
@@ -61,11 +61,14 @@ class GiteaProvider:
 
     def ensure_pr(self, item, head_sha, base_sha, title, body):
         validate_delivery_profile(self.config)
-        existing = self.find_pr(item["branch"], item.get("pr_number"))
+        target = item.get("publication_target")
+        number = target["number"] if target else item.get("pr_number")
+        existing = self.find_pr(item["branch"], number)
+        validate_publication_target(target, existing, head_sha)
         payload = item.get("publication")
         if payload is None:
             payload = publication_fields(dict(item, requested_title=title, body=body), existing, self.config)
-        if existing and (existing["state"] != "open" or existing["head_ref"] != item["branch"]
+        if existing and (existing["state"] != "open" or existing["head_sha"] != head_sha or existing["head_ref"] != item["branch"]
                          or existing["base_ref"] != self.base_branch
                          or existing["head_repo"] != self.repo):
             raise QueueError("existing PR identity/state differs; inspect before publication")

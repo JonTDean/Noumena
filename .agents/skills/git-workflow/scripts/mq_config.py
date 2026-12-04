@@ -246,3 +246,23 @@ def publication_fields(item, existing, config):
     if existing is None or item.get('body') is not None:
         fields['body'] = item.get('body') or ''
     return fields
+
+
+class PublicationConflict(QueueError):
+    """A publication precondition changed before any mutation was attempted."""
+
+
+def validate_publication_target(target, existing, head_sha):
+    if target is None:
+        return  # Direct adapter callers choose their operation in their single lookup.
+    if target.get('head') != head_sha:
+        raise PublicationConflict('publication head no longer matches planned head')
+    if target.get('kind') == 'create':
+        if existing is not None or target.get('number') is not None:
+            raise PublicationConflict('planned PR creation now has an existing PR')
+    elif target.get('kind') == 'edit':
+        if (not existing or existing['number'] != target.get('number')
+                or existing['head_sha'] != head_sha or existing['state'] != 'open' or existing['merged']):
+            raise PublicationConflict('planned PR edit target changed')
+    else:
+        raise PublicationConflict('unknown publication operation kind')

@@ -2,7 +2,7 @@
 """Serial queue transitions with write-ahead mutation checkpoints."""
 from contextlib import nullcontext
 
-from mq_config import QueueError, make_blocker, HEX40, validate_delivery_profile, publication_fields
+from mq_config import QueueError, make_blocker, HEX40, validate_delivery_profile, publication_fields, PublicationConflict
 from mq_git import (ensure_queue_worktree, fetch_base, is_ancestor, push_synced_head,
                     remote_branch_head, resolve_commit, run_git, sync_in_worktree, verify_local_gates)
 from mq_store import next_actionable_item
@@ -60,8 +60,11 @@ class QueueEngine:
                 return
             item['phase'] = 'publish'
         elif action in ('publish', 'merge', 'native'):
-            pr = self.provider.find_pr(item['branch'], item.get('pr_number'))
-            if not self.identity_ok(item, pr):
+            target = pending.get('target') if action == 'publish' else None
+            number = target['number'] if target and target['kind'] == 'edit' else item.get('pr_number')
+            pr = self.provider.find_pr(item['branch'], number)
+            if (not self.identity_ok(item, pr) or (target and target['kind'] == 'edit'
+                    and pr['number'] != target['number'])):
                 self.block(item, make_blocker('ambiguous-state', 'remote mutation result cannot be proven'))
                 return
             if action == 'publish' and pr['state'] == 'open' and not pr['merged']:
@@ -115,7 +118,9 @@ class QueueEngine:
             if existing and (not self.identity_ok(item, existing) or existing['state'] != 'open' or existing['merged']):
                 raise QueueError('existing PR identity/state differs')
             item['publication'] = publication_fields(item, existing, self.cfg)
-            self.checkpoint(item, 'publish', metadata=item['publication'])
+            item['publication_target'] = {'kind': 'edit' if existing else 'create',
+                                          'number': existing['number'] if existing else None, 'head': item['head_sha']}
+            self.checkpoint(item, 'publish', metadata=item['publication'], target=item['publication_target'])
             self.provider.ensure_pr(item, item['head_sha'], item['base_sha'], item.get('requested_title'), item.get('body'))
             self.recover(item)
             return
@@ -246,6 +251,10 @@ class QueueEngine:
                         item.update(state='merged', native_owned=False)
                     elif result['outcome'] == 'blocked':
                         self.block(item, result['blocker'])
+            except PublicationConflict:
+                self.block(item, make_blocker('concurrent-modification', 'publication target changed before mutation'))
+                if item.get('pending'):
+                    self.finish_action(item)
             except (QueueError, OSError, ValueError, KeyError) as exc:
                 # No command output, response body, or credentials enter the durable ledger.
                 if not item.get('pending'):

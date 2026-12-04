@@ -99,3 +99,69 @@ class AdapterMetadataTests(unittest.TestCase):
         provider.ensure_pr(item, 'a'*40, 'b'*40, None, '')
         self.assertNotIn('--title', edits[0])
         self.assertEqual(raw['title'], 'feat: authored')
+
+
+class PublicationRaceTests(EngineFixture, unittest.TestCase):
+    def test_planned_create_never_edits_a_pr_created_between_lookups(self):
+        ctx = self.enqueue()
+        self.engine().step()
+        self.engine().step()
+        original = self.forge.ensure_pr
+        def appeared(item, head, base, title, body):
+            self.forge.prs[item['branch']] = dict(number=17, state='open', merged=False,
+                head_sha=head, head_ref=item['branch'], base_ref='main', head_repo='local',
+                merge_commit_sha=None, title='feat: authored racing PR', body='Keep author instructions')
+            return original(item, head, base, title, body)
+        with mock.patch.object(self.forge, 'ensure_pr', side_effect=appeared):
+            result = self.engine().step()
+        self.assertEqual(result['outcome'], 'blocked')
+        self.assertEqual(self.forge.prs['feat/one']['body'], 'Keep author instructions')
+        self.assertEqual(self.forge.creates, 0)
+        self.assertEqual(ctx.status()['items'][0]['publication_target']['kind'], 'create')
+
+    def test_edit_recovery_cannot_accept_a_different_pr_number(self):
+        ctx = self.enqueue()
+        self.engine().step()
+        self.engine().step()
+        head = ctx.status()['items'][0]['head_sha']
+        self.forge.prs['feat/one'] = dict(number=7, state='open', merged=False,
+            head_sha=head, head_ref='feat/one', base_ref='main', head_repo='local',
+            merge_commit_sha=None, title='feat: one', body='authored')
+        with mock.patch.object(self.forge, 'ensure_pr', side_effect=QueueError('lost edit response')):
+            self.engine().step()
+        self.forge.prs['feat/one']['number'] = 8
+        result = self.engine().step()
+        self.assertEqual(result['outcome'], 'blocked')
+        self.assertEqual(ctx.status()['items'][0]['pending']['target']['number'], 7)
+
+
+class AdapterPublicationTargetTests(unittest.TestCase):
+    def test_both_adapters_refuse_create_to_edit_and_edit_retargeting(self):
+        import copy
+        from mq_config import DEFAULT_CONFIG, PublicationConflict
+        from mq_gitea import GiteaProvider
+        from mq_github import GitHubProvider
+        cfg = copy.deepcopy(DEFAULT_CONFIG)
+        cfg['provider'] = 'gitea'
+        cfg['gitea'].update(host='git.invalid', repo='owner/repo', required_contexts=['ci', 'dco'])
+        cfg['woodpecker'].update(url='https://ci.invalid', repo_id=1, post_merge_base_steps=['ci'])
+        cfg['github'] = {'repo': 'owner/repo'}
+        http, runner = mock.Mock(), mock.Mock()
+        providers = [GiteaProvider(cfg, http, mock.Mock()), GitHubProvider(cfg, runner)]
+        for provider in providers:
+            for kind, number, observed_number, observed_head in [
+                    ('create', None, 11, 'a'*40), ('edit', 10, 11, 'a'*40), ('edit', 10, 10, 'b'*40)]:
+                with self.subTest(provider=type(provider).__name__, kind=kind, head=observed_head):
+                    target = {'kind': kind, 'number': number, 'head': 'a'*40}
+                    item = {'branch': 'feat/x', 'publication_target': target,
+                            'publication': {'title': 'feat: generated', 'body': ''}}
+                    existing = dict(number=observed_number, state='open', merged=False,
+                                    head_sha=observed_head, head_ref='feat/x', base_ref='main',
+                                    head_repo='owner/repo', title='feat: authored', body='keep')
+                    with mock.patch.object(provider, 'find_pr', return_value=existing) as lookup:
+                        with self.assertRaises(PublicationConflict):
+                            provider.ensure_pr(item, 'a'*40, 'b'*40, None, None)
+                    lookup.assert_called_once_with('feat/x', number)
+                    self.assertEqual(existing['body'], 'keep')
+        http.request.assert_not_called()
+        runner.assert_not_called()
