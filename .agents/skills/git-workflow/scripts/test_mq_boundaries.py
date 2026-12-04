@@ -14,6 +14,14 @@ def hold_runner(path, connection):
         connection.recv()
 
 
+def enqueue_worker(repo, config, branch, connection):
+    from mq_context import QueueContext
+    try:
+        connection.send(QueueContext(repo, config).enqueue({'branch': branch})['id'])
+    except Exception as exc:
+        connection.send(type(exc).__name__)
+
+
 class BoundaryTests(EngineFixture, unittest.TestCase):
     def test_runner_lock_excludes_another_process(self):
         ctx = self.enqueue()
@@ -91,3 +99,29 @@ class BoundaryTests(EngineFixture, unittest.TestCase):
         ctx.enqueue({'branch': 'feat/two', 'depends_on': 'mq-0001'})
         ctx.manage('mq-0001', 'cancel')
         self.assertEqual(self.engine().step()['outcome'], 'waiting')
+
+    def test_two_processes_enqueue_from_linked_worktrees(self):
+        self.feature()
+        other = self.root / 'other-agent'
+        self.git('worktree', 'add', '-q', '-b', 'feat/two', str(other))
+        ctx = self.context()
+        children = []
+        for repo, branch in [(self.repo, 'feat/one'), (other, 'feat/two')]:
+            parent, child = multiprocessing.Pipe()
+            process = multiprocessing.Process(target=enqueue_worker, args=(repo, ctx.config, branch, child))
+            process.start()
+            children.append((process, parent))
+        ids = []
+        try:
+            for process, connection in children:
+                self.assertTrue(connection.poll(10))
+                ids.append(connection.recv())
+                process.join(5)
+                self.assertEqual(process.exitcode, 0)
+        finally:
+            for process, _ in children:
+                if process.is_alive():
+                    process.kill()
+                    process.join()
+        self.assertEqual(set(ids), {'mq-0001', 'mq-0002'})
+        self.assertEqual(len(ctx.status()['items']), 2)
