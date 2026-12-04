@@ -19,7 +19,10 @@ def run_git(repo, *args, check=True, env_extra=None):
     env = dict(os.environ, GIT_TERMINAL_PROMPT="0", GIT_EDITOR="true")
     if env_extra:
         env.update(env_extra)
-    proc = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, env=env)
+    try:
+        proc = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, env=env, timeout=120)
+    except subprocess.TimeoutExpired:
+        raise QueueError("Git operation timed out; inspect before retry") from None
     if check and proc.returncode != 0:
         msg = proc.stderr.strip() or proc.stdout.strip() or f"git {args[0]} failed"
         raise QueueError(f"git {args[0]} failed (exit {proc.returncode}); inspect locally")
@@ -185,7 +188,10 @@ def verify_local_gates(worktree, item, base_sha, head_sha, config):
     run_git(worktree, "checkout", "--detach", "-q", head_sha)
     for index, cmd in enumerate(config.get("local_checks") or []):
         cmd_args = cmd if isinstance(cmd, list) else ["sh", "-c", cmd]
-        proc = subprocess.run(cmd_args, cwd=str(worktree), capture_output=True, text=True)
+        try:
+            proc = subprocess.run(cmd_args, cwd=str(worktree), capture_output=True, text=True, timeout=900)
+        except subprocess.TimeoutExpired:
+            return sizing, make_blocker("local-check", f"local check {index + 1} timed out; inspect its processes")
         if proc.returncode != 0:
             return sizing, make_blocker("local-check", f"local check {index + 1} failed", exit_code=proc.returncode)
         if run_git(worktree, "status", "--porcelain").stdout.strip():

@@ -26,3 +26,11 @@ class GitSafetyTests(GitFixture, unittest.TestCase):
         blocker = mq_git.push_synced_head(self.qwt, 'origin', 'feat/removed', head, head, True)
         self.assertEqual(blocker['kind'], 'concurrent-modification')
         self.assertIsNone(mq_git.remote_branch_head(self.qwt, 'origin', 'feat/removed'))
+
+    def test_timeout_does_not_expose_command_arguments(self):
+        import subprocess
+        from mq_config import QueueError
+        with mock.patch('mq_git.subprocess.run', side_effect=subprocess.TimeoutExpired(['git', 'private-credential'], 1)):
+            with self.assertRaises(QueueError) as caught:
+                mq_git.run_git(self.repo, 'fetch')
+        self.assertNotIn('private-credential', str(caught.exception))

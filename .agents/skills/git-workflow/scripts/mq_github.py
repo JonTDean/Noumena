@@ -69,7 +69,10 @@ class GitHubProvider:
     @staticmethod
     def _default_runner(args):
         env = dict(os.environ, GH_PROMPT_DISABLED="1", GH_HOST="github.com")
-        proc = subprocess.run(["gh", *args], capture_output=True, text=True, env=env)
+        try:
+            proc = subprocess.run(["gh", *args], capture_output=True, text=True, env=env, timeout=120)
+        except subprocess.TimeoutExpired:
+            raise QueueError("GitHub command timed out; inspect checkpoint before retry") from None
         if proc.returncode != 0:
             raise QueueError(f"gh command failed (exit {proc.returncode}); inspect authenticated CLI locally")
         return proc.stdout

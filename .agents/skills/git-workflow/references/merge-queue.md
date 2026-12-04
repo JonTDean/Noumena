@@ -30,7 +30,10 @@ python3 -B .agents/skills/git-workflow/scripts/merge_queue.py cancel --id mq-000
 explicitly reports that connectivity was not queried. `status` is read-only.
 `enqueue` pins the local/remote feature tips (fetching an existing remote feature
 ref); it does not publish. `step` performs one non-sleeping transition, including
-its bounded Git/API operations. `run` holds the exclusive runner lock throughout
+its bounded Git/API operations (120 seconds per Git/gh call, 60 seconds per
+HTTPS request, 900 seconds per local check). A run deadline is checked between
+transitions, so an in-progress transition may exceed that deadline. Timed-out
+local-check descendants require operator inspection before resume. `run` holds the exclusive runner lock throughout
 its bounded loop and prints JSONL only when results change. Stop with Ctrl-C;
 checkpoints survive. No queue command deletes a remote branch.
 
