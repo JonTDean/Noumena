@@ -17,6 +17,7 @@ pub struct Diagnostic {
     pub tick: u64,
     pub code: FaultCode,
     pub message: String,
+    engine: bool,
 }
 
 impl Diagnostic {
@@ -33,7 +34,14 @@ impl Diagnostic {
             tick,
             code,
             message: message.into(),
+            engine: false,
         }
+    }
+
+    /// Whether the engine itself failed, not the rule: its own allocation, which depends on the
+    /// machine, so the scheduler returns it as an engine error and never records it as a fault.
+    pub fn is_engine_failure(&self) -> bool {
+        self.engine
     }
 
     pub fn from_host_error(
@@ -63,8 +71,21 @@ impl InvocationMeta<'_> {
         Diagnostic::new(self.package, self.system, self.tick, code, message)
     }
 
+    /// A fault the host raised. Only the engine's own allocation failures carry `Memory` here
+    /// (a rule claiming it is a protocol error, and caps report `Limit`): those are the
+    /// engine's failures, never the rule's.
     pub(crate) fn host_fault(&self, error: HostError) -> Diagnostic {
+        if error.code == FaultCode::Memory {
+            return self.engine_failure(error.message);
+        }
         Diagnostic::from_host_error(self.package, self.system, self.tick, error)
+    }
+
+    /// The engine's own allocation failed during the invocation.
+    pub(crate) fn engine_failure(&self, message: impl Into<String>) -> Diagnostic {
+        let mut failure = self.fault(FaultCode::Memory, message);
+        failure.engine = true;
+        failure
     }
 
     /// A fault a rule reported itself. Only the engine observes fuel, memory and watchdog
@@ -134,7 +155,7 @@ pub fn classify_wasmtime_error(
         return meta.fault(code, msg);
     }
     if err.is::<OutOfMemory>() {
-        return meta.fault(FaultCode::Memory, msg);
+        return meta.engine_failure(msg);
     }
     if let Some(fault) = latched {
         return meta.host_fault(fault);

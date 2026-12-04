@@ -27,6 +27,8 @@ pub struct StoreHost {
     pub panic_on_validate: bool,
     /// Panic inside `terrain`, as an engine invariant failure would.
     pub panic_on_terrain: bool,
+    /// Fail `context` as the host running out of memory would.
+    pub out_of_memory: bool,
     /// Returned for every definition key; `None` when unset.
     pub definition: Option<Definition>,
 }
@@ -44,6 +46,7 @@ impl StoreHost {
             fail_validate: false,
             panic_on_validate: false,
             panic_on_terrain: false,
+            out_of_memory: false,
             definition: None,
         }
     }
@@ -58,6 +61,9 @@ impl StoreHost {
 
 impl PlanHost for StoreHost {
     fn context(&self) -> HostResult<Context> {
+        if self.out_of_memory {
+            return Err(HostError::new(FaultCode::Memory, "host out of memory"));
+        }
         let tick = self.events.current_tick();
         Ok(Context { seed: 42, tick })
     }

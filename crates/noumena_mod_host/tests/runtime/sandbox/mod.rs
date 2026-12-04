@@ -92,6 +92,7 @@ fn rejects_single_and_multi_memory_growth_above_64_mib() {
         .invoke_run(&mut slot, meta(), &[])
         .expect_err("single-memory >64MiB");
     assert_eq!(err.code, FaultCode::Memory);
+    assert!(!err.is_engine_failure(), "the guest's own cap");
 
     let multi_mem = server_wat(
         "",
@@ -115,6 +116,7 @@ fn rejects_single_and_multi_memory_growth_above_64_mib() {
         .invoke_run(&mut slot, meta(), &[])
         .expect_err("aggregate multi-memory >64MiB");
     assert_eq!(err.code, FaultCode::Memory);
+    assert!(!err.is_engine_failure(), "the guest's own cap");
 }
 
 #[test]

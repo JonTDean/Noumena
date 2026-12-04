@@ -20,8 +20,9 @@ pub struct StoreOptions {
     /// Epoch ticks after setup before the watchdog traps. The default of 2 guarantees at least
     /// one full tick period, however close to a tick boundary an invocation starts.
     pub epoch_deadline: u64,
-    /// Test-only fault injection: fail before the store exists. It can only make an invocation
-    /// fail, never relax a limit, so leaving it reachable cannot weaken the sandbox.
+    /// Test-only fault injection: fail before the store exists, as the host running out of
+    /// memory would. It can only make an invocation fail, never relax a limit, so leaving it
+    /// reachable cannot weaken the sandbox.
     #[doc(hidden)]
     pub fail_setup: bool,
 }

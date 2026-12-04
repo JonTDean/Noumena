@@ -8,7 +8,7 @@ mod rules;
 mod state;
 
 pub use rules::PackageRule;
-use rules::{invoke, occupied};
+use rules::{engine_error, invoke, occupied};
 use state::PlanClock;
 pub use state::{PlanPass, PlannedTick, RuntimeState, SystemStatus};
 
@@ -52,7 +52,9 @@ impl<H: InvocationHost + 'static> Runtime<H> {
     }
 
     /// Initializes every package in dependency order. A failure leaves that package's state
-    /// empty and disables all of its systems.
+    /// empty and disables all of its systems. The engine's own failure, as in every pass, is
+    /// returned as an error at once: it disables nothing, and earlier invocations keep their
+    /// commits.
     pub fn initialize(&mut self, slot: &mut HostSlot<H>, tick: u64) -> HostResult<Vec<Diagnostic>> {
         occupied(slot)?;
         let mut faults = Vec::new();
@@ -67,6 +69,7 @@ impl<H: InvocationHost + 'static> Runtime<H> {
                 Ok(state) => {
                     self.state.packages.insert(package.clone(), state);
                 }
+                Err(failure) if failure.is_engine_failure() => return Err(engine_error(&failure)),
                 Err(fault) => {
                     let owned: Vec<String> = (self.systems.iter())
                         .filter(|system| system.owner == index)
@@ -110,6 +113,7 @@ impl<H: InvocationHost + 'static> Runtime<H> {
             let state = &self.state.packages[package];
             match invoke(slot, meta, false, |slot| rule.plan(slot, meta, state)) {
                 Ok(chunks) => pass.footprints.push((system.to_owned(), chunks)),
+                Err(failure) if failure.is_engine_failure() => return Err(engine_error(&failure)),
                 Err(fault) => pass.faults.push(fault),
             }
         }
@@ -157,6 +161,7 @@ impl<H: InvocationHost + 'static> Runtime<H> {
                 Ok(next) => {
                     self.state.packages.insert(package.clone(), next);
                 }
+                Err(failure) if failure.is_engine_failure() => return Err(engine_error(&failure)),
                 Err(fault) => {
                     let id = id.clone();
                     self.disable(&id, fault.code, tick);

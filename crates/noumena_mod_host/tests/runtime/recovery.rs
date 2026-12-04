@@ -99,6 +99,7 @@ fn recovers_host_slot_after_every_kind_of_failure() {
     for (name, failing, code) in cases {
         let err = failing.invoke_run(&mut slot, meta(), &[]).expect_err(name);
         assert_eq!(err.code, code, "{name}");
+        assert_eq!(err.is_engine_failure(), name == "store setup", "{name}");
         assert!(slot.is_occupied(), "{name}");
         assert_eq!(
             slot.as_ref().unwrap().population.as_ptr(),

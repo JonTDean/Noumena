@@ -117,6 +117,12 @@ pub(super) fn occupied<H>(slot: &HostSlot<H>) -> HostResult<()> {
     }
 }
 
+/// An invocation the engine itself failed, its own allocation failing: refused as the engine's
+/// error, never recorded as a mod fault.
+pub(super) fn engine_error(failure: &Diagnostic) -> HostError {
+    HostError::new(failure.code, failure.to_string())
+}
+
 impl<H: InvocationHost + 'static> Runtime<H> {
     /// A runtime over `packages`, in dependency order with their rules, and the active
     /// `systems` in schedule order. Every system must belong to one of the packages.
