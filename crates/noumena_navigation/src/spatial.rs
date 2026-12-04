@@ -60,6 +60,11 @@ impl<Id: Copy + Ord> SpatialIndex<Id> {
         }
     }
 
+    /// The occupied buckets by chunk, each with its IDs in stable order.
+    pub fn buckets(&self) -> &BTreeMap<ChunkCoord, BTreeSet<Id>> {
+        &self.buckets
+    }
+
     /// Stable ID order within a single chunk, including co-located objects.
     pub fn in_chunk(&self, coord: ChunkCoord) -> impl Iterator<Item = Id> + '_ {
         self.buckets.get(&coord).into_iter().flatten().copied()
