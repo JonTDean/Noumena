@@ -13,7 +13,7 @@ pub(crate) use preflight::admit;
 
 use crate::ecology::{BaseSpecies, EcologyState};
 use crate::{SimTickSchedule, StateHashAppExt, WorldSet, tick::SimDriver};
-use adapter::{Footprints, Grant, Lease};
+use adapter::{Grant, Lease};
 use bevy_app::{App, Plugin};
 use bevy_ecs::prelude::*;
 use bevy_math::IVec3;
@@ -117,7 +117,7 @@ pub fn install_mods(
     }
     world.insert_resource(storage);
     let faults = {
-        let grant = Arc::new(grant(world, None));
+        let grant = Arc::new(Grant::of(world, None));
         let mut lease = Lease::take(world, packages.clone(), tick, true, grant);
         let faults = runtime.initialize(&mut lease.slot, tick);
         faults.expect("the leased host is in its slot")
@@ -136,19 +136,6 @@ pub fn install_mods(
     });
     record(world, &faults);
     Ok(faults)
-}
-
-/// A pass's grant of `footprints`, under the world's caps on spatial work and paths: the
-/// design's unless a test lowers them.
-fn grant(world: &World, footprints: Option<Footprints>) -> Grant {
-    let caps = world.get_resource().copied().unwrap_or_default();
-    let paths = world.get_resource().copied().unwrap_or_default();
-    Grant {
-        footprints,
-        caps,
-        paths,
-        ..Grant::default()
-    }
 }
 
 /// Plans every enabled mod system for `tick`, or `None` without mods. `run_tick` refuses a
@@ -173,7 +160,7 @@ pub(crate) fn commit(world: &mut World, pass: PlanPass) {
     };
     let footprints = pass.footprints().iter();
     let footprints = footprints.map(|(system, declared)| (system.clone(), chunks(declared)));
-    let grant = Arc::new(grant(world, Some(footprints.collect())));
+    let grant = Arc::new(Grant::of(world, Some(footprints.collect())));
     let mut mods = world.resource_mut::<ModRuntime>();
     mods.grant = grant;
     let planned = mods.runtime.commit_plan(pass);

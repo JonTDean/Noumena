@@ -10,7 +10,8 @@ use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
 /// Domain tile credits allowed one system's invocation and all systems in a tick; the bytes one
 /// map may hold as it is built; and the bytes of the maps one invocation holds. A hook for
-/// tests to reach the caps, as `SpatialCaps` is: every peer runs the default, the design's.
+/// tests to reach the caps, as `SpatialCaps` is: every peer runs the default, the design's, and
+/// a cap set past the design's is held to it.
 #[doc(hidden)]
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PathCaps {
@@ -27,6 +28,19 @@ impl Default for PathCaps {
             session: 1 << 26,
             map: 64 << 20,
             working_set: 192 << 20,
+        }
+    }
+}
+
+impl PathCaps {
+    /// These caps, each held to the design's.
+    pub(crate) fn within_design(self) -> Self {
+        let design = Self::default();
+        Self {
+            system: self.system.min(design.system),
+            session: self.session.min(design.session),
+            map: self.map.min(design.map),
+            working_set: self.working_set.min(design.working_set),
         }
     }
 }
