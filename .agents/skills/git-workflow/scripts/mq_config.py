@@ -202,6 +202,8 @@ def validate_item_spec(spec, config, known_ids):
         "body": spec.get("body"), "body_file": spec.get("body_file"),
         "sync_mode": sync_mode, "depends_on": depends_on, "source_sha": source_sha,
         "predecessor_tip": pred_tip, "expected_tree": exp_tree,
+        "local_tip": _check_hex40(spec.get("local_tip"), "local_tip"),
+        "remote_tip": _check_hex40(spec.get("remote_tip"), "remote_tip"),
         "mechanical_paths": sorted({validate_rel_path(p) for p in spec.get("mechanical_paths") or []}),
         "accepted_binaries": binaries, "size_exception": size_exc.strip() if size_exc else None,
     }

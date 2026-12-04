@@ -1,0 +1,135 @@
+#!/usr/bin/env python3
+"""Bound queue identity and immutable intake; no forge mutations."""
+import copy
+import hashlib
+import json
+from pathlib import Path
+import re
+from urllib.parse import urlsplit
+
+from mq_config import QueueError, git_common_dir, resolve_state_dir, validate_item_spec
+from mq_git import remote_branch_head, resolve_commit, run_git
+from mq_store import QueueStore
+
+
+def digest(value):
+    return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
+
+
+def remote_identity(repo, config):
+    remote = config['remote']
+    if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]*', remote):
+        raise QueueError('remote must be a configured Git remote name')
+    fetch = run_git(repo, 'remote', 'get-url', '--all', remote).stdout.splitlines()
+    push = run_git(repo, 'remote', 'get-url', '--push', '--all', remote).stdout.splitlines()
+    if len(fetch) != 1 or push != fetch:
+        raise QueueError('exactly one matching fetch/push destination required')
+    url = fetch[0]
+    if config['provider'] != 'local':
+        parsed = urlsplit(url)
+        if parsed.scheme:
+            host, path = parsed.hostname, parsed.path
+            if parsed.password or (parsed.scheme in ('https', 'http') and parsed.username):
+                raise QueueError('credential-bearing remote URLs are forbidden')
+        else:
+            match = re.fullmatch(r'(?:[^@]+@)?([^:]+):(.+)', url)
+            if not match:
+                raise QueueError('forge queue requires HTTPS or SSH remote')
+            host, path = match.groups()
+        section = config[config['provider']]
+        expected_host = section.get('host', 'github.com')
+        if host != expected_host or path.strip('/').removesuffix('.git').casefold() != section['repo'].casefold():
+            raise QueueError('Git remote and forge repository identity differ')
+    return digest(fetch)
+
+
+class QueueContext:
+    def __init__(self, repo, config):
+        self.repo = Path(repo).resolve()
+        self.config = copy.deepcopy(config)
+        self.identity = {'common_dir': str(git_common_dir(repo)), 'config': digest(config),
+                         'destination': remote_identity(repo, config), 'base': config['base_branch']}
+        self.store = QueueStore(resolve_state_dir(repo, config['base_branch']))
+        self.worktree = self.store.state_dir / 'worktree'
+        with self.store.ledger_lock():
+            ledger = self.store.load_ledger()
+            if ledger.get('identity') and ledger['identity'] != self.identity:
+                raise QueueError('queue identity changed; inspect old queue before using different config/destination')
+            if not ledger.get('identity') and ledger['items']:
+                raise QueueError('legacy queue has no identity; inspect before migration')
+            ledger['identity'] = self.identity
+            self.store.save_ledger(ledger)
+
+    def pin(self, spec):
+        spec = dict(spec)
+        validate_item_spec(spec, self.config, {spec.get('depends_on')} if spec.get('depends_on') else set())
+        branch = spec['branch']
+        proc = run_git(self.repo, 'rev-parse', '--verify', '--quiet', f'refs/heads/{branch}', check=False)
+        local = proc.stdout.strip() if proc.returncode == 0 else None
+        remote = remote_branch_head(self.repo, self.config['remote'], branch)
+        if remote:
+            run_git(self.repo, 'fetch', '--no-tags', self.config['remote'], f'refs/heads/{branch}')
+            if resolve_commit(self.repo, 'FETCH_HEAD') != remote:
+                raise QueueError('feature ref moved during intake')
+        source = spec.get('source_sha') or local or remote
+        if not source:
+            raise QueueError('feature branch does not exist')
+        spec['source_sha'] = resolve_commit(self.repo, source)
+        if remote:
+            from mq_git import is_ancestor
+            if not is_ancestor(self.repo, remote, spec['source_sha']):
+                raise QueueError('source does not contain current remote feature tip')
+        if spec.get('body_file'):
+            if spec.get('body') is not None:
+                raise QueueError('set only body or body_file')
+            spec['body'] = Path(spec.pop('body_file')).read_text()
+        spec['local_tip'], spec['remote_tip'] = local, remote
+        return spec
+
+    def enqueue(self, spec):
+        return self.enqueue_manifest({'chain': False, 'items': [spec]})[0]
+
+    def enqueue_manifest(self, manifest):
+        rows = manifest.get('items') if isinstance(manifest, dict) else manifest
+        if not isinstance(rows, list) or not rows:
+            raise QueueError('manifest must contain nonempty items')
+        pinned = [self.pin(row) for row in rows]
+        chain = manifest.get('chain', True) if isinstance(manifest, dict) else True
+        for previous, row in zip(pinned, pinned[1:]):
+            if chain:
+                row.setdefault('predecessor_tip', previous['source_sha'])
+        # QueueStore atomically validates every row while allocating IDs under its lock.
+        return self.store.enqueue_manifest({'items': pinned, 'chain': chain}, self.config)
+
+    def status(self):
+        with self.store.ledger_lock():
+            ledger = self.store.load_ledger()
+        return {**ledger, 'runner_active': self.store.is_runner_active()}
+
+    def manage(self, item_id, action):
+        with self.store.runner_lock(), self.store.ledger_lock():
+            ledger = self.store.load_ledger()
+            item = next((i for i in ledger['items'] if i['id'] == item_id), None)
+            if not item:
+                raise QueueError('unknown item ID')
+            if action == 'cancel':
+                if item.get('pending') or item.get('merge_commit_sha') or item['state'] == 'queued-native':
+                    raise QueueError('cannot cancel unresolved remote operation or merged/native item')
+                if item['state'] not in ('queued', 'blocked', 'waiting-ci', 'ready-to-merge'):
+                    raise QueueError('item cannot be canceled in this state')
+                item['state'] = 'canceled'
+            else:
+                if item['state'] != 'blocked':
+                    raise QueueError('only blocked items can be unblocked')
+                if item.get('pending'):
+                    # Explicit recovery never repeats ambiguous external mutations.
+                    item['state'] = item['pending']['resume_state']
+                elif item.get('merge_commit_sha'):
+                    item['state'] = 'waiting-base-ci'
+                elif item.get('head_sha'):
+                    item['state'] = 'waiting-ci'
+                else:
+                    item['state'] = 'queued'
+                item['blocker'] = None
+            self.store.save_ledger(ledger)
+            return item
