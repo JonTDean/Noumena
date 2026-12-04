@@ -13,7 +13,7 @@ pub(crate) use preflight::admit;
 
 use crate::ecology::{BaseSpecies, EcologyState};
 use crate::{SimTickSchedule, StateHashAppExt, WorldSet, tick::SimDriver};
-use adapter::{Footprints, Lease};
+use adapter::{Grant, Lease};
 use bevy_app::{App, Plugin};
 use bevy_ecs::prelude::*;
 use bevy_math::IVec3;
@@ -45,8 +45,8 @@ pub struct ModRuntime {
     epoch: u64,
     next: u64,
     planned: Option<PlannedTick>,
-    /// The committed plan's admitted footprints, by system.
-    footprints: Arc<Footprints>,
+    /// What the committed plan grants its tick's systems.
+    grant: Arc<Grant>,
 }
 
 impl ModRuntime {
@@ -115,7 +115,7 @@ pub fn install_mods(
     }
     world.insert_resource(storage);
     let faults = {
-        let mut lease = Lease::take(world, packages.clone(), tick, true, None);
+        let mut lease = Lease::take(world, packages.clone(), tick, true, Arc::default());
         let faults = runtime.initialize(&mut lease.slot, tick);
         faults.expect("the leased host is in its slot")
     };
@@ -129,7 +129,7 @@ pub fn install_mods(
         epoch,
         next,
         planned,
-        footprints: Arc::default(),
+        grant: Arc::default(),
     });
     record(world, &faults);
     Ok(faults)
@@ -141,7 +141,7 @@ pub(crate) fn plan(world: &mut World, tick: u64) -> Option<PlanPass> {
     let mods = world.get_resource::<ModRuntime>()?;
     assert_eq!(tick, mods.next, "run_tick refuses halted mods first");
     let pass = world.resource_scope(|world, mods: Mut<ModRuntime>| {
-        let mut lease = Lease::take(world, mods.packages.clone(), tick, false, None);
+        let mut lease = Lease::take(world, mods.packages.clone(), tick, false, Arc::default());
         let pass = mods.runtime.plan(&mut lease.slot, tick);
         pass.expect("the leased host is in its slot")
     });
@@ -158,7 +158,10 @@ pub(crate) fn commit(world: &mut World, pass: PlanPass) {
     let footprints = pass.footprints().iter();
     let footprints = footprints.map(|(system, declared)| (system.clone(), chunks(declared)));
     let mut mods = world.resource_mut::<ModRuntime>();
-    mods.footprints = Arc::new(footprints.collect());
+    let footprints = footprints.collect();
+    mods.grant = Arc::new(Grant {
+        footprints: Some(footprints),
+    });
     let planned = mods.runtime.commit_plan(pass);
     mods.planned = Some(planned.expect("the next tick's plan, with none partly run"));
     mods.next = tick.saturating_add(1);
@@ -177,12 +180,11 @@ fn run_phase(world: &mut World, phase: Phase) {
             runtime,
             packages,
             planned,
-            footprints,
+            grant,
             ..
         } = &mut *mods;
         let planned = planned.as_ref().expect("a committed plan");
-        let footprints = Some(footprints.clone());
-        let mut lease = Lease::take(world, packages.clone(), tick, true, footprints);
+        let mut lease = Lease::take(world, packages.clone(), tick, true, grant.clone());
         let faults = runtime.run_phase(&mut lease.slot, planned, phase);
         faults.expect("each committed phase runs once, in order")
     });
@@ -192,7 +194,7 @@ fn run_phase(world: &mut World, phase: Phase) {
     }
     if phase == Phase::Lifecycle {
         let mut mods = world.resource_mut::<ModRuntime>();
-        (mods.planned, mods.footprints) = (None, Arc::default());
+        (mods.planned, mods.grant) = (None, Arc::default());
     }
     record(world, &faults);
 }

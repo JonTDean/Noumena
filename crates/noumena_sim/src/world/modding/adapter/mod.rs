@@ -9,9 +9,11 @@
 mod lease;
 mod native;
 mod terrain;
+mod work;
 pub(crate) use lease::Lease;
 pub(crate) use native::{declare, register};
 pub(crate) use terrain::Footprints;
+pub(crate) use work::Grant;
 
 use crate::ecology::EcologyState;
 use bevy_ecs::prelude::Resource;
@@ -57,9 +59,10 @@ pub struct EngineAdapter {
     /// on one thread, so a `RefCell` serves.
     terrain: Option<RefCell<ChunkStore>>,
     generator: WorldGen,
-    /// Each admitted system's footprint as a planned tick runs. None as packages initialize or
-    /// plans are made: no chunk was prepared for them, so terrain is unavailable there.
-    footprints: Option<Arc<Footprints>>,
+    /// What the committed plan grants this tick's systems: their footprints as a planned tick
+    /// runs, none as packages initialize or plans are made, where no chunk was prepared and so
+    /// terrain is unavailable.
+    grant: Arc<Grant>,
     seed: u64,
     tick: u64,
     world: WorldInfo,
@@ -139,10 +142,7 @@ impl Host for EngineAdapter {
     fn submit(&mut self, commands: &[Command<'_>]) -> HostResult<Receipt> {
         let missing = || HostError::new(FaultCode::Protocol, "no open invocation");
         let invocation = self.invocation.as_ref();
-        let footprints = self
-            .footprints
-            .as_deref()
-            .filter(|_| self.terrain.is_some());
+        let footprints = (self.grant.footprints.as_ref()).filter(|_| self.terrain.is_some());
         let footprint = invocation
             .zip(footprints)
             .and_then(|((_, system), all)| all.get(system));

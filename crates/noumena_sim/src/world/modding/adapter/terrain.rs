@@ -32,7 +32,7 @@ impl EngineAdapter {
     /// footprint, checked before any is read.
     pub(super) fn read_terrain(&self, positions: &[Coord]) -> HostResult<Vec<u32>> {
         let txn = self.open()?;
-        let (Some(store), Some(footprints)) = (&self.terrain, &self.footprints) else {
+        let (Some(store), Some(footprints)) = (&self.terrain, &self.grant.footprints) else {
             return Self::unavailable("terrain");
         };
         let invocation = self.invocation.as_ref();
