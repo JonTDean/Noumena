@@ -25,9 +25,9 @@ pub(super) type Searched = (Result<Vec<IVec3>, PathError>, usize);
 const SEARCHES_PER_MAP: usize = 64;
 const ROUTE_POSITIONS: usize = 4096;
 /// What a search's places in the cache's three indexes are charged, beside its route: a fixed,
-/// logical charge above what their entries hold. The indexes' real bytes, with their nodes'
-/// slack and their queues' growth, may run past it, by as much as the cap of 16,384 searches
-/// allows.
+/// logical charge above the some 210 bytes their entries hold. With their trees' nodes half
+/// empty and their queues at twice their length, they hold under 512 bytes a search: at most
+/// 4 MiB more than charged over the 16,384 searches the cap allows.
 const SEARCH_BYTES: usize = 256;
 
 /// The committed maps kept, at most 512 and 512 MiB of them; and the searches made on them, at

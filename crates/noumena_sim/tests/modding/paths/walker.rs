@@ -1,6 +1,7 @@
 //! A native rule whose systems plan one terrain footprint, with any chunks it gives one system
-//! beside it, or none if it leaves them out, and, at each tick its script names for them, write terrain and search paths in turn, keeping each
-//! call's outcomes; and that searches paths as its package initializes, keeping any fault.
+//! after it, or none if it leaves them out, and, at each tick its script names for them, write
+//! terrain and search paths in turn, keeping each call's outcomes; and that searches paths as
+//! its package initializes, keeping any fault.
 use noumena_mod_sdk::{
     Chunk, Coord, FaultCode, Host, HostResult, MigrationHost, PathOutcome, PathRequest, PlanHost,
     Rule, abi::Command,
@@ -25,7 +26,8 @@ pub struct Walker {
     pub footprint: Vec<Chunk>,
     /// Systems that declare no footprint.
     pub undeclared: Vec<&'static str>,
-    /// Chunks a system declares beside the footprint.
+    /// Chunks a system declares after the footprint's, each past the one before it, as a plan's
+    /// chunks must be.
     pub declares: BTreeMap<&'static str, Vec<Chunk>>,
     pub script: Arc<Mutex<Script>>,
     pub found: Found,

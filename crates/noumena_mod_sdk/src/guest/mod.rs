@@ -121,8 +121,9 @@ pub trait Host: PlanHost {
     /// call does. Every request is checked before any is served, each one's form and tiles
     /// before any one's bounds against the footprint: a call with a malformed request faults
     /// `Malformed` though another lies outside the footprint. A cap a later request passes
-    /// faults the call once earlier requests' tiles are charged, and those charges stand. A map the engine cannot build for another reason
-    /// refuses the call as `Unavailable`. As a package initializes, paths are `Unavailable`.
+    /// faults the call once earlier requests' tiles are charged, and those charges stand. A map
+    /// the engine cannot build for another reason refuses the call as `Unavailable`. As a
+    /// package initializes, paths are `Unavailable`.
     fn paths(&self, requests: &[PathRequest]) -> HostResult<Vec<PathOutcome>>;
     fn random(&self, stream: u64, counter: u64) -> HostResult<u64>;
     fn submit(&mut self, commands: &[Command<'_>]) -> HostResult<Receipt>;

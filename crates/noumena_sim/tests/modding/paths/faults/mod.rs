@@ -1,5 +1,6 @@
-//! A tick's systems in turn: a corrupt deferred chunk only a later system declares refuses the
-//! tick before an earlier one writes, and a system's undeclared access faults it alone.
+//! A tick's systems in turn: a corrupt compressed chunk, its check deferred, that only a later
+//! system declares refuses the tick before an earlier one writes; and a system's undeclared
+//! access faults it alone.
 use super::walker::{Script, Step, Walker};
 use super::{MAX, MIN, WALL, chunk, coord, request, tile, writes};
 use crate::fixtures::app;

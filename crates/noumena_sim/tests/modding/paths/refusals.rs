@@ -87,12 +87,12 @@ fn malformed_oversized_or_undeclared_path_requests_fault_their_system() {
         ),
         ("path request count", FaultCode::Limit, vec![path; 65]),
     ];
-    for (message, code, requests) in cases {
+    for (case, (message, code, requests)) in cases.into_iter().enumerate() {
         let (far, fault, answered, kept) = refused(requests);
-        assert_eq!(far, disabled(code, 1), "{message}");
-        assert!(fault.contains(message), "{message}: {fault}");
+        assert_eq!(far, disabled(code, 1), "case {case}: {message}");
+        assert!(fault.contains(message), "case {case}: {message}: {fault}");
         // No request of the call was served: none built or kept a map.
-        assert_eq!((answered, kept), (0, 0), "{message}");
+        assert_eq!((answered, kept), (0, 0), "case {case}: {message}");
     }
     let (far, _, answered, kept) = refused(vec![path]);
     assert_eq!((far, answered, kept), (Some(SystemStatus::Enabled), 1, 1));
