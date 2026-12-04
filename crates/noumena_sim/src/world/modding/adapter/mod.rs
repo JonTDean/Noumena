@@ -28,7 +28,7 @@ use noumena_mod_sdk::{
     schema::{Definition, DefinitionKey},
 };
 use noumena_world::{ChunkStore, MaterialRegistry, WorldGen};
-use std::sync::{Arc, Mutex};
+use std::{cell::RefCell, sync::Arc};
 
 /// The mod-owned part of the world: generic components and the event log.
 #[derive(Resource, Debug)]
@@ -52,8 +52,10 @@ pub struct EngineAdapter {
     storage: ModStorage,
     materials: MaterialRegistry,
     ecology: Option<EcologyState>,
-    /// The terrain, locked only to read through a shared borrow; and how it generates.
-    terrain: Option<Mutex<ChunkStore>>,
+    /// The terrain, borrowed mutably within a read through the host's shared borrow, as the
+    /// store generates and decompresses on demand; and how it generates. One borrow at a time,
+    /// on one thread, so a `RefCell` serves.
+    terrain: Option<RefCell<ChunkStore>>,
     generator: WorldGen,
     /// Each admitted system's footprint as a planned tick runs. None as packages initialize or
     /// plans are made: no chunk was prepared for them, so terrain is unavailable there.
@@ -196,9 +198,7 @@ impl InvocationHost for EngineAdapter {
     fn commit(&mut self) {
         let validated = self.validated.take().expect("validated before commit");
         if let Some(store) = &mut self.terrain {
-            let store = store
-                .get_mut()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let store = store.get_mut();
             terrain::apply(store, &self.generator, validated.terrain_edits());
         }
         let storage = &mut self.storage;

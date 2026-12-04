@@ -9,7 +9,7 @@ use noumena_core::SimSeed;
 use noumena_mod_host::{package::PackageSet, runtime::HostSlot};
 use noumena_mod_sdk::{Bounds, Coord, WorldInfo};
 use noumena_world::{ChunkStore, MaterialRegistry, WorldGen};
-use std::sync::{Arc, Mutex};
+use std::{cell::RefCell, sync::Arc};
 
 pub(crate) struct Lease<'w> {
     world: &'w mut World,
@@ -42,7 +42,7 @@ impl<'w> Lease<'w> {
         }
         let ecology = world.remove_resource::<EcologyState>();
         let materials = (world.remove_resource::<MaterialRegistry>()).expect("materials installed");
-        let terrain = world.remove_resource::<ChunkStore>().map(Mutex::new);
+        let terrain = world.remove_resource::<ChunkStore>().map(RefCell::new);
         let generator = world
             .remove_resource::<WorldGen>()
             .expect("a generated world");
@@ -81,10 +81,7 @@ impl Drop for Lease<'_> {
                 // Those that return without work first, so a panic syncing records strands
                 // none of them.
                 if let Some(store) = adapter.terrain {
-                    let store = store
-                        .into_inner()
-                        .unwrap_or_else(|poisoned| poisoned.into_inner());
-                    self.world.insert_resource(store);
+                    self.world.insert_resource(store.into_inner());
                 }
                 self.world.insert_resource(adapter.materials);
                 self.world.insert_resource(adapter.generator);

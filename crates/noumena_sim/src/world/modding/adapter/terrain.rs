@@ -40,9 +40,7 @@ impl EngineAdapter {
         for &position in positions {
             inside(footprint, position)?;
         }
-        let mut store = store
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut store = store.borrow_mut();
         let read = |&position: &Coord| {
             let committed = || store.tile(&self.generator, ivec(position)).bits();
             txn.terrain_at(position).unwrap_or_else(committed)
