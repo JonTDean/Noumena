@@ -82,7 +82,8 @@ pub(super) fn admit(
     }
 }
 
-/// Applies committed terrain `edits` in order.
+/// Applies committed terrain `edits` in order. Each may decompress its chunk and generate its
+/// neighbours, memory not yet reserved before commit: host memory accounting is to come.
 pub(super) fn apply(store: &mut ChunkStore, generator: &WorldGen, edits: &[(Coord, u32)]) {
     for &(position, bits) in edits {
         let tile = Tile::from_bits(bits).expect("admitted as it was submitted");

@@ -28,6 +28,11 @@ fn halo(c: ChunkCoord, r: i32) -> impl Iterator<Item = ChunkCoord> {
     })
 }
 
+/// Whether a chunk lies in a world `extent` chunks across.
+fn in_extent(extent: IVec3) -> impl Fn(&ChunkCoord) -> bool {
+    move |c| c.0.cmpge(IVec3::ZERO).all() && c.0.cmplt(extent).all()
+}
+
 /// Possible awake coordinates *after* this tick's transfers. A changed tile is a source or its
 /// lower/horizontal neighbor. The two-tile wake radius stays within one chunk of the source
 /// along each axis. set_tile also wakes every face of the destination chunk, which can reach
@@ -37,12 +42,13 @@ fn possible_wakes(awake: &BTreeSet<ChunkCoord>, extent: IVec3) -> BTreeSet<Chunk
     awake
         .iter()
         .flat_map(|&c| halo(c, 1).chain(DESTINATIONS.map(|d| ChunkCoord(c.0 + 2 * d))))
-        .filter(|c| c.0.cmpge(IVec3::ZERO).all() && c.0.cmplt(extent).all())
+        .filter(in_extent(extent))
         .collect()
 }
 
-/// The chunks a terrain write in `written` may wake before liquids run: its own and their faces.
-fn woken_by(written: &BTreeSet<ChunkCoord>, extent: IVec3) -> BTreeSet<ChunkCoord> {
+/// The chunks a terrain write inside `footprints` may wake before liquids run: its own and their
+/// faces, as `set_tile` wakes them (the world crate keeps its list of faces to itself).
+fn woken_by(footprints: &BTreeSet<ChunkCoord>, extent: IVec3) -> BTreeSet<ChunkCoord> {
     const FACES: [IVec3; 6] = [
         IVec3::X,
         IVec3::NEG_X,
@@ -57,8 +63,11 @@ fn woken_by(written: &BTreeSet<ChunkCoord>, extent: IVec3) -> BTreeSet<ChunkCoor
             .into_iter()
             .chain([*c])
     };
-    let inside = |c: &ChunkCoord| c.0.cmpge(IVec3::ZERO).all() && c.0.cmplt(extent).all();
-    written.iter().flat_map(near).filter(inside).collect()
+    footprints
+        .iter()
+        .flat_map(near)
+        .filter(in_extent(extent))
+        .collect()
 }
 
 pub(crate) fn prepare_tick(world: &mut World, next_tick: u64) -> Result<(), String> {
@@ -90,12 +99,12 @@ pub(crate) fn prepare_tick(world: &mut World, next_tick: u64) -> Result<(), Stri
 }
 
 /// Prepares `required` chunks, and those this tick's liquids may reach from the chunks awake now
-/// or woken by mod writes in `written`, before anything mutates.
+/// or woken by mod writes inside `footprints`, before anything mutates.
 fn prepare_encoding(
     world: &mut World,
     next_tick: u64,
     mut required: BTreeSet<ChunkCoord>,
-    written: &BTreeSet<ChunkCoord>,
+    footprints: &BTreeSet<ChunkCoord>,
 ) -> Result<(), String> {
     if let Some(state) = world.get_resource::<EcologyState>() {
         required.extend(state.plant_required_chunks(next_tick, world.resource::<EcologyConfig>()));
@@ -104,15 +113,16 @@ fn prepare_encoding(
         let generator = world.resource::<WorldGen>();
         let extent = generator.config.chunk_extent();
         let mut awake = store.unsettled();
-        awake.extend(woken_by(written, extent));
+        awake.extend(woken_by(footprints, extent));
         if store.pending_chunks() > 0 {
             // Established deferred admission halo. Lifecycle-only Deferred entries need metadata.
-            let liquid = awake
-                .iter()
+            // Each chunk once, however many awake chunks it lies near.
+            let liquid: BTreeSet<_> = (awake.iter())
                 .flat_map(|&c| halo(c, 2))
-                .filter(|c| c.0.cmpge(IVec3::ZERO).all() && c.0.cmplt(extent).all());
+                .filter(in_extent(extent))
+                .collect();
             store
-                .prepare_chunks(liquid.chain(required.iter().copied()))
+                .prepare_chunks(liquid.into_iter().chain(required.iter().copied()))
                 .map_err(|e| e.to_string())?;
         }
         if !store.unchecked_compressed().is_empty() {
