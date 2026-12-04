@@ -2,6 +2,7 @@
 //! them kept as with them cleared, and as a fresh map's search, its budget of nodes included.
 mod edges;
 mod pressure;
+mod trap;
 
 use super::walker::{Script, Step, Walker};
 use super::{EAST, MIN, WALL, WEST, chunk, expected, layout, request, tile, writes};

@@ -63,6 +63,24 @@ fn covers(footprint: Option<&BTreeSet<ChunkCoord>>, lo: IVec3, hi: IVec3) -> boo
     (a.z..=b.z).all(|z| (a.y..=b.y).all(|y| row(y, z)))
 }
 
+/// A batch's terrain edits, and whether it stages a tile at a position.
+type Staged<'a> = (&'a [(Coord, u32)], &'a dyn Fn(Coord) -> bool);
+
+/// Whether no edit staged in `edits` lies in `bounds`, the domain of `volume` tiles `lo..=hi`:
+/// looking at its tiles or the edits, whichever are fewer, so at most the tiles its admission
+/// charges.
+fn unstaged(
+    (edits, staged): Staged,
+    bounds: Bounds,
+    (volume, lo, hi): (u64, IVec3, IVec3),
+) -> bool {
+    if edits.len() as u64 <= volume {
+        return !edits.iter().any(|&(position, _)| bounds.contains(position));
+    }
+    let row = |y, z| (lo.x..=hi.x).all(move |x| !staged(coord(IVec3::new(x, y, z))));
+    (lo.z..=hi.z).all(|z| (lo.y..=hi.y).all(|y| row(y, z)))
+}
+
 /// A search's outcome as a mod sees it, within `max_nodes`: the steps after the start, at most
 /// `max_steps` of them. A search that took more work ran out of nodes.
 fn outcome((route, work): Searched, request: &PathRequest) -> PathOutcome {
@@ -109,16 +127,17 @@ impl EngineAdapter {
         let (mut maps, mut store) = (self.maps.borrow_mut(), store.borrow_mut());
         let mut cache = self.cache.borrow_mut();
         let mut outcomes = Vec::with_capacity(requests.len());
+        let staged_at = |position: Coord| txn.terrain_at(position).is_some();
+        let edits: Staged = (txn.terrain_edits(), &staged_at);
         for (request, (domain, volume, lo, hi)) in requests.iter().zip(domains) {
-            let edits = txn.terrain_edits().iter();
-            let committed = !edits.map(|&(p, _)| p).any(|p| request.bounds.contains(p));
             let (caps, session) = (self.grant.paths, &self.grant.tiles);
-            let map = maps.admit((domain, volume, generation), caps, session, |limit| {
+            let admitted = maps.admit((domain, volume, generation), caps, session, |limit| {
+                let committed = unstaged(edits, request.bounds, (volume, lo, hi));
                 let kept = committed.then(|| cache.map(&domain, &store)).flatten();
                 if let Some(map) = kept {
                     // As a build would be, within its peak.
                     return (map.peak_bytes() <= limit)
-                        .then_some(map)
+                        .then_some((map, committed))
                         .ok_or(MapError::Memory);
                 }
                 let bounds = NavigationBounds::clipped(&self.generator, lo, hi)?;
@@ -133,8 +152,9 @@ impl EngineAdapter {
                 if committed {
                     cache.keep(domain, &map);
                 }
-                Ok(map)
+                Ok((map, committed))
             })?;
+            let (map, committed) = admitted;
             let (start, goal) = (ivec(request.start), ivec(request.goal));
             let search = (domain, start.to_array(), goal.to_array());
             let searched = committed.then(|| cache.searched(&search)).flatten();

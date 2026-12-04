@@ -52,6 +52,8 @@ pub(super) type Domain = [[i32; 3]; 2];
 struct Held {
     generation: usize,
     map: Arc<NavigationMap>,
+    /// Whether the batch had written no tile of the domain.
+    committed: bool,
 }
 
 /// The maps one invocation holds, by domain, in the order they were admitted; and the tile
@@ -75,16 +77,16 @@ impl Maps {
         (self.held.get(domain)).is_some_and(|held| held.generation == generation)
     }
 
-    /// The map of `domain` at the transaction's terrain `generation`: the one held, or else one
-    /// `build` makes within the map cap, once `volume` tile credits are charged to the system
-    /// and to the `session`'s count.
+    /// The map of `domain` at the transaction's terrain `generation`, and whether the batch had
+    /// written no tile of it: the one held, or else one `build` makes within the map cap, once
+    /// `volume` tile credits are charged to the system and to the `session`'s count.
     pub fn admit(
         &mut self,
         (domain, volume, generation): (Domain, u64, usize),
         caps: PathCaps,
         session: &AtomicU64,
-        build: impl FnOnce(usize) -> Result<Arc<NavigationMap>, MapError>,
-    ) -> HostResult<&NavigationMap> {
+        build: impl FnOnce(usize) -> Result<(Arc<NavigationMap>, bool), MapError>,
+    ) -> HostResult<(&NavigationMap, bool)> {
         if !self.holds(&domain, generation) {
             self.held.remove(&domain);
             let system = self.spent.saturating_add(volume);
@@ -98,11 +100,18 @@ impl Maps {
                 MapError::Memory => HostError::new(FaultCode::Limit, "navigation map memory"),
                 error => HostError::new(FaultCode::Unavailable, error.to_string()),
             })?;
-            let (bytes, held) = (map.logical_bytes(), Held { generation, map });
+            let (map, committed) = map;
+            let held = Held {
+                generation,
+                map,
+                committed,
+            };
+            let bytes = held.map.logical_bytes();
             if self.held.insert(domain, held, bytes, |_| false).is_none() {
                 return Err(HostError::new(FaultCode::Limit, "path working set"));
             }
         }
-        Ok(self.held.get(&domain).expect("just held").map.as_ref())
+        let held = self.held.get(&domain).expect("just held");
+        Ok((held.map.as_ref(), held.committed))
     }
 }
