@@ -99,3 +99,41 @@ class GitHubProviderTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GitHubBaseQualificationTests(unittest.TestCase):
+    def inspect(self, listed, detail=None, required=(12,)):
+        cfg = copy.deepcopy(mq_store.DEFAULT_CONFIG)
+        cfg['github'] = {'repo': 'owner/repo', 'post_merge_workflow_ids': list(required)}
+        calls = []
+        def runner(args):
+            calls.append(args)
+            self.assertEqual(args[0], 'api')
+            if '?' in args[1]:
+                self.assertIn('event=push', args[1])
+                self.assertIn('branch=main', args[1])
+                self.assertIn(f'head_sha={MERGED}', args[1])
+                return json.dumps({'total_count': len(listed), 'workflow_runs': listed})
+            return json.dumps(detail or listed[-1])
+        result = mq_github.GitHubProvider(cfg, runner).inspect_post_merge_base(MERGED)
+        return result, calls
+
+    def test_no_config_or_missing_exact_push_evidence_cannot_pass(self):
+        self.assertEqual(self.inspect([], required=())[0]['outcome'], 'blocked')
+        self.assertEqual(self.inspect([])[0]['outcome'], 'waiting')
+        for change in ({'head_sha': HEAD}, {'head_branch': 'feature'}, {'event': 'pull_request'}):
+            run = dict(id=1, workflow_id=12, head_sha=MERGED, head_branch='main', event='push',
+                       status='completed', conclusion='success')
+            run.update(change)
+            self.assertNotEqual(self.inspect([run])[0]['outcome'], 'ready')
+
+    def test_exact_push_requires_every_configured_workflow_success(self):
+        run = dict(id=2, workflow_id=12, head_sha=MERGED, head_branch='main', event='push',
+                   status='completed', conclusion='success')
+        self.assertEqual(self.inspect([run])[0]['outcome'], 'ready')
+        self.assertEqual(self.inspect([run], required=(12, 13))[0]['outcome'], 'waiting')
+        for status, conclusion, expected in [('in_progress', None, 'waiting'),
+                                              ('completed', 'failure', 'blocked'),
+                                              ('completed', 'cancelled', 'blocked')]:
+            self.assertEqual(self.inspect([run], dict(run, status=status, conclusion=conclusion))[0]['outcome'], expected)
+        self.assertEqual(self.inspect([run], dict(run, head_sha=HEAD))[0]['outcome'], 'blocked')

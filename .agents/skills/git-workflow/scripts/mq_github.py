@@ -7,6 +7,7 @@ import re
 import subprocess
 import sys
 import tempfile
+from urllib.parse import urlencode
 
 sys.dont_write_bytecode = True
 
@@ -229,4 +230,28 @@ class GitHubProvider:
         return {"merged": True, "merge_commit_sha": merged["merge_commit_sha"], "base_tip": self.live_base_sha()}
 
     def inspect_post_merge_base(self, merge_commit_sha):
-        return {"outcome": "ready", "blocker": None, "detail": {}}
+        required = self.config.get("github", {}).get("post_merge_workflow_ids") or []
+        if not required or any(type(n) is not int or n < 1 for n in required):
+            return {"outcome": "blocked", "blocker": make_blocker("configuration", "configure required base workflow IDs")}
+        query = urlencode({"event": "push", "branch": self.base_branch,
+                           "head_sha": merge_commit_sha, "per_page": 100})
+        listing = json.loads(self._runner(["api", f"repos/{self.repo}/actions/runs?{query}"]))
+        runs = listing.get("workflow_runs") or []
+        if listing.get("total_count", len(runs)) > len(runs):
+            return {"outcome": "blocked", "blocker": make_blocker("provenance", "base workflow history exceeds inspected page")}
+        def exact(run):
+            return (run.get("event") == "push" and run.get("head_branch") == self.base_branch
+                    and run.get("head_sha") == merge_commit_sha)
+        for workflow in required:
+            matches = [r for r in runs if r.get("workflow_id") == workflow and exact(r)]
+            if not matches:
+                return {"outcome": "waiting", "blocker": None}
+            candidate = max(matches, key=lambda r: (r["id"], r.get("run_attempt", 1)))
+            detail = json.loads(self._runner(["api", f"repos/{self.repo}/actions/runs/{candidate['id']}"]))
+            if not exact(detail) or detail.get("workflow_id") != workflow or detail.get("id") != candidate["id"]:
+                return {"outcome": "blocked", "blocker": make_blocker("provenance", "base workflow identity changed")}
+            if detail.get("status") != "completed":
+                return {"outcome": "waiting", "blocker": None}
+            if detail.get("conclusion") != "success":
+                return {"outcome": "blocked", "blocker": make_blocker("ci-failure", "exact merge push workflow did not succeed")}
+        return {"outcome": "ready", "blocker": None, "detail": {"head": merge_commit_sha, "workflows": required}}
