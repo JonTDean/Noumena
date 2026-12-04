@@ -35,7 +35,9 @@ HTTPS request, 900 seconds per local check). A run deadline is checked between
 transitions, so an in-progress transition may exceed that deadline. Timed-out
 local-check descendants require operator inspection before resume. `run` holds the exclusive runner lock throughout
 its bounded loop and prints JSONL only when results change. Stop with Ctrl-C;
-checkpoints survive. No queue command deletes a remote branch.
+checkpoints survive. `--through` restricts eligibility to that item and its
+predecessors; unrelated later items cannot publish. Strict serial stops at every
+unsatisfied earlier dependency. No queue command deletes a remote branch.
 
 States distinguish `queued`, `preparing`, `waiting-ci`, `ready-to-merge`,
 `merging`, `queued-native`, `waiting-base-ci`, `merged`, `blocked`, and `canceled`.
@@ -57,7 +59,9 @@ keep this credential-free and identical for every linked worktree. The effective
 config, canonical Git common directory, remote destination and target branch
 are bound into the ledger. Fetch and push must resolve to the same single remote
 URL, whose repository must match the forge. Config drift or differing worktree
-profiles stop execution. Bases with colliding filesystem slugs fail identity
+profiles stop execution. The resolved destination is pinned for Git reads, writes
+and reconciliation; changing its remote alias during a running process blocks
+new transitions, and a concurrent alias change cannot redirect a checkpointed push. Bases with colliding filesystem slugs fail identity
 validation rather than sharing a queue silently.
 
 Choose `queue_policy` **before intake**: `strict-serial` is default;
@@ -70,20 +74,27 @@ Core settings: `provider` (`gitea` or `github`), `remote`, `base_branch`,
 `merge_method` (`squash`, `merge`, `rebase`), `default_sync_mode`, `require_signoff`,
 `conventional_title_pattern`, `max_title_length`, `max_lines`, `max_files`, and
 `local_checks` (argument arrays, or explicitly trusted shell command strings).
-Local checks run in the detached queue worktree. Failed checks expose only their
+Local checks run in the detached queue worktree. Rebases explicitly disable `rebase.updateRefs`, including
+for unchecked-out owner branches. Failed checks expose only their
 index and exit code; outputs are never copied into the ledger. Dirty files and
 changed HEAD are retained for inspection. Size exceptions require a written
 item justification; binary acceptance requires exact path and blob OID.
 
 Gitea settings: `host`, `repo` (`OWNER/REPO`), `required_contexts`,
-`stage_as_wip`, `token_env`. Woodpecker: `url`, `repo_id`, `token_env`,
+`stage_as_wip`, `token_env`. Gitea delivery requires nonempty status contexts, a
+configured Woodpecker HTTPS repository, and nonempty base qualification steps;
+invalid effective profiles block before any remote mutation. Woodpecker: `url`, `repo_id`, `token_env`,
 `post_merge_base_steps`, `restart_expired_clone_once`, and
 `cancel_duplicate_push_workflows`. Credentials come from `GITEA_TOKEN` or
 `GITEA_TOKEN_FILE`, and `WOODPECKER_TOKEN` or `WOODPECKER_TOKEN_FILE` (one of each).
 Custom TLS trust uses `SSL_CERT_FILE` or `REQUESTS_CA_BUNDLE`. No inline tokens,
 credential-bearing remote URLs, raw API bodies or subprocess output are printed.
 
-GitHub settings: `repo` and `native_queue` (`auto`, `require`, `off`). Authenticate
+GitHub settings: `repo`, `native_queue` (`auto`, `require`, `off`), and required
+`post_merge_workflow_ids` (nonempty positive numeric GitHub Actions workflow IDs).
+Exact merge-SHA `push` runs on the configured base must complete successfully for
+every configured workflow before qualification. Missing evidence waits; failures,
+identity mismatches or truncated history block. Authenticate
 `gh` separately. Serialized fallback requires a strict branch protection rule,
 complete current-head required status checks, resolved review threads and clean
 merge state. The adapter fails closed for ruleset-only policies, missing check
@@ -111,7 +122,9 @@ record dependencies and the original predecessor tip automatically, so squash
 integration of slice one transplants only slice two with `rebase --onto`. For
 separate enqueue calls, supply `--depends-on` and `--predecessor-tip` explicitly
 when the second branch contains the first. `chain: false` allows independent
-rows. Item options include `source_sha`, `pr_number`, `body`/`body_file`,
+rows. Omitted title/body preserve existing authored PR fields; explicit empty
+body requests clearing it. Publication checkpoints record precisely the requested
+fields, and recovery requires those fields to be observed before advancing. Item options include `source_sha`, `pr_number`, `body`/`body_file`,
 `mechanical_paths`, `size_exception`, `accepted_binaries`, and sync metadata.
 
 Synchronization modes:

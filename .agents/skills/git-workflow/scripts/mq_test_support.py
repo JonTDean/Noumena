@@ -6,7 +6,6 @@ import tempfile
 
 import mq_config
 import mq_git
-import mq_context
 from mq_config import QueueError
 
 class GitFixture:
@@ -36,6 +35,7 @@ class GitFixture:
 
 class ContextFixture(GitFixture):
     def context(self, config=None, repo=None):
+        import mq_context
         cfg = copy.deepcopy(mq_config.DEFAULT_CONFIG)
         cfg.update(provider='local', require_signoff=True)
         cfg.update(config or {})

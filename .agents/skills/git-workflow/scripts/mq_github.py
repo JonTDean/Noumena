@@ -222,8 +222,8 @@ class GitHubProvider:
                       METHOD_FLAGS[self.config["merge_method"]], "--match-head-commit", item["head_sha"]])
 
     def merge_pr(self, item, pr_number, head_sha, base_sha, title, signoff_line=None):
-        clean_title = title.removeprefix("WIP: ")
         current = self.find_pr(item["branch"], pr_number)
+        clean_title = (current["title"] if item.get("requested_title") is None else title).removeprefix("WIP: ")
         if current["draft"]:
             self._runner(["pr", "ready", str(pr_number), "--repo", self.repo])
         recheck = self.inspect_ci_and_gates(item, pr_number, head_sha, base_sha)

@@ -103,3 +103,19 @@ class GiteaProviderTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GiteaEmptyGateTests(unittest.TestCase):
+    def test_invalid_profile_cannot_publish_or_merge(self):
+        cfg = copy.deepcopy(mq_store.DEFAULT_CONFIG)
+        cfg['provider'] = 'gitea'
+        cfg['gitea'].update(host='git.invalid', repo='owner/repo')
+        http = FakeHttp(lambda *args: self.fail('invalid profile must not call API'))
+        provider = mq_gitea.GiteaProvider(cfg, http)
+        item = {'branch': 'feat/x'}
+        self.assertEqual(provider.inspect_ci_and_gates(item, 1, HEAD, BASE)['outcome'], 'blocked')
+        with self.assertRaises(mq_store.QueueError):
+            provider.ensure_pr(item, HEAD, BASE, 'feat: x', '')
+        with self.assertRaises(mq_store.QueueError):
+            provider.merge_pr(item, 1, HEAD, BASE, 'feat: x')
+        self.assertEqual(http.calls, [])

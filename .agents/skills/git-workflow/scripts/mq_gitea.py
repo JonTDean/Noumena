@@ -150,8 +150,8 @@ class GiteaProvider:
 
     def merge_pr(self, item, pr_number, head_sha, base_sha, title, signoff_line=None):
         validate_delivery_profile(self.config)
-        clean_title = title.removeprefix("WIP: ")
         pr = self._norm_pr(self.gitea.request("GET", f"/pulls/{pr_number}"))
+        clean_title = (pr["title"] if item.get("requested_title") is None else title).removeprefix("WIP: ")
         if pr["title"] != clean_title or pr["draft"]:
             self.gitea.request("PATCH", f"/pulls/{pr_number}", {"title": clean_title, "draft": False})
         recheck = self.inspect_ci_and_gates(item, pr_number, head_sha, base_sha)

@@ -40,6 +40,8 @@ class AdapterSafetyTests(unittest.TestCase):
     def test_gitea_wrong_base_or_repository_blocks_before_status_lookup(self):
         cfg = copy.deepcopy(DEFAULT_CONFIG)
         cfg['gitea'].update(host='git.invalid', repo='owner/repo', required_contexts=['ci'])
+        cfg['provider'] = 'gitea'
+        cfg['woodpecker'].update(url='https://ci.invalid', repo_id=1, post_merge_base_steps=['ci'])
         good = dict(number=3, state='open', merged=False, title='feat: x',
                     head={'sha': HEAD, 'ref': 'feat/x', 'repo': {'full_name': 'owner/repo'}},
                     base={'ref': 'main', 'sha': BASE}, mergeable=True)
@@ -60,7 +62,7 @@ class AdapterSafetyTests(unittest.TestCase):
                 if path == '/pulls/3':
                     return pr
                 self.fail(path)
-            provider = GiteaProvider(cfg, FakeHttp(response))
+            provider = GiteaProvider(cfg, FakeHttp(response), FakeHttp(lambda *a: self.fail('unexpected Woodpecker inspection')))
             result = provider.inspect_ci_and_gates({'branch': 'feat/x'}, 3, HEAD, BASE)
             self.assertEqual(result['outcome'], 'blocked', change)
 
