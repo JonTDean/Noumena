@@ -1,0 +1,30 @@
+{
+  "provider": "gitea",
+  "remote": "gitea",
+  "base_branch": "main",
+  "merge_method": "squash",
+  "require_signoff": true,
+  "conventional_title_pattern": "^(feat|fix|perf|refactor|docs|test|build|ci|chore)(\\([^)]+\\))?!?: .{1,68}$",
+  "max_title_length": 72,
+  "queue_policy": "strict-serial",
+  "default_sync_mode": "rebase",
+  "local_checks": [],
+  "gitea": {
+    "host": "git.obaven.org",
+    "repo": "jdean/Noumena",
+    "token_env": "GITEA_TOKEN",
+    "required_contexts": ["ci/woodpecker/pr/ci", "ci/woodpecker/pr/dco"],
+    "stage_as_wip": true
+  },
+  "woodpecker": {
+    "url": "https://ci.obaven.org",
+    "repo_id": 6,
+    "token_env": "WOODPECKER_TOKEN",
+    "cancel_duplicate_push_workflows": {
+      "ci": ["fetch-main", "clone", "ci"],
+      "branch-dco": ["fetch-main", "clone", "dco"]
+    },
+    "restart_expired_clone_once": true,
+    "post_merge_base_steps": ["ci", "main-image"]
+  }
+}
