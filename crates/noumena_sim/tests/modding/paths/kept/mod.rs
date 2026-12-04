@@ -1,5 +1,5 @@
-//! Committed maps kept across systems and ticks: a path's outcome is the same with them kept as
-//! with them cleared, and as a fresh map's search, its budget of nodes included.
+//! Committed maps and searches kept across systems and ticks: a path's outcome is the same with
+//! them kept as with them cleared, and as a fresh map's search, its budget of nodes included.
 use super::walker::{Script, Step, Walker};
 use super::{EAST, MIN, WALL, WEST, chunk, expected, layout, request, tile, writes};
 use crate::fixtures::app;
@@ -31,14 +31,14 @@ struct Run {
     calls: Calls,
     open: Vec<PathOutcome>,
     walled: Vec<PathOutcome>,
-    /// The maps kept after tick 3, and those served by then since it was made.
-    kept: usize,
-    served: u64,
+    /// The maps and searches kept after tick 3, and those served then since it was made.
+    kept: (usize, usize),
+    served: (u64, u64),
 }
 
 /// Lays the corridor out at tick 1, then searches it from both systems at tick 2, from the far
 /// system at tick 3, and, once the far system walls it at tick 4, from the sow system. Clears
-/// the kept maps before each tick if `cleared`.
+/// the kept maps and searches before each tick if `cleared`.
 fn run(cleared: bool) -> Run {
     let walker = Walker {
         footprint: vec![chunk(MIN)],
@@ -48,7 +48,8 @@ fn run(cleared: bool) -> Run {
     let material = tile(&mut app, MIN).material();
     *walker.script.lock().unwrap() = [((1, "t.m:far"), layout(material).to_vec())].into();
     ticks(&mut app, 1);
-    // The whole corridor, then a node short of its search's work, then exactly its work.
+    // The whole corridor, then a node short of its search's work, then exactly its work: the
+    // last two the same search, answered as remembered.
     let whole = request(WEST, EAST, 2048, 256);
     let work = committed(&mut app, &whole).search(WEST, EAST, 2048).1 as u32;
     let budgets = [work - 1, work].map(|max_nodes| PathRequest { max_nodes, ..whole });
@@ -63,7 +64,7 @@ fn run(cleared: bool) -> Run {
         ((4, "t.m:far"), vec![wall]),
         ((4, "t.m:sow"), paths()),
     ]);
-    let mut kept = (0, 0);
+    let mut kept = ((0, 0), (0, 0));
     for tick in 2..=4 {
         if cleared {
             app.insert_resource(PathCache::default());
@@ -101,13 +102,14 @@ fn kept_maps_and_searches_answer_as_fresh_ones_warm_or_cleared() {
         at(4, "t.m:sow", walled),
     ];
     assert_eq!(warm.calls, calls);
-    // One map kept: by tick 3, served to the sow system and then to the far system.
-    assert_eq!((warm.kept, warm.served), (1, 2));
+    // One map and one search kept. By tick 3, the map served to the sow system and then to the
+    // far system; and every search but the first answered as remembered.
+    assert_eq!((warm.kept, warm.served), ((1, 1), (2, 8)));
     let cleared = run(true);
     assert_eq!((&cleared.open, &cleared.walled), (open, walled));
     assert_eq!(cleared.calls, calls);
-    // Cleared before tick 3: the map built afresh.
-    assert_eq!((cleared.kept, cleared.served), (1, 0));
+    // Cleared before tick 3: the map built afresh, and only its last two searches answered.
+    assert_eq!((cleared.kept, cleared.served), ((1, 1), (0, 2)));
 }
 
 #[test]
@@ -126,7 +128,7 @@ fn a_kept_map_past_the_map_cap_is_refused_as_its_build_would_be() {
             ((3, "t.m:far"), vec![Step::Paths(vec![whole])]),
         ]);
         ticks(&mut app, 2);
-        assert_eq!(app.world().resource::<PathCache>().kept(), 1);
+        assert_eq!(app.world().resource::<PathCache>().kept().0, 1);
         if cleared {
             app.insert_resource(PathCache::default());
         }
@@ -145,7 +147,7 @@ fn a_kept_map_past_the_map_cap_is_refused_as_its_build_would_be() {
             "{fault:?}"
         );
         // The kept map was served, and refused.
-        let served = app.world().resource::<PathCache>().served();
+        let served = app.world().resource::<PathCache>().served().0;
         assert_eq!(served, u64::from(!cleared), "{cleared}");
     }
 }

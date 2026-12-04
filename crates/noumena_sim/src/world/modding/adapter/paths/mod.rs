@@ -2,7 +2,7 @@
 //! the system's admitted footprint. A domain's map is the engine's own navigation map, built by
 //! its own constructor over the committed shapes with the batch's staged tiles standing in, and
 //! searched by its own algorithm; the invocation's logical ledger admits it. A domain the batch
-//! has not written is the committed terrain's, so its map may be kept and shared.
+//! has not written is the committed terrain's, so its map and searches may be kept and shared.
 mod cache;
 mod fifo;
 mod ledger;
@@ -10,6 +10,7 @@ mod ledger;
 use super::EngineAdapter;
 use bevy_math::IVec3;
 pub use cache::PathCache;
+use cache::Searched;
 use ledger::Domain;
 pub(crate) use ledger::Maps;
 pub use ledger::PathCaps;
@@ -62,8 +63,15 @@ fn covers(footprint: Option<&BTreeSet<ChunkCoord>>, lo: IVec3, hi: IVec3) -> boo
     (a.z..=b.z).all(|z| (a.y..=b.y).all(|y| row(y, z)))
 }
 
-/// A search's outcome as a mod sees it: the steps after the start, at most `max_steps` of them.
-fn outcome(route: Result<Vec<IVec3>, PathError>, max_steps: u32) -> PathOutcome {
+/// A search's outcome as a mod sees it, within `max_nodes`: the steps after the start, at most
+/// `max_steps` of them. A search that took more work ran out of nodes.
+fn outcome((route, work): Searched, request: &PathRequest) -> PathOutcome {
+    let (max_nodes, max_steps) = (request.max_nodes as usize, request.max_steps);
+    let route = if work > max_nodes {
+        Err(PathError::BudgetExceeded)
+    } else {
+        route
+    };
     match route {
         Ok(route) => {
             let steps = route.into_iter().skip(1).take(max_steps as usize);
@@ -128,8 +136,17 @@ impl EngineAdapter {
                 Ok(map)
             })?;
             let (start, goal) = (ivec(request.start), ivec(request.goal));
-            let (route, _) = map.search(start, goal, request.max_nodes as usize);
-            outcomes.push(outcome(route, request.max_steps));
+            let search = (domain, start.to_array(), goal.to_array());
+            let searched = committed.then(|| cache.searched(&search)).flatten();
+            let searched = searched.unwrap_or_else(|| {
+                let searched = map.search(start, goal, request.max_nodes as usize);
+                let complete = matches!(searched.0, Ok(_) | Err(PathError::NoRoute));
+                if committed && complete && searched.1 > 0 {
+                    cache.remember(search, searched.clone());
+                }
+                searched
+            });
+            outcomes.push(outcome(searched, request));
         }
         Ok(outcomes)
     }
