@@ -1,7 +1,7 @@
 //! Mods in the simulation, through a native test mod over the engine adapter: systems run by
 //! phase in each tick and commit into the hashed state; footprints join terrain admission; a
-//! refused tick commits nothing; terrain reads keep to footprints and terrain writes are
-//! refused; and base species resolve by name.
+//! refused tick commits nothing; terrain writes outside a footprint are refused; and base
+//! species resolve by name.
 mod ecology;
 mod fixtures;
 mod halts;
@@ -161,14 +161,14 @@ fn a_tick_refused_at_admission_commits_no_plan_fault_and_runs_no_mod() {
 }
 
 #[test]
-fn a_terrain_write_faults_its_system_and_commits_none_of_its_batch() {
+fn a_terrain_write_outside_any_footprint_faults_its_system_and_commits_none_of_its_batch() {
     let rule = TestMod {
         terraform: true,
         ..TestMod::default()
     };
     let mut app = app(rule);
     ticks(&mut app, 1);
-    assert_eq!(status(&app, "t.m:sow"), disabled(FaultCode::Unavailable, 1));
+    assert_eq!(status(&app, "t.m:sow"), disabled(FaultCode::Footprint, 1));
     let storage = app.world().resource::<ModStorage>();
     assert_eq!(storage.components.live_entity_count(), 0, "nor its spawn");
 }

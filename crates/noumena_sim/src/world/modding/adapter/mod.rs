@@ -3,9 +3,9 @@
 //! stages each invocation in one transaction that commits only through the scheduler.
 //!
 //! This slice serves context, world metadata, definitions, random numbers, generic mod
-//! components and events and the ecology's plant and animal records, read and written, and
-//! terrain inside each system's footprint, read. Terrain writes, spatial and path services answer
-//! `Unavailable` until their engine services land, so nothing is accepted and then lost.
+//! components and events, the ecology's plant and animal records, and terrain inside each
+//! system's footprint, read and written. Spatial and path services answer `Unavailable` until
+//! their engine services land, so nothing is accepted and then lost.
 mod lease;
 mod native;
 mod terrain;
@@ -135,11 +135,17 @@ impl Host for EngineAdapter {
 
     fn submit(&mut self, commands: &[Command<'_>]) -> HostResult<Receipt> {
         let missing = || HostError::new(FaultCode::Protocol, "no open invocation");
+        let invocation = self.invocation.as_ref();
+        let footprint = invocation.and_then(|(_, system)| self.footprints.get(system));
+        let (materials, terrain) = (&self.materials, self.terrain.is_some());
         let txn = self.staged.as_mut().ok_or_else(missing)?;
         let (storage, registry) = (&self.storage, self.packages.registry());
         let (components, events) = (&storage.components, &storage.events);
         let habitat = self.world.habitat.is_some();
         let admit = |command: &Command<'_>| match *command {
+            Command::Terrain { position, tile } if terrain => {
+                terrain::admit(footprint, materials, position, tile)
+            }
             Command::Terrain { .. } => Self::unavailable("terrain writes"),
             Command::Spawn { component, .. }
             | Command::Put { component, .. }
@@ -182,6 +188,12 @@ impl InvocationHost for EngineAdapter {
 
     fn commit(&mut self) {
         let validated = self.validated.take().expect("validated before commit");
+        if let Some(store) = &mut self.terrain {
+            let store = store
+                .get_mut()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            terrain::apply(store, &self.generator, validated.terrain_edits());
+        }
         let storage = &mut self.storage;
         let changes = storage.components.commit(validated, &mut storage.events);
         if let Some(ecology) = &mut self.ecology {

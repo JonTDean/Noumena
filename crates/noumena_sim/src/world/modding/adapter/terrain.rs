@@ -1,9 +1,11 @@
 //! Terrain through the transaction overlay, inside each system's admitted footprint. Reads see
-//! the batch's latest staged tile over the committed one.
+//! the batch's latest staged tile over the committed one. Writes are checked as they are
+//! submitted, and applied at commit through the store's own revision, dirty and wake-up marks;
+//! tick preparation admitted every chunk those marks reach.
 use super::EngineAdapter;
 use bevy_math::IVec3;
 use noumena_mod_sdk::{Coord, FaultCode, HostError, HostResult};
-use noumena_world::ChunkCoord;
+use noumena_world::{ChunkCoord, ChunkStore, MaterialRegistry, Tile, WorldGen};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Each admitted system's terrain footprint, by system.
@@ -48,5 +50,30 @@ impl EngineAdapter {
             Ok(txn.terrain_at(position).unwrap_or_else(committed))
         };
         positions.iter().map(read).collect()
+    }
+}
+
+/// Checks a terrain write as it is submitted: inside `footprint`, as tile bits this version
+/// reads, of a material `materials` holds.
+pub(super) fn admit(
+    footprint: Option<&BTreeSet<ChunkCoord>>,
+    materials: &MaterialRegistry,
+    position: Coord,
+    bits: u32,
+) -> HostResult<()> {
+    inside(footprint, position)?;
+    let tile = Tile::from_bits(bits)
+        .map_err(|error| HostError::new(FaultCode::Malformed, error.to_string()))?;
+    match materials.holds(tile.material()) {
+        true => Ok(()),
+        false => Err(HostError::new(FaultCode::InvalidId, "unknown material")),
+    }
+}
+
+/// Applies committed terrain `edits` in order.
+pub(super) fn apply(store: &mut ChunkStore, generator: &WorldGen, edits: &[(Coord, u32)]) {
+    for &(position, bits) in edits {
+        let tile = Tile::from_bits(bits).expect("admitted as it was submitted");
+        store.set_tile(generator, ivec(position), tile);
     }
 }

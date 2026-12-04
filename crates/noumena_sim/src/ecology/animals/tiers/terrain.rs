@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, btree_map::Entry};
+use std::collections::{BTreeMap, BTreeSet, btree_map::Entry};
 
 use bevy_ecs::prelude::*;
 use bevy_math::IVec3;
@@ -12,6 +12,11 @@ use crate::ecology::{EcologyState, animals::FOOD_RADIUS};
 pub struct AnimalNavigation(pub(crate) BTreeMap<ChunkCoord, NavigationMap>);
 
 impl AnimalNavigation {
+    /// The map prepared for animals in `chunk`, if any.
+    pub fn map(&self, chunk: ChunkCoord) -> Option<&NavigationMap> {
+        self.0.get(&chunk)
+    }
+
     /// Current domain count and allocated shape/region-label bytes, excluding portals and routes.
     pub fn dense_storage(&self) -> (usize, usize) {
         (
@@ -85,4 +90,32 @@ pub(crate) fn prepare(world: &mut World, domains: Domains) -> Result<(), String>
             Ok(())
         })
     })
+}
+
+/// Brings the maps of animals due at `t` up to terrain committed since the tick was prepared, as
+/// mods may write it before the animals step. Mods only remove or postpone due animals, and the
+/// preparation admitted every chunk a due animal's map covers, so this reads no deferred payload.
+pub(crate) fn refresh_due(world: &mut World, t: u64) {
+    let Some(state) = world.get_resource::<EcologyState>() else {
+        return;
+    };
+    let due = state.herd.due.range(..=(t, u64::MAX));
+    let chunks: BTreeSet<_> = due
+        .map(|&(_, id)| ChunkCoord::of(state.animals()[&id].position))
+        .collect();
+    let prepared = world.contains_resource::<AnimalNavigation>();
+    if chunks.is_empty() || !prepared || !world.contains_resource::<ChunkStore>() {
+        return;
+    }
+    world.resource_scope(|world, mut maps: Mut<AnimalNavigation>| {
+        world.resource_scope(|world, mut store: Mut<ChunkStore>| {
+            let generator = world.resource::<WorldGen>();
+            for chunk in chunks {
+                if let Some(map) = maps.0.get_mut(&chunk) {
+                    map.refresh(generator, &mut store)
+                        .expect("admitted as the tick was prepared");
+                }
+            }
+        });
+    });
 }

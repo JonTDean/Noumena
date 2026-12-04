@@ -63,6 +63,12 @@ impl MaterialRegistry {
         Ok(index)
     }
 
+    /// Whether this registry issued `index`.
+    #[must_use]
+    pub fn holds(&self, index: MaterialIndex) -> bool {
+        usize::from(index.0) < self.defs.len()
+    }
+
     #[must_use]
     pub fn index_of(&self, id: &str) -> Option<MaterialIndex> {
         self.by_id.get(id).copied()

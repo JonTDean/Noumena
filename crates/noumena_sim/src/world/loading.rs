@@ -41,6 +41,26 @@ fn possible_wakes(awake: &BTreeSet<ChunkCoord>, extent: IVec3) -> BTreeSet<Chunk
         .collect()
 }
 
+/// The chunks a terrain write in `written` may wake before liquids run: its own and their faces.
+fn woken_by(written: &BTreeSet<ChunkCoord>, extent: IVec3) -> BTreeSet<ChunkCoord> {
+    const FACES: [IVec3; 6] = [
+        IVec3::X,
+        IVec3::NEG_X,
+        IVec3::Y,
+        IVec3::NEG_Y,
+        IVec3::Z,
+        IVec3::NEG_Z,
+    ];
+    let near = |c: &ChunkCoord| {
+        FACES
+            .map(|step| ChunkCoord(c.0 + step))
+            .into_iter()
+            .chain([*c])
+    };
+    let inside = |c: &ChunkCoord| c.0.cmpge(IVec3::ZERO).all() && c.0.cmplt(extent).all();
+    written.iter().flat_map(near).filter(inside).collect()
+}
+
 pub(crate) fn prepare_tick(world: &mut World, next_tick: u64) -> Result<(), String> {
     if let Some(error) = world.get_resource::<WorldReadError>() {
         return Err(error.0.clone());
@@ -59,8 +79,8 @@ pub(crate) fn prepare_tick(world: &mut World, next_tick: u64) -> Result<(), Stri
     let store = world.resource::<ChunkStore>();
     if store.pending_chunks() != 0 || !store.unchecked_compressed().is_empty() {
         let ecology = domains.values().flat_map(|b| b.required_chunks());
-        let required = ecology.chain(footprints).collect();
-        prepare_encoding(world, next_tick, required)?;
+        let required = ecology.chain(footprints.iter().copied()).collect();
+        prepare_encoding(world, next_tick, required, &footprints)?;
     }
     crate::ecology::tiers::terrain::prepare(world, domains)?;
     if let Some(pass) = mods {
@@ -69,10 +89,13 @@ pub(crate) fn prepare_tick(world: &mut World, next_tick: u64) -> Result<(), Stri
     Ok(())
 }
 
+/// Prepares `required` chunks, and those this tick's liquids may reach from the chunks awake now
+/// or woken by mod writes in `written`, before anything mutates.
 fn prepare_encoding(
     world: &mut World,
     next_tick: u64,
     mut required: BTreeSet<ChunkCoord>,
+    written: &BTreeSet<ChunkCoord>,
 ) -> Result<(), String> {
     if let Some(state) = world.get_resource::<EcologyState>() {
         required.extend(state.plant_required_chunks(next_tick, world.resource::<EcologyConfig>()));
@@ -80,7 +103,8 @@ fn prepare_encoding(
     world.resource_scope(|world, mut store: Mut<ChunkStore>| {
         let generator = world.resource::<WorldGen>();
         let extent = generator.config.chunk_extent();
-        let awake = store.unsettled();
+        let mut awake = store.unsettled();
+        awake.extend(woken_by(written, extent));
         if store.pending_chunks() > 0 {
             // Established deferred admission halo. Lifecycle-only Deferred entries need metadata.
             let liquid = awake
