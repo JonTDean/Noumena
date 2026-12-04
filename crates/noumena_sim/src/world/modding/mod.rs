@@ -161,6 +161,7 @@ pub(crate) fn commit(world: &mut World, pass: PlanPass) {
     let footprints = footprints.collect();
     mods.grant = Arc::new(Grant {
         footprints: Some(footprints),
+        ..Grant::default()
     });
     let planned = mods.runtime.commit_plan(pass);
     mods.planned = Some(planned.expect("the next tick's plan, with none partly run"));

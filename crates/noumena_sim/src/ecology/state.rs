@@ -130,6 +130,18 @@ impl EcologyState {
         self.edible.near(position, radius)
     }
 
+    /// Every rooted plant, by chunk and then by tile: the plants' spatial buckets.
+    pub(crate) fn plant_tiles(&self) -> &BTreeMap<ChunkCoord, BTreeMap<usize, LifeId>> {
+        &self.occupied
+    }
+
+    /// The edible plants' spatial buckets.
+    pub(crate) fn edible_buckets(
+        &self,
+    ) -> &BTreeMap<ChunkCoord, std::collections::BTreeSet<LifeId>> {
+        self.edible.buckets()
+    }
+
     /// Reserve a single new ID. Never reuses dead IDs or wraps at exhaustion.
     pub(super) fn allocate(&mut self) -> Result<LifeId, &'static str> {
         self.last_id = self.last_id.checked_add(1).ok_or("ecology IDs exhausted")?;

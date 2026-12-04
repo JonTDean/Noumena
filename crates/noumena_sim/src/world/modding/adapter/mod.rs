@@ -4,8 +4,9 @@
 //!
 //! This slice serves context, world metadata, definitions, random numbers, generic mod
 //! components and events, the ecology's plant and animal records, and terrain inside each
-//! system's footprint, read and written. Spatial and path services answer `Unavailable` until
-//! their engine services land, so nothing is accepted and then lost.
+//! system's footprint, read and written, and spatial searches over those records, their work
+//! charged. Path services answer `Unavailable` until their engine service lands, so nothing is
+//! accepted and then lost.
 mod lease;
 mod native;
 mod terrain;
@@ -14,6 +15,7 @@ pub(crate) use lease::Lease;
 pub(crate) use native::{declare, register};
 pub(crate) use terrain::Footprints;
 pub(crate) use work::Grant;
+pub(crate) use work::SpatialCaps;
 
 use crate::ecology::EcologyState;
 use bevy_ecs::prelude::Resource;
@@ -30,7 +32,11 @@ use noumena_mod_sdk::{
     schema::{Definition, DefinitionKey},
 };
 use noumena_world::{ChunkStore, MaterialRegistry, WorldGen};
-use std::{cell::RefCell, sync::Arc};
+use std::{
+    cell::RefCell,
+    sync::{Arc, atomic::AtomicU64},
+};
+use work::Ledger;
 
 /// The mod-owned part of the world: generic components and the event log.
 #[derive(Resource, Debug)]
@@ -61,8 +67,11 @@ pub struct EngineAdapter {
     generator: WorldGen,
     /// What the committed plan grants this tick's systems: their footprints as a planned tick
     /// runs, none as packages initialize or plans are made, where no chunk was prepared and so
-    /// terrain is unavailable.
+    /// terrain is unavailable; and the session's spatial work.
     grant: Arc<Grant>,
+    /// The open invocation's spatial work so far, and the caps on spatial work.
+    spatial: AtomicU64,
+    caps: SpatialCaps,
     seed: u64,
     tick: u64,
     world: WorldInfo,
@@ -122,8 +131,13 @@ impl Host for EngineAdapter {
         self.read_terrain(positions)
     }
 
-    fn spatial(&self, _: &[SpatialQuery]) -> HostResult<Vec<Batch>> {
-        Self::unavailable("spatial search")
+    fn spatial(&self, queries: &[SpatialQuery]) -> HostResult<Vec<Batch>> {
+        noumena_mod_sdk::guest::checks::spatial(queries)?;
+        let txn = self.open()?;
+        let (ecology, registry) = (self.ecology.as_ref(), self.packages.registry());
+        let mut ledger = Ledger::new(self.caps, &self.spatial, &self.grant.session);
+        let search = |query| native::spatial::spatial(ecology, txn, registry, query, &mut ledger);
+        queries.iter().map(search).collect()
     }
 
     fn paths(&self, _: &[PathRequest]) -> HostResult<Vec<PathOutcome>> {
@@ -179,6 +193,7 @@ impl InvocationHost for EngineAdapter {
         self.invocation = Some((meta.package.to_owned(), meta.system.to_owned()));
         self.staged = Some(Transaction::new(meta.tick));
         self.validated = None;
+        self.spatial = AtomicU64::new(0);
     }
 
     fn validate(&mut self) -> HostResult<()> {

@@ -3,7 +3,7 @@
 //! refused whole.
 mod own;
 mod refusals;
-mod writer;
+pub(super) mod writer;
 
 use super::{ecology_app, install};
 use crate::{status, ticks};
@@ -18,7 +18,7 @@ use writer::{ANIMAL, PLANT, Write, Writer, animal_payload, plant_payload};
 
 /// Installs a writer and runs to the tick `at`. Gives `script` the ecology as that tick begins,
 /// the writer and the registry, for the batch it submits; then runs the tick.
-fn write(
+pub(super) fn write(
     at: u64,
     script: impl FnOnce(&EcologyState, &Writer, &Registry) -> Vec<Write>,
 ) -> (App, Writer) {
@@ -39,7 +39,7 @@ fn write(
 
 /// The first `N` plants not yet due at `tick`, with their IDs: a write then may keep their
 /// deadlines.
-fn plants<const N: usize>(ecology: &EcologyState, tick: u64) -> [(LifeId, Plant); N] {
+pub(super) fn plants<const N: usize>(ecology: &EcologyState, tick: u64) -> [(LifeId, Plant); N] {
     let plants = ecology.plants().iter().map(|(&id, &plant)| (id, plant));
     plants
         .filter(|(_, plant)| plant.next_update > tick)
@@ -60,7 +60,7 @@ fn accounted_as(app: &App, tagged: usize) -> bool {
     live && storage.package_bytes("noumena.base") == bytes
 }
 
-const AT: u64 = 50;
+pub(super) const AT: u64 = 50;
 
 #[test]
 fn mods_write_ecology_records_that_the_ecology_then_runs_as_its_own() {

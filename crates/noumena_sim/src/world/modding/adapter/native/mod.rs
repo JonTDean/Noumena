@@ -9,6 +9,7 @@ use noumena_mod_host::{package::Registry, storage::ComponentStore};
 use noumena_mod_sdk::{ComponentId, EntityId, SpeciesId, schema::SchemaKind};
 
 pub(super) mod reads;
+pub(super) mod spatial;
 pub(super) mod writes;
 
 /// Declares every plant- and animal-kind component native: the engine holds their records.

@@ -129,6 +129,11 @@ impl EcologyState {
     pub fn nearby_animals(&self, position: IVec3, radius: u32) -> Vec<LifeId> {
         self.herd.index.near(position, radius)
     }
+
+    /// The animals' spatial buckets.
+    pub(crate) fn animal_buckets(&self) -> &BTreeMap<ChunkCoord, BTreeSet<LifeId>> {
+        self.herd.index.buckets()
+    }
     /// (rooted plants, living animals)
     pub fn population_counts(&self) -> (usize, usize) {
         (self.plants.len(), self.herd.records.len())

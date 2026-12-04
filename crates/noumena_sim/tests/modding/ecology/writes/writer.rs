@@ -1,6 +1,8 @@
 //! A native rule that submits one scripted batch from `t.m:far`, the first system of each tick,
-//! at a given tick, then runs its scans; and ecology records as payloads of the public schemas.
+//! at a given tick, then runs its scans, and its searches from the systems they name; and
+//! ecology records as payloads of the public schemas.
 use super::super::reader::{Scan, coord, page};
+use super::super::spatial::search::{Search, search};
 use noumena_mod_sdk::{
     Chunk, ComponentId, EntityId, Host, HostResult, MigrationHost, PlanHost, Rule,
     abi::Command,
@@ -22,13 +24,14 @@ pub enum Write {
 }
 
 /// Submits `batch` at the tick `at`, keeping the IDs of the entities it spawned, then pages
-/// through `reads` in the same invocation.
+/// through `reads` in the same invocation; runs each of `searches` at that tick too.
 #[derive(Clone, Default)]
 pub struct Writer {
     pub at: u64,
     pub batch: Arc<Mutex<Vec<Write>>>,
     pub spawned: Arc<Mutex<Vec<u64>>>,
     pub reads: Arc<Mutex<Vec<Scan>>>,
+    pub searches: Arc<Mutex<Vec<Search>>>,
 }
 
 fn component(host: &dyn PlanHost, name: &str) -> HostResult<ComponentId> {
@@ -48,9 +51,28 @@ impl Rule for Writer {
     }
 
     fn run(&self, host: &mut dyn Host, system: &str, state: &[u8]) -> HostResult<Vec<u8>> {
-        if system != "t.m:far" || host.context()?.tick != self.at {
+        if host.context()?.tick != self.at {
             return Ok(state.to_vec());
         }
+        if system == "t.m:far" {
+            self.submit(host)?;
+        }
+        for planned in self.searches.lock().unwrap().iter() {
+            if planned.system == system {
+                search(&*host, planned)?;
+            }
+        }
+        Ok(state.to_vec())
+    }
+
+    fn migrate(&self, _: &mut dyn MigrationHost, _: u32, _: u32, s: &[u8]) -> HostResult<Vec<u8>> {
+        Ok(s.to_vec())
+    }
+}
+
+impl Writer {
+    /// Submits the batch, then pages through the scans.
+    fn submit(&self, host: &mut dyn Host) -> HostResult<()> {
         let batch = self.batch.lock().unwrap().clone();
         let mut commands = Vec::new();
         for write in &batch {
@@ -82,11 +104,7 @@ impl Rule for Writer {
         for scan in self.reads.lock().unwrap().iter() {
             page(&*host, scan, scan.bounds)?;
         }
-        Ok(state.to_vec())
-    }
-
-    fn migrate(&self, _: &mut dyn MigrationHost, _: u32, _: u32, s: &[u8]) -> HostResult<Vec<u8>> {
-        Ok(s.to_vec())
+        Ok(())
     }
 }
 

@@ -5,6 +5,7 @@
 mod ids;
 mod reader;
 mod reads;
+mod spatial;
 mod writes;
 
 use crate::fixtures::{EcologyPlugin, Inert, SEED};

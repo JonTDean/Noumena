@@ -121,7 +121,7 @@ fn merge<P>(
     })
 }
 
-fn plant_record(p: &crate::ecology::Plant) -> [u8; 40] {
+pub(super) fn plant_record(p: &crate::ecology::Plant) -> [u8; 40] {
     Plant {
         species: p.species,
         position: coord(p.position),
@@ -134,7 +134,7 @@ fn plant_record(p: &crate::ecology::Plant) -> [u8; 40] {
     .encode()
 }
 
-fn animal_record(a: &crate::ecology::Animal) -> HostResult<[u8; 61]> {
+pub(super) fn animal_record(a: &crate::ecology::Animal) -> HostResult<[u8; 61]> {
     let activity = match a.activity {
         AnimalActivity::Wandering => Activity::Wandering,
         AnimalActivity::Seeking(target) => Activity::Seeking(entity(target)?),
@@ -159,6 +159,6 @@ pub(super) fn coord(position: IVec3) -> Coord {
     Coord { x, y, z }
 }
 
-fn entity(id: LifeId) -> HostResult<EntityId> {
+pub(super) fn entity(id: LifeId) -> HostResult<EntityId> {
     EntityId::new(id)
 }
