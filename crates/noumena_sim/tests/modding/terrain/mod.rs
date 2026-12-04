@@ -14,7 +14,9 @@ use bevy_math::IVec3;
 use former::{Former, chunk, coord};
 use noumena_mod_host::runtime::SystemStatus;
 use noumena_mod_sdk::FaultCode;
-use noumena_world::{ChunkStore, Shape, Tile, WorldGen};
+use noumena_world::{
+    ChunkStore, FLAG_REVEALED, LiquidKind, MaterialIndex, MaterialRegistry, Shape, Tile, WorldGen,
+};
 
 const INSIDE: IVec3 = IVec3::new(5, 6, 1);
 
@@ -69,8 +71,13 @@ fn mods_read_and_write_terrain_inside_their_footprint() {
 #[test]
 fn terrain_outside_the_footprint_malformed_or_unknown_refuses_the_batch() {
     let outside = coord(INSIDE + IVec3::new(32, 0, 0));
-    let unknown_shape = 0xF << 12;
-    let unknown_material = 4095;
+    let mut world = app(Former::default());
+    let materials = world.world().resource::<MaterialRegistry>().ids().len() as u16;
+    let open = Tile::new(tile_at(&mut world, INSIDE).material(), Shape::Open);
+    let liquid = |kind, depth| open.with_liquid(kind, depth).bits();
+    let inside = |bits| Some((coord(INSIDE), bits));
+    let (malformed, unknown) = (FaultCode::Malformed, FaultCode::InvalidId);
+    let (none, water, magma) = (LiquidKind::None, LiquidKind::Water, LiquidKind::Magma);
     let cases = [
         ("read outside", FaultCode::Footprint, Some(outside), None),
         (
@@ -79,17 +86,38 @@ fn terrain_outside_the_footprint_malformed_or_unknown_refuses_the_batch() {
             None,
             Some((outside, 0)),
         ),
+        ("unknown shape", malformed, None, inside(0xF << 12)),
+        // The fourth kind, its bits those of water and magma together.
         (
-            "malformed",
-            FaultCode::Malformed,
+            "unknown liquid",
+            malformed,
             None,
-            Some((coord(INSIDE), unknown_shape)),
+            inside(liquid(water, 1) | liquid(magma, 1)),
         ),
         (
-            "unknown",
-            FaultCode::InvalidId,
+            "depth without liquid",
+            malformed,
             None,
-            Some((coord(INSIDE), unknown_material)),
+            inside(liquid(none, 3)),
+        ),
+        (
+            "water without depth",
+            malformed,
+            None,
+            inside(liquid(water, 0)),
+        ),
+        ("magma", malformed, None, inside(liquid(magma, 2))),
+        (
+            "flags",
+            malformed,
+            None,
+            inside(open.with_flags(FLAG_REVEALED).bits()),
+        ),
+        (
+            "unknown material",
+            unknown,
+            None,
+            inside(Tile::new(MaterialIndex(materials), Shape::Open).bits()),
         ),
     ];
     for (case, code, read, write) in cases {

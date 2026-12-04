@@ -5,7 +5,7 @@
 use super::EngineAdapter;
 use bevy_math::IVec3;
 use noumena_mod_sdk::{Coord, FaultCode, HostError, HostResult};
-use noumena_world::{ChunkCoord, ChunkStore, MaterialRegistry, Tile, WorldGen};
+use noumena_world::{ChunkCoord, ChunkStore, LiquidKind, MaterialRegistry, Tile, WorldGen};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Each admitted system's terrain footprint, by system.
@@ -53,8 +53,21 @@ impl EngineAdapter {
     }
 }
 
+/// Why the liquids could not hold `tile`, if they could not. They add to a tile's depth and
+/// make it water, so a depth without water would grow from nothing; water without depth, magma
+/// and the flags are not this version's to write.
+fn unheld(tile: Tile) -> Option<&'static str> {
+    match (tile.liquid_kind(), tile.liquid_depth()) {
+        _ if tile.flags() != 0 => Some("reserved tile flags"),
+        (LiquidKind::None, 1..) => Some("a liquid depth without a liquid"),
+        (LiquidKind::Water, 0) => Some("water without depth"),
+        (LiquidKind::Magma, _) => Some("reserved magma"),
+        _ => None,
+    }
+}
+
 /// Checks a terrain write as it is submitted: inside `footprint`, as tile bits this version
-/// reads, of a material `materials` holds.
+/// reads and the liquids can hold, of a material `materials` holds.
 pub(super) fn admit(
     footprint: Option<&BTreeSet<ChunkCoord>>,
     materials: &MaterialRegistry,
@@ -62,8 +75,11 @@ pub(super) fn admit(
     bits: u32,
 ) -> HostResult<()> {
     inside(footprint, position)?;
-    let tile = Tile::from_bits(bits)
-        .map_err(|error| HostError::new(FaultCode::Malformed, error.to_string()))?;
+    let malformed = |reason: String| HostError::new(FaultCode::Malformed, reason);
+    let tile = Tile::from_bits(bits).map_err(|error| malformed(error.to_string()))?;
+    if let Some(reason) = unheld(tile) {
+        return Err(malformed(reason.to_owned()));
+    }
     match materials.holds(tile.material()) {
         true => Ok(()),
         false => Err(HostError::new(FaultCode::InvalidId, "unknown material")),
