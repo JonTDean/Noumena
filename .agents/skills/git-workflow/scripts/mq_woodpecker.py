@@ -183,7 +183,7 @@ class WoodpeckerMonitor:
         if req_steps and not self.enabled:
             return {"outcome": "blocked", "blocker": make_blocker("configuration", "base qualification requires Woodpecker")}
         if not req_steps:
-            return {"outcome": "ready", "blocker": None, "detail": {}}
+            return {"outcome": "blocked", "blocker": make_blocker("configuration", "base qualification steps are required")}
         runs = [
             p for p in self.http.request("GET", f"/repos/{self.repo_id}/pipelines")
             if p.get("event") == "push" and p.get("ref") == f"refs/heads/{self.base_branch}"

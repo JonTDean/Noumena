@@ -68,3 +68,21 @@ class QueueConfigTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DeliveryProfileTests(unittest.TestCase):
+    def test_gitea_empty_gate_profiles_are_rejected(self):
+        import copy
+        good = copy.deepcopy(mq_config.DEFAULT_CONFIG)
+        good.update(provider='gitea')
+        good['gitea'].update(host='git.invalid', repo='owner/repo', required_contexts=['ci', 'dco'])
+        good['woodpecker'].update(url='https://ci.invalid', repo_id=1, post_merge_base_steps=['ci'])
+        for section, field, invalid in [('gitea', 'required_contexts', []),
+                                        ('woodpecker', 'post_merge_base_steps', []),
+                                        ('woodpecker', 'repo_id', None),
+                                        ('woodpecker', 'url', '')]:
+            cfg = copy.deepcopy(good)
+            cfg[section][field] = invalid
+            with self.subTest(field=field), self.assertRaises(mq_config.QueueError):
+                mq_config.validate_delivery_profile(cfg)
+        mq_config.validate_delivery_profile(good)

@@ -2,7 +2,7 @@
 """Serial queue transitions with write-ahead mutation checkpoints."""
 from contextlib import nullcontext
 
-from mq_config import QueueError, make_blocker, HEX40
+from mq_config import QueueError, make_blocker, HEX40, validate_delivery_profile
 from mq_git import (ensure_queue_worktree, fetch_base, is_ancestor, push_synced_head,
                     remote_branch_head, resolve_commit, run_git, sync_in_worktree, verify_local_gates)
 from mq_store import next_actionable_item
@@ -36,6 +36,7 @@ class QueueEngine:
 
     def checkpoint(self, item, action, **details):
         self.ctx.check_destination()
+        validate_delivery_profile(self.cfg)
         item['pending'] = {'action': action, 'resume_state': item['state'],
                            'identity': self.ctx.identity, 'head': item['head_sha'],
                            'base': item['base_sha'], **details}
@@ -220,6 +221,7 @@ class QueueEngine:
                 return {'outcome': 'blocked' if blocked else ('waiting' if unfinished else 'idle'), 'item': blocked}
             try:
                 self.ctx.check_destination()
+                validate_delivery_profile(self.cfg)
                 if item.get('pending'):
                     self.recover(item)
                 elif item['state'] == 'queued':

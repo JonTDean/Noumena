@@ -7,6 +7,7 @@ from urllib.parse import quote
 
 sys.dont_write_bytecode = True
 
+from mq_config import validate_delivery_profile
 from mq_store import QueueError, make_blocker, read_secret  # noqa: E402
 from mq_woodpecker import JsonHttpsClient, WoodpeckerMonitor  # noqa: E402
 
@@ -58,6 +59,7 @@ class GiteaProvider:
         return self._norm_pr(chosen) if chosen else None
 
     def ensure_pr(self, item, head_sha, base_sha, title, body):
+        validate_delivery_profile(self.config)
         wip = self.config["gitea"].get("stage_as_wip") and not title.startswith("WIP: ")
         staged_title = f"WIP: {title}" if wip else title
         existing = self.find_pr(item["branch"], item.get("pr_number"))
@@ -75,6 +77,10 @@ class GiteaProvider:
         return pr
 
     def inspect_ci_and_gates(self, item, pr_number, head_sha, base_sha):
+        try:
+            validate_delivery_profile(self.config)
+        except QueueError:
+            return {"outcome": "blocked", "blocker": make_blocker("configuration", "delivery profile cannot prove required gates")}
         repo_meta = self.gitea.request("GET", "")
         method_flag = {"squash": "allow_squash_merge", "merge": "allow_merge_commits",
                        "rebase": "allow_rebase"}[self.config["merge_method"]]
@@ -141,6 +147,7 @@ class GiteaProvider:
         return {"outcome": "ready", "blocker": None, "detail": {"pipeline": wp_run_num}}
 
     def merge_pr(self, item, pr_number, head_sha, base_sha, title, signoff_line=None):
+        validate_delivery_profile(self.config)
         clean_title = title.removeprefix("WIP: ")
         pr = self._norm_pr(self.gitea.request("GET", f"/pulls/{pr_number}"))
         if pr["title"] != clean_title or pr["draft"]:

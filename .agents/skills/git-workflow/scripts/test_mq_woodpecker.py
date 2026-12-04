@@ -69,3 +69,9 @@ class WoodpeckerMonitorTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MissingBaseGateTests(unittest.TestCase):
+    def test_absent_base_steps_never_qualify_a_merge(self):
+        monitor = mq_woodpecker.WoodpeckerMonitor({}, 'main', 'git.invalid')
+        self.assertEqual(monitor.inspect_post_merge_base(MERGED_MAIN)['outcome'], 'blocked')

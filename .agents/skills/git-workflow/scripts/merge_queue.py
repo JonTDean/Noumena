@@ -8,7 +8,7 @@ import time
 
 sys.dont_write_bytecode = True
 
-from mq_config import QueueError, RunnerActiveError, load_config
+from mq_config import QueueError, RunnerActiveError, load_config, validate_delivery_profile
 from mq_context import QueueContext, digest, remote_identity
 from mq_engine import QueueEngine
 
@@ -84,6 +84,7 @@ def main(argv=None):
     try:
         cfg = load_config(args.repo)
         if args.command == 'config':
+            validate_delivery_profile(cfg)
             identity = remote_identity(args.repo, cfg)
             emit({'provider': cfg['provider'], 'remote': cfg['remote'], 'base_branch': cfg['base_branch'],
                   'config_digest': digest(cfg), 'destination_digest': identity,

@@ -213,3 +213,21 @@ def validate_item_spec(spec, config, known_ids):
         "mechanical_paths": sorted({validate_rel_path(p) for p in spec.get("mechanical_paths") or []}),
         "accepted_binaries": binaries, "size_exception": size_exc.strip() if size_exc else None,
     }
+
+
+def validate_delivery_profile(config):
+    """Reject profiles unable to prove PR checks and exact post-merge qualification."""
+    def names(values):
+        return isinstance(values, list) and bool(values) and all(isinstance(v, str) and v.strip() for v in values)
+    if config['provider'] == 'gitea':
+        gitea, wp = config.get('gitea', {}), config.get('woodpecker', {})
+        if not names(gitea.get('required_contexts')):
+            raise QueueError('Gitea delivery requires nonempty status contexts')
+        if not names(wp.get('post_merge_base_steps')):
+            raise QueueError('Gitea delivery requires nonempty base qualification steps')
+        if type(wp.get('repo_id')) is not int or wp['repo_id'] < 1 or not str(wp.get('url', '')).startswith('https://'):
+            raise QueueError('Gitea delivery requires a configured Woodpecker HTTPS repository')
+    elif config['provider'] == 'github':
+        required = config.get('github', {}).get('post_merge_workflow_ids')
+        if not isinstance(required, list) or not required or any(type(n) is not int or n < 1 for n in required):
+            raise QueueError('GitHub delivery requires nonempty base workflow IDs')
