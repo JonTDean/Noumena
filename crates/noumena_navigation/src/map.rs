@@ -33,7 +33,9 @@ impl NavigationMap {
 
     /// Builds the map of `bounds` as `staged` shapes would leave the committed terrain, holding
     /// at most `limit` bytes as it is built. The staged shape at a position, if any, stands in
-    /// for the committed one; the map's revisions are still the committed terrain's.
+    /// for the committed one; the map's revisions are still the committed terrain's. The limit
+    /// is the map's alone: chunks the store decompresses or generates for it stay in the store,
+    /// outside it.
     pub fn build_within(
         generator: &WorldGen,
         store: &mut ChunkStore,
@@ -83,7 +85,9 @@ impl NavigationMap {
     }
 
     /// The bytes the map holds, as its meter charged them: the same for the same terrain on
-    /// every platform.
+    /// every platform. They leave out the routes it remembers, which only
+    /// [`Self::find_path_with_budget`] adds: a map held to a limit is searched with
+    /// [`Self::search`], which remembers none.
     pub fn logical_bytes(&self) -> usize {
         self.bytes.0
     }
