@@ -42,12 +42,13 @@ fn searches_find_what_a_scan_of_every_record_would_in_id_order() {
             limit: 4096,
             ..Search::new(PLANT, center, u32::MAX)
         };
-        // Bounds hold their least corner: a plant on it is inside.
-        let east = Search {
+        // Bounds hold their least corner, on every axis: a plant on it is inside.
+        let corner = Search {
             bounds: Bounds {
                 min: Coord {
                     x: center.x,
-                    ..Search::new(PLANT, center, 0).bounds.min
+                    y: center.y,
+                    z: center.z,
                 },
                 ..Search::new(PLANT, center, 0).bounds
             },
@@ -62,7 +63,7 @@ fn searches_find_what_a_scan_of_every_record_would_in_id_order() {
             ..Search::new(PLANT, center, 24)
         };
         let tile = Search::new(PLANT, center, 0);
-        let plant_searches = [sphere, edible, west, everywhere, east, exact, tile];
+        let plant_searches = [sphere, edible, west, everywhere, corner, exact, tile];
         for search in &plant_searches {
             scanned.push(expected(search, registry, ecology.plants().iter()));
         }
@@ -84,14 +85,14 @@ fn searches_find_what_a_scan_of_every_record_would_in_id_order() {
             "a cursor only after a full page, with more to come"
         );
     }
-    let [sphere, _, west, everywhere, east, exact, tile, herd] = &scanned[..] else {
+    let [sphere, _, west, everywhere, corner, exact, tile, herd] = &scanned[..] else {
         panic!("eight searches")
     };
     assert!(sphere.len() > 3, "found over more than one page");
     assert!(west.len() < sphere.len(), "bounds clip the sphere");
     assert!(everywhere.len() > sphere.len() && !herd.is_empty());
     let centered = |found: &Vec<(u64, Vec<u8>)>| found.iter().any(|(id, _)| *id == tile[0].0);
-    assert!(tile.len() == 1 && centered(east) && !centered(west));
+    assert!(tile.len() == 1 && centered(corner) && !centered(west));
     assert_eq!(searches[5].pages(), [exact.len()], "one full page");
 }
 
