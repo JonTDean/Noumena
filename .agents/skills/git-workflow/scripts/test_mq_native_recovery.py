@@ -57,3 +57,41 @@ class NativeRecoveryTests(EngineFixture, unittest.TestCase):
         self.assertEqual(row['state'], 'blocked')
         self.assertIs(row.get('native_owned'), False)
         self.assertEqual(ctx.manage(row['id'], 'cancel')['state'], 'canceled')
+
+    def test_global_owner_precedes_an_earlier_unblocked_published_item(self):
+        for owner in [
+                {'state': 'queued-native', 'native_owned': True},
+                {'state': 'merging', 'pending': {'action': 'merge'}},
+                {'state': 'waiting-base-ci', 'merge_commit_sha': 'a' * 40}]:
+            with self.subTest(owner=owner):
+                earlier = {'id': 'mq-1', 'state': 'waiting-ci'}
+                owned = {'id': 'mq-2', **owner}
+                ledger = {'items': [earlier, owned]}
+                for through in (None, 'mq-2'):
+                    item, blocked = next_actionable_item(ledger, 'quarantine-independent', through)
+                    self.assertIs(item, owned)
+                    self.assertIsNone(blocked)
+                item, blocked = next_actionable_item(ledger, 'quarantine-independent', 'mq-1')
+                self.assertIsNone(item)
+                self.assertIs(blocked, owned)
+
+    def test_unblocking_earlier_row_cannot_displace_actual_enrollment(self):
+        self.feature()
+        ctx = self.context({'queue_policy': 'quarantine-independent'})
+        ctx.enqueue({'branch': 'feat/one'})
+        self.git('branch', 'feat/two')
+        ctx.enqueue({'branch': 'feat/two'})
+        engine = self.engine(ctx)
+        for _ in range(3):
+            engine.step()
+        with mock.patch.object(self.forge, 'inspect_ci_and_gates', return_value={
+                'outcome': 'blocked', 'blocker': {'kind': 'ci-failure', 'message': 'failed'}}):
+            engine.step()
+        for _ in range(3):
+            engine.step()
+        with mock.patch.object(self.forge, 'inspect_ci_and_gates', return_value={'outcome': 'queued-native'}):
+            engine.step()
+            ctx.manage('mq-0001', 'unblock')
+            result = engine.step(through='mq-0002')
+        self.assertEqual(result['item']['id'], 'mq-0002')
+        self.assertEqual(ctx.status()['items'][0]['state'], 'waiting-ci')

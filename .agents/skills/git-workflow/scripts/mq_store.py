@@ -158,20 +158,22 @@ class QueueStore:
 
 def next_actionable_item(ledger, policy="strict-serial", through=None):
     by_id = {i["id"]: i for i in ledger["items"]}
-    for item in ledger["items"]:
-        if item["state"] == "blocked" and (item.get("merge_commit_sha") or item.get("native_owned")
-                or (item.get("pending") or {}).get("action") in ("merge", "native")):
-            return None, item
     eligible = ledger["items"]
     if through is not None:
         if through not in by_id:
             raise QueueError("unknown queue prefix boundary")
         boundary = next(n for n, i in enumerate(eligible) if i["id"] == through) + 1
-        for item in eligible[boundary:]:
-            if (item.get("native_owned") or item["state"] == "waiting-base-ci"
-                    or (item.get("pending") or {}).get("action") in ("merge", "native")):
-                return None, item
         eligible = eligible[:boundary]
+    owners = [item for item in ledger["items"] if item.get("native_owned") or (
+        item["state"] not in TERMINAL_STATES and (
+            item.get("merge_commit_sha") or item["state"] in ("queued-native", "merging", "waiting-base-ci")
+            or (item.get("pending") or {}).get("action") in ("merge", "native")))]
+    if owners:
+        owner = owners[0]
+        # An existing integration owns the base globally, even after an earlier unblock.
+        if len(owners) != 1 or owner not in eligible or owner["state"] not in IN_FLIGHT_STATES:
+            return None, owner
+        return owner, None
     for item in eligible:
         if item["state"] in IN_FLIGHT_STATES:
             return item, None
