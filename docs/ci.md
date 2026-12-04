@@ -128,3 +128,10 @@ Compose accepts `NOUMENA_IMAGE` and `NOUMENA_VERSION`; Kustomize overlays can
 replace the image repository/tag and configure a namespace-local pull Secret.
 To use an explicitly published GitHub fallback, choose its GHCR reference and
 matching version instead. Existing historical images remain available.
+
+## Deferred infrastructure work
+
+Additional build caches, dependency mirrors, optional GitHub qualification, native
+Windows/macOS delivery and unavailable upstream update metadata are tracked in
+[Ver. 0.15](design/plans/ver-0.15-backlog.md). That work package is documented
+for later implementation and is separate from game release milestones.

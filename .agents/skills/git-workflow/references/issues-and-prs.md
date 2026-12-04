@@ -88,3 +88,6 @@ Afterwards confirm the remote PR state is merged, record the resulting commit an
 Use these only when requested or clearly included in the authorized delivery scope. A merged PR alone does not authorize a tag or production rollout. Check release/version conventions, changelog requirements, target commit, signing, CI artifacts, and existing tags/releases. Create an annotated or signed tag as required; push only the specific intended tag, never all local tags. Verify the remote tag target and release artifacts/provenance. Never silently move an existing release tag.
 
 For release creation timeouts, reconcile by tag/version before retrying. Draft and published releases are different states. Follow the repository's rollback and deployment procedure when that work is authorized, and verify the deployed revision separately from merge/release success.
+
+For ordered stacks or concurrent worktree delivery, use the [merge queue](merge-queue.md)
+for pinned intake, restacking, protected merges and post-merge verification.

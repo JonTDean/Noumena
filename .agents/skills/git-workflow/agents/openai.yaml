@@ -1,6 +1,6 @@
 interface:
   display_name: "Git Workflow"
-  short_description: "Branches, small commits, issues, PRs, and verified merges"
+  short_description: "Small commits, PRs, merge queues, and verified merges"
   default_prompt: "Use $git-workflow to carry this task through the authorized Git workflow with reviewable commits and pull requests."
 policy:
   allow_implicit_invocation: true

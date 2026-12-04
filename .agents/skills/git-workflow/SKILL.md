@@ -20,6 +20,8 @@ Follow the user's current and earlier instructions, then repository instructions
 
 Inspect applicable `AGENTS.md`, contribution guides, templates, branch/commit conventions, hooks, and CI definitions. Record current branch/HEAD, dirty index and worktree, linked worktrees, in-progress Git operations, tracking configuration, intended fetch/push remotes, hosting provider, and actual target branch. Sanitize credentials in remote URLs before displaying them.
 
+For serialized or stacked delivery, read [merge queue operations](references/merge-queue.md).
+
 Read [Git operations](references/git-operations.md) before branching, syncing, committing, pushing, or recovering history. Read [issues and PRs](references/issues-and-prs.md) for hosted actions, CI, review, merge, and release handling. Prefer a capable connected provider tool; use the installed provider CLI or documented API for gaps.
 
 Keep unrelated staged, unstaged, and untracked work intact. Use isolation when the current checkout cannot safely host the task. An existing merge/rebase/cherry-pick belongs to its initiator; inspect before continuing or aborting it.
@@ -68,6 +70,16 @@ Use the explicit `gh` remote only for requested exports. Verify selected refs ag
 When jobs are blocked by billing or local runner availability, inspect actual runs and report the blocker. Do not automatically switch providers, raise spending limits, repeatedly rerun jobs, or bypass required checks. Require the current Woodpecker CI and DCO checks on Gitea before merging. A workflow change needs a fresh run; rerunning an old run does not change its configuration.
 
 Batch coherent work, validate locally before pushing, and retain the commit/PR size policy. Distinguish queued jobs, infrastructure failures and code failures. A ready agent is not evidence that a pipeline passed. Use existing authorization for migration/cutover steps, but do not reinterpret the previously denied Harbor administrator-secret operation as approved.
+
+## Merge queue
+
+Use [the shared merge queue](references/merge-queue.md) for multiple PRs or
+concurrent agent worktrees: `merge_queue.py enqueue` or `enqueue-manifest`, then
+`step` or bounded `run` within existing merge authorization. The committed
+`.agents/git-workflow-queue.json` profile pins Gitea/Woodpecker policy. A successful
+command or `queued-native` state is not a completed merge; wait for `merged`,
+including post-merge base qualification. Inspect `blocked` items before explicit
+`unblock`; never replay an ambiguous remote write or cancel base/publisher jobs.
 
 ## Completion evidence
 

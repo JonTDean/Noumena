@@ -57,3 +57,11 @@ After 1.0: large many-player servers, scripting-language mods running on WASM, a
   non-pre-release tag until the doc's exit checklist is fully ticked.
 - [`versioning.md`](versioning.md) defines the game, mod API, save-format and protocol versions.
 - [`adr/`](adr) records each architecture decision and the alternatives that were turned down.
+
+## Development infrastructure
+
+Foundation task labels Ver. 0.9–0.14 and the
+[Ver. 0.15 infrastructure backlog](design/plans/ver-0.15-backlog.md) identify
+development work packages, not new game versions. Their
+[execution plan](design/plans/2026-12-04-local-workflow.md) preserves the game
+milestones above. Gameplay deferrals remain on this roadmap.

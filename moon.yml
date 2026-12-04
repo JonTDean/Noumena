@@ -156,6 +156,10 @@ tasks:
       echo "ci-parity: ok"
     inputs: ['moon.yml', '.github/workflows/*', '.woodpecker/*', 'deploy/ci-image/*', 'tools/ci/*.sh', 'tools/cargo-tools.txt']
 
+  skill-test:
+    command: 'python3 -B -m unittest discover -s .agents/skills/git-workflow/scripts'
+    inputs: ['.agents/skills/git-workflow/scripts/*.py', '.agents/*.json']
+
   ci-backend-test:
     command: 'python3 -B -m unittest discover -s tools/ci'
     inputs: ['tools/ci/*.py', 'tools/ci/*.sh', 'tools/dco-check.sh', '.github/workflows/*', '.woodpecker/*', 'deploy/ci-image/*', 'deploy/docker/Dockerfile.server']
@@ -190,6 +194,6 @@ tasks:
       runInCI: false
 
   ci:
-    deps: ['~:fmt', '~:lint', '~:test', '~:governance', '~:deny', '~:reuse', '~:boundary', '~:smoke', '~:lint-infra', '~:ci-parity', '~:ci-backend-test', '~:docs-check']
+    deps: ['~:fmt', '~:lint', '~:test', '~:governance', '~:deny', '~:reuse', '~:boundary', '~:smoke', '~:lint-infra', '~:ci-parity', '~:ci-backend-test', '~:skill-test', '~:docs-check']
     options:
       runInCI: true
