@@ -1,6 +1,7 @@
-//! What a committed plan grants its tick's mod systems: each system's terrain footprint, and
-//! spatial work, counted against the design's caps per call, per system and per session.
-use super::Footprints;
+//! What a committed plan grants its tick's mod systems: each system's terrain footprint; spatial
+//! work, counted against the design's caps per call, per system and per session; and the caps
+//! on paths, and the session's path domain tiles.
+use super::{Footprints, PathCaps};
 use bevy_ecs::prelude::Resource;
 use noumena_mod_sdk::{FaultCode, HostError, HostResult};
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
@@ -28,12 +29,15 @@ impl Default for SpatialCaps {
 }
 
 /// A pass's grant: each admitted system's footprint, only as a planned tick runs; the caps on
-/// spatial work, and the session's so far in the tick.
+/// spatial work, and the session's so far in the tick; and the caps on paths, and the session's
+/// path domain tiles so far.
 #[derive(Debug, Default)]
 pub struct Grant {
     pub footprints: Option<Footprints>,
     pub caps: SpatialCaps,
     pub session: AtomicU64,
+    pub paths: PathCaps,
+    pub tiles: AtomicU64,
 }
 
 /// Charges the spatial visits of one call to the call, its system and the session.

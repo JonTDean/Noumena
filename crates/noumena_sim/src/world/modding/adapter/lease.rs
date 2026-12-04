@@ -57,6 +57,7 @@ impl<'w> Lease<'w> {
             generator,
             grant,
             spatial: AtomicU64::new(0),
+            maps: RefCell::default(),
             seed,
             tick,
             world: info,

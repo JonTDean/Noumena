@@ -1,0 +1,107 @@
+//! Path requests the host refuses, each faulting the system that made it before any request of
+//! its call is served; and paths, unavailable as a package initializes.
+use super::walker::{Step, Walker};
+use super::{EAST, MAX, MIN, WEST, chunk, coord, request};
+use crate::fixtures::app;
+use crate::{disabled, status, ticks};
+use bevy_math::IVec3;
+use noumena_mod_host::runtime::SystemStatus;
+use noumena_mod_sdk::{Bounds, FaultCode, PathRequest};
+use noumena_sim::ModDiagnostics;
+
+/// Runs `requests` from the far system at tick 1: what became of it, the last fault's message,
+/// and how many calls it was answered.
+fn refused(requests: Vec<PathRequest>) -> (Option<SystemStatus>, String, usize) {
+    let walker = Walker {
+        footprint: vec![chunk(MIN)],
+        ..Walker::default()
+    };
+    *walker.script.lock().unwrap() = [((1, "t.m:far"), vec![Step::Paths(requests)])].into();
+    let mut app = app(walker.clone());
+    ticks(&mut app, 1);
+    let faults = &app.world().resource::<ModDiagnostics>().0;
+    let message = faults.back().map_or(String::new(), |f| f.message.clone());
+    let answered = walker.found.lock().unwrap().len();
+    (status(&app, "t.m:far"), message, answered)
+}
+
+#[test]
+fn malformed_oversized_or_undeclared_path_requests_fault_their_system() {
+    let path = request(WEST, EAST, 2048, 256);
+    let within = |min: IVec3, max: IVec3| {
+        let bounds = Bounds {
+            min: coord(min),
+            max: coord(max),
+        };
+        PathRequest { bounds, ..path }
+    };
+    let flat = IVec3::new(MAX.x, MIN.y, MAX.z);
+    let past = PathRequest {
+        goal: coord(MAX),
+        ..path
+    };
+    let cases = [
+        (
+            "empty path bounds",
+            FaultCode::Malformed,
+            vec![within(MIN, flat)],
+        ),
+        // A tile past a map's 1,048,576, checked before the endpoints.
+        (
+            "path domain tiles",
+            FaultCode::Limit,
+            vec![within(IVec3::ZERO, IVec3::new(1025, 1024, 1))],
+        ),
+        (
+            "path endpoints outside",
+            FaultCode::Malformed,
+            vec![path, past],
+        ),
+        // The bounds reach into the next chunk east, outside the footprint.
+        (
+            "outside the footprint",
+            FaultCode::Footprint,
+            vec![path, within(MIN, IVec3::new(40, MAX.y, MAX.z))],
+        ),
+        (
+            "path search limit",
+            FaultCode::Limit,
+            vec![PathRequest {
+                max_nodes: 2049,
+                ..path
+            }],
+        ),
+        (
+            "path search limit",
+            FaultCode::Limit,
+            vec![PathRequest {
+                max_steps: 257,
+                ..path
+            }],
+        ),
+        ("path request count", FaultCode::Limit, vec![path; 65]),
+    ];
+    for (message, code, requests) in cases {
+        let (far, fault, answered) = refused(requests);
+        assert_eq!(far, disabled(code, 1), "{message}");
+        assert!(fault.contains(message), "{message}: {fault}");
+        assert_eq!(answered, 0, "{message}");
+    }
+    let (far, _, answered) = refused(vec![path]);
+    assert_eq!((far, answered), (Some(SystemStatus::Enabled), 1));
+}
+
+#[test]
+fn paths_are_unavailable_as_a_package_initializes() {
+    let walker = Walker {
+        footprint: vec![chunk(MIN)],
+        initialize: vec![request(WEST, EAST, 2048, 256)],
+        ..Walker::default()
+    };
+    let mut app = app(walker.clone());
+    let refused = *walker.initialized.lock().unwrap();
+    assert_eq!(refused, Some(FaultCode::Unavailable));
+    // Like any read the engine cannot serve yet, it faults nothing.
+    ticks(&mut app, 1);
+    assert_eq!(status(&app, "t.m:far"), Some(SystemStatus::Enabled));
+}

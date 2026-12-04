@@ -1,0 +1,71 @@
+//! A native rule whose systems plan one terrain footprint and, at each tick its script names for
+//! them, write terrain and search paths in turn, keeping each call's outcomes; and that searches
+//! paths as its package initializes, keeping any fault.
+use noumena_mod_sdk::{
+    Chunk, Coord, FaultCode, Host, HostResult, MigrationHost, PathOutcome, PathRequest, PlanHost,
+    Rule, abi::Command,
+};
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex};
+
+#[derive(Clone, Debug)]
+pub enum Step {
+    Write(Vec<(Coord, u32)>),
+    Paths(Vec<PathRequest>),
+}
+
+/// The steps of each system at each tick, by tick and system.
+pub type Script = BTreeMap<(u64, &'static str), Vec<Step>>;
+
+/// Each path call's outcomes, with the tick and system that made it.
+pub type Found = Arc<Mutex<Vec<(u64, String, Vec<PathOutcome>)>>>;
+
+#[derive(Clone, Default)]
+pub struct Walker {
+    pub footprint: Vec<Chunk>,
+    pub script: Arc<Mutex<Script>>,
+    pub found: Found,
+    pub initialize: Vec<PathRequest>,
+    pub initialized: Arc<Mutex<Option<FaultCode>>>,
+}
+
+impl Rule for Walker {
+    fn initialize(&self, host: &mut dyn Host) -> HostResult<Vec<u8>> {
+        if !self.initialize.is_empty() {
+            let refused = host.paths(&self.initialize).err().map(|error| error.code);
+            *self.initialized.lock().unwrap() = refused;
+        }
+        Ok(Vec::new())
+    }
+
+    fn plan(&self, _: &dyn PlanHost, _: &str, _: &[u8]) -> HostResult<Vec<Chunk>> {
+        Ok(self.footprint.clone())
+    }
+
+    fn run(&self, host: &mut dyn Host, system: &str, state: &[u8]) -> HostResult<Vec<u8>> {
+        let tick = host.context()?.tick;
+        let script = self.script.lock().unwrap();
+        let steps = script
+            .iter()
+            .find(|((at, name), _)| *at == tick && *name == system);
+        for step in steps.map(|(_, steps)| steps.clone()).unwrap_or_default() {
+            match step {
+                Step::Write(writes) => {
+                    let edit =
+                        |&(position, tile): &(Coord, u32)| Command::Terrain { position, tile };
+                    host.submit(&writes.iter().map(edit).collect::<Vec<_>>())?;
+                }
+                Step::Paths(requests) => {
+                    let outcomes = host.paths(&requests)?;
+                    let found = (tick, system.to_owned(), outcomes);
+                    self.found.lock().unwrap().push(found);
+                }
+            }
+        }
+        Ok(state.to_vec())
+    }
+
+    fn migrate(&self, _: &mut dyn MigrationHost, _: u32, _: u32, s: &[u8]) -> HostResult<Vec<u8>> {
+        Ok(s.to_vec())
+    }
+}

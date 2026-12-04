@@ -6,6 +6,7 @@ mod ecology;
 mod fixtures;
 mod halts;
 mod package;
+mod paths;
 mod terrain;
 
 use bevy_app::App;

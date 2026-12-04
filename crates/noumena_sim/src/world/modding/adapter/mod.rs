@@ -4,15 +4,16 @@
 //!
 //! This slice serves context, world metadata, definitions, random numbers, generic mod
 //! components and events, the ecology's plant and animal records, and terrain inside each
-//! system's footprint, read and written, and spatial searches over those records, their work
-//! charged. Path services answer `Unavailable` until their engine service lands, so nothing is
-//! accepted and then lost.
+//! system's footprint, read and written; spatial searches over those records, and paths over
+//! that terrain, their work charged.
 mod lease;
 mod native;
+mod paths;
 mod terrain;
 mod work;
 pub(crate) use lease::Lease;
 pub(crate) use native::{declare, register};
+pub(crate) use paths::PathCaps;
 pub(crate) use terrain::Footprints;
 pub(crate) use work::Grant;
 pub use work::SpatialCaps;
@@ -69,8 +70,9 @@ pub struct EngineAdapter {
     /// runs, none as packages initialize or plans are made, where no chunk was prepared and so
     /// terrain is unavailable; and the caps on spatial work, and the session's so far.
     grant: Arc<Grant>,
-    /// The open invocation's spatial work so far.
+    /// The open invocation's spatial work so far, and the maps its paths admitted.
     spatial: AtomicU64,
+    maps: RefCell<paths::Maps>,
     seed: u64,
     tick: u64,
     world: WorldInfo,
@@ -139,8 +141,8 @@ impl Host for EngineAdapter {
         queries.iter().map(search).collect()
     }
 
-    fn paths(&self, _: &[PathRequest]) -> HostResult<Vec<PathOutcome>> {
-        Self::unavailable("path search")
+    fn paths(&self, requests: &[PathRequest]) -> HostResult<Vec<PathOutcome>> {
+        self.find_paths(requests)
     }
 
     fn random(&self, stream: u64, counter: u64) -> HostResult<u64> {
@@ -193,6 +195,7 @@ impl InvocationHost for EngineAdapter {
         self.staged = Some(Transaction::new(meta.tick));
         self.validated = None;
         self.spatial = AtomicU64::new(0);
+        self.maps = RefCell::default();
     }
 
     fn validate(&mut self) -> HostResult<()> {
