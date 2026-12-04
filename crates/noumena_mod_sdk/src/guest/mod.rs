@@ -28,15 +28,20 @@ pub struct Event {
     pub topic: u32,
     pub payload: Vec<u8>,
 }
+/// Which of a component's records a spatial query finds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Membership {
     All,
+    /// Plants holding food, biomass above zero; only for a plant-kind component.
     Edible,
 }
+/// The records of a plant- or animal-kind component's species near a place: see [`Host::spatial`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SpatialQuery {
     pub component: ComponentId,
+    /// Half-open on every axis, and not empty.
     pub bounds: Bounds,
+    /// With `radius`, a closed sphere: a record exactly `radius` from `center` is inside.
     pub center: Coord,
     pub radius: u32,
     pub membership: Membership,
@@ -89,6 +94,14 @@ pub trait Host: PlanHost {
     /// tick's run, as a package initializes, terrain is `Unavailable`. At most
     /// [`crate::abi::MAX_RECORDS`] positions a call.
     fn terrain(&self, positions: &[Coord]) -> HostResult<Vec<u32>>;
+    /// For each of `queries`, a page of the records of species bound to its plant- or
+    /// animal-kind component inside both its sphere and its bounds, in ID order after its
+    /// cursor, as the invocation's own submitted batches leave them over the committed records.
+    /// A batch's `next` is present only while more records remain. Every bucket probed and
+    /// every record examined counts toward the work allowed one call, one system's invocation
+    /// and all systems in a tick (1,048,576, 268,435,456 and 536,870,912 visits). A component
+    /// that holds no places (`InvalidId`), edible animals or empty bounds (`Malformed`), or work
+    /// past a cap (`Limit`) faults the system, as any refused call does.
     fn spatial(&self, queries: &[SpatialQuery]) -> HostResult<Vec<Batch>>;
     fn paths(&self, requests: &[PathRequest]) -> HostResult<Vec<PathOutcome>>;
     fn random(&self, stream: u64, counter: u64) -> HostResult<u64>;
