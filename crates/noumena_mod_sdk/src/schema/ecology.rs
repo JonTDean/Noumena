@@ -1,25 +1,38 @@
+//! The engine's plant and animal records, as mods read and write them. Before a batch commits,
+//! the engine checks every record it writes: its `position` must lie in the world's habitat
+//! (`WorldInfo::habitat`), it must be accounted no later than the tick writing it and fall due
+//! only after it (`last_accounted <= tick < next_update`), and no two plants may share a tile.
+//! A record due this tick cannot be rewritten as due this tick: move its deadline on. A batch
+//! breaking a rule commits nothing and faults its system with `InvalidTransition`; before the
+//! world has a habitat, plant and animal writes are `Unavailable`.
 use crate::{Coord, EntityId, HostError, HostResult, SpeciesId, abi::Reader};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Plant {
     pub species: SpeciesId,
+    /// Inside the habitat; one plant to a tile.
     pub position: Coord,
     pub biomass: u16,
     pub age_ticks: u32,
     pub growth_remainder: u16,
+    /// The tick its state was last brought up to, no later than the tick writing it.
     pub last_accounted: u64,
+    /// The tick the engine next updates it, after the tick writing it.
     pub next_update: u64,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Animal {
     pub species: SpeciesId,
+    /// Inside the habitat.
     pub position: Coord,
     pub hunger: u32,
     pub fatigue: u32,
     pub age_ticks: u32,
     pub reproduce_after: u64,
     pub activity: Activity,
+    /// The tick its state was last brought up to, no later than the tick writing it.
     pub last_accounted: u64,
+    /// The tick the engine next updates it, after the tick writing it.
     pub next_update: u64,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

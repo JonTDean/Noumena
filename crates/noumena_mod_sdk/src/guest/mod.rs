@@ -10,6 +10,8 @@ use crate::{
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct WorldInfo {
     pub extent: Bounds,
+    /// The ecology's habitat on every level, once established. Every plant and animal lies in
+    /// it, and a batch writing one outside it is refused.
     pub habitat: Option<Bounds>,
     pub active: Option<Bounds>,
 }
