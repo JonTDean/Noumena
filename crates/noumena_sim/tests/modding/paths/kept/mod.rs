@@ -11,6 +11,7 @@ use crate::{disabled, status, ticks};
 use bevy_app::App;
 use bevy_ecs::prelude::*;
 use bevy_math::IVec3;
+use noumena_mod_host::runtime::SystemStatus;
 use noumena_mod_sdk::{FaultCode, PathOutcome, PathRequest};
 use noumena_navigation::{NavigationBounds, NavigationMap};
 use noumena_sim::{ModDiagnostics, PathCache, PathCaps, world_state_hash};
@@ -55,12 +56,12 @@ fn run(cleared: bool) -> Run {
     let material = tile(&mut app, MIN).material();
     *walker.script.lock().unwrap() = [((1, "t.m:far"), layout(material).to_vec())].into();
     ticks(&mut app, 1);
-    // The whole corridor, then a node short of its search's work, then exactly its work: the
-    // last two the same search, answered as remembered.
+    // The corridor's search a node short of its work, which runs out and is not remembered;
+    // then the whole of it, remembered; then exactly its work, answered as remembered.
     let whole = request(WEST, EAST, 2048, 256);
     let work = committed(&mut app, &whole).search(WEST, EAST, 2048).1 as u32;
-    let budgets = [work - 1, work].map(|max_nodes| PathRequest { max_nodes, ..whole });
-    let requests = [vec![whole], budgets.to_vec()].concat();
+    let [short, exact] = [work - 1, work].map(|max_nodes| PathRequest { max_nodes, ..whole });
+    let requests = vec![short, whole, exact];
     let open = expected(&mut app, &requests);
     let paths = || vec![Step::Paths(requests.clone())];
     let [wall, opening] =
@@ -106,9 +107,9 @@ fn run(cleared: bool) -> Run {
 fn kept_maps_and_searches_answer_as_fresh_ones_warm_or_cleared() {
     let warm = run(false);
     let (open, walled) = (&warm.open, &warm.walled);
-    assert!(matches!(&open[0], PathOutcome::Found(steps) if steps.len() == 7));
-    assert_eq!(open[1..], [PathOutcome::Budget, open[0].clone()]);
-    assert_eq!(walled[0], PathOutcome::Unreachable);
+    assert!(matches!(&open[1], PathOutcome::Found(steps) if steps.len() == 7));
+    assert_eq!([&open[0], &open[2]], [&PathOutcome::Budget, &open[1]]);
+    assert_eq!(walled[1], PathOutcome::Unreachable);
     let at = |tick, system: &str, outcomes: &Vec<_>| (tick, system.to_owned(), outcomes.clone());
     let calls = vec![
         at(2, "t.m:far", open),
@@ -120,19 +121,20 @@ fn kept_maps_and_searches_answer_as_fresh_ones_warm_or_cleared() {
     assert_eq!(warm.reopened, *open, "open again");
     assert_eq!(warm.calls, calls);
     // One map and one search kept. By tick 3, the map served to the sow system and then to the
-    // far system; and every search but the first answered as remembered.
-    assert_eq!((warm.kept, warm.served), ((1, 1), (2, 8)));
+    // far system; and every search but the far system's first two answered as remembered.
+    assert_eq!((warm.kept, warm.served), ((1, 1), (2, 7)));
     let cleared = run(true);
     assert_eq!((&cleared.open, &cleared.walled), (open, walled));
     assert_eq!(cleared.calls, calls);
     assert_eq!(cleared.hash, warm.hash, "the cache is no state");
-    // Cleared before tick 3: the map built afresh, and only its last two searches answered.
-    assert_eq!((cleared.kept, cleared.served), ((1, 1), (0, 2)));
+    // Cleared before tick 3: the map built afresh, and only its last search answered.
+    assert_eq!((cleared.kept, cleared.served), ((1, 1), (0, 1)));
 }
 
 #[test]
-fn a_kept_map_past_the_map_cap_is_refused_as_its_build_would_be() {
-    for cleared in [false, true] {
+fn a_kept_map_is_served_at_its_peak_and_refused_past_it_as_its_build_would_be() {
+    // The map cap a byte short of the map's peak, warm or cleared; then at its peak, warm.
+    for (cleared, short) in [(false, 1), (true, 1), (false, 0)] {
         let walker = Walker {
             footprint: vec![chunk(MIN)],
             ..Walker::default()
@@ -150,9 +152,16 @@ fn a_kept_map_past_the_map_cap_is_refused_as_its_build_would_be() {
         if cleared {
             app.insert_resource(PathCache::default());
         }
-        let map = peak_less_one(&mut app, &whole);
-        app.insert_resource(map);
+        let caps = short_of_peak(&mut app, &whole, short);
+        app.insert_resource(caps);
         ticks(&mut app, 1);
+        // The kept map was served, and refused past its peak.
+        let served = app.world().resource::<PathCache>().served().0;
+        assert_eq!(served, u64::from(!cleared), "{cleared}");
+        if short == 0 {
+            assert_eq!(status(&app, "t.m:far"), Some(SystemStatus::Enabled));
+            continue;
+        }
         assert_eq!(
             status(&app, "t.m:far"),
             disabled(FaultCode::Limit, 3),
@@ -164,15 +173,12 @@ fn a_kept_map_past_the_map_cap_is_refused_as_its_build_would_be() {
             fault.is_some_and(|m| m.contains("navigation map memory")),
             "{fault:?}"
         );
-        // The kept map was served, and refused.
-        let served = app.world().resource::<PathCache>().served().0;
-        assert_eq!(served, u64::from(!cleared), "{cleared}");
     }
 }
 
-/// The caps with a map one byte short of the peak of `request`'s map.
-fn peak_less_one(app: &mut App, request: &PathRequest) -> PathCaps {
-    let map = committed(app, request).peak_bytes() - 1;
+/// The caps with a map `short` bytes short of the peak of `request`'s map.
+fn short_of_peak(app: &mut App, request: &PathRequest, short: usize) -> PathCaps {
+    let map = committed(app, request).peak_bytes() - short;
     PathCaps {
         map,
         ..PathCaps::default()

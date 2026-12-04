@@ -70,3 +70,25 @@ fn unique_domains_past_the_cap_pass_over_held_maps_and_give_up_the_oldest() {
     assert_eq!(status(&app, "t.m:far"), Some(SystemStatus::Enabled));
     assert_eq!(walker.found.lock().unwrap().len(), 10 + 4 + 4);
 }
+
+#[test]
+fn a_kept_map_served_again_keeps_its_place_and_goes_first() {
+    let walker = Walker {
+        footprint: vec![chunk(MIN)],
+        ..Walker::default()
+    };
+    let mut app = app(walker.clone());
+    *walker.script.lock().unwrap() = Script::from([
+        ((1, "t.m:far"), searches(0..512)),
+        ((2, "t.m:far"), searches(0..1)),
+        ((3, "t.m:far"), searches(512..513)),
+        ((4, "t.m:far"), searches(0..1)),
+    ]);
+    // The first map served at tick 2 and held no longer, a new one at tick 3 gives it up, the
+    // oldest still though just served; so tick 4 builds it again.
+    ticks(&mut app, 2);
+    assert_eq!(cache(&app), (512, 1));
+    ticks(&mut app, 2);
+    assert_eq!(cache(&app), (512, 1));
+    assert_eq!(status(&app, "t.m:far"), Some(SystemStatus::Enabled));
+}
