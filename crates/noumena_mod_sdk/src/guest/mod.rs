@@ -100,9 +100,25 @@ pub trait Host: PlanHost {
     /// A batch's `next` is present only while more records remain. Every bucket probed and
     /// every record examined counts toward the work allowed one call, one system's invocation
     /// and all systems in a tick (1,048,576, 268,435,456 and 536,870,912 visits). A component
-    /// that holds no places (`InvalidId`), edible animals or empty bounds (`Malformed`), or work
-    /// past a cap (`Limit`) faults the system, as any refused call does.
+    /// that holds no places (`InvalidId`), edible animals or empty bounds (`Malformed`), more
+    /// than [`crate::abi::MAX_RECORDS`] queries, a limit of zero or limits past that many records
+    /// in all, or work past a cap (`Limit`) faults the system, as any refused call does.
     fn spatial(&self, queries: &[SpatialQuery]) -> HostResult<Vec<Batch>>;
+    /// For each of `requests`, a route from its start to its goal through its bounds, over the
+    /// terrain as the invocation's own submitted batches leave it: `Found`, with the steps after
+    /// the start and at most `max_steps` of them; `Budget`, when the search would expand more
+    /// than `max_nodes` regions and tiles; or `Unreachable`, when an endpoint cannot be stood on
+    /// or no route joins them. Each request's bounds must hold a tile, at most 1,048,576 of
+    /// them, and both endpoints, and lie in chunks of the system's footprint. The first search
+    /// of a domain at each terrain generation, which each terrain write starts, charges its
+    /// tiles to the system's invocation and to the tick (33,554,432 and 67,108,864 tiles), and
+    /// builds its map within 64 MiB. The invocation holds at most 192 MiB of maps, giving up
+    /// the oldest first, and a map given up is charged again when it is next searched. Empty
+    /// bounds or an endpoint outside them (`Malformed`), more than
+    /// [`crate::abi::MAX_PATHS`] requests, `max_nodes` past [`crate::abi::MAX_PATH_NODES`],
+    /// `max_steps` past [`crate::abi::MAX_PATH_STEPS`], too many tiles or a cap passed
+    /// (`Limit`), or bounds outside the footprint (`Footprint`) fault the system, as any refused
+    /// call does. As a package initializes, paths are `Unavailable`.
     fn paths(&self, requests: &[PathRequest]) -> HostResult<Vec<PathOutcome>>;
     fn random(&self, stream: u64, counter: u64) -> HostResult<u64>;
     fn submit(&mut self, commands: &[Command<'_>]) -> HostResult<Receipt>;
