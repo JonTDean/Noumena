@@ -2,6 +2,7 @@
 //! the system's admitted footprint. A domain's map is the engine's own navigation map, built by
 //! its own constructor over the committed shapes with the batch's staged tiles standing in, and
 //! searched by its own algorithm; the invocation's logical ledger admits it.
+mod fifo;
 mod ledger;
 
 use super::EngineAdapter;

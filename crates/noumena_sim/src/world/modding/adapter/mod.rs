@@ -195,7 +195,7 @@ impl InvocationHost for EngineAdapter {
         self.staged = Some(Transaction::new(meta.tick));
         self.validated = None;
         self.spatial = AtomicU64::new(0);
-        self.maps = RefCell::default();
+        self.maps = RefCell::new(paths::Maps::new(self.grant.paths.working_set));
     }
 
     fn validate(&mut self) -> HostResult<()> {

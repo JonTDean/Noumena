@@ -2,10 +2,10 @@
 //! holds. A domain's map is admitted once for each terrain generation of the open transaction,
 //! charged the domain's volume in tile credits against the system's and the session's caps
 //! before it is built, and held, the oldest given up first, within the invocation's working set.
+use super::fifo::Fifo;
 use bevy_ecs::prelude::Resource;
 use noumena_mod_sdk::{FaultCode, HostError, HostResult};
 use noumena_navigation::{MapError, NavigationMap};
-use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
 /// Domain tile credits allowed one system's invocation and all systems in a tick; the bytes one
@@ -49,33 +49,29 @@ impl PathCaps {
 pub(super) type Domain = [[i32; 3]; 2];
 
 struct Held {
-    admitted: u64,
     generation: usize,
     map: NavigationMap,
 }
 
-/// The maps one invocation holds, by domain and in the order they were admitted, and the tile
+/// The maps one invocation holds, by domain, in the order they were admitted; and the tile
 /// credits its system has spent.
-#[derive(Default)]
 pub(crate) struct Maps {
-    held: BTreeMap<Domain, Held>,
-    order: BTreeMap<u64, Domain>,
-    admitted: u64,
-    bytes: usize,
+    held: Fifo<Domain, Held>,
     spent: u64,
 }
 
 impl Maps {
+    /// No maps, holding at most `working_set` bytes of them.
+    pub fn new(working_set: usize) -> Self {
+        Self {
+            held: Fifo::new(usize::MAX, working_set),
+            spent: 0,
+        }
+    }
+
     /// Whether the map of `domain` at the terrain `generation` is held.
     pub fn holds(&self, domain: &Domain, generation: usize) -> bool {
         (self.held.get(domain)).is_some_and(|held| held.generation == generation)
-    }
-
-    fn give_up(&mut self, domain: &Domain) {
-        if let Some(held) = self.held.remove(domain) {
-            self.order.remove(&held.admitted);
-            self.bytes -= held.map.logical_bytes();
-        }
     }
 
     /// The map of `domain` at the transaction's terrain `generation`: the one held, or else one
@@ -89,7 +85,7 @@ impl Maps {
         build: impl FnOnce(usize) -> Result<NavigationMap, MapError>,
     ) -> HostResult<&NavigationMap> {
         if !self.holds(&domain, generation) {
-            self.give_up(&domain);
+            self.held.remove(&domain);
             let system = self.spent.saturating_add(volume);
             let all = session.load(Relaxed).saturating_add(volume);
             if system > caps.system || all > caps.session {
@@ -101,24 +97,11 @@ impl Maps {
                 MapError::Memory => HostError::new(FaultCode::Limit, "navigation map memory"),
                 error => HostError::new(FaultCode::Unavailable, error.to_string()),
             })?;
-            let bytes = map.logical_bytes();
-            if bytes > caps.working_set {
+            let (bytes, held) = (map.logical_bytes(), Held { generation, map });
+            if self.held.insert(domain, held, bytes, |_| false).is_none() {
                 return Err(HostError::new(FaultCode::Limit, "path working set"));
             }
-            while self.bytes + bytes > caps.working_set {
-                let oldest = *self.order.values().next().expect("held maps fill the set");
-                self.give_up(&oldest);
-            }
-            let admitted = self.admitted;
-            (self.admitted, self.bytes) = (admitted + 1, self.bytes + bytes);
-            self.order.insert(admitted, domain);
-            let held = Held {
-                admitted,
-                generation,
-                map,
-            };
-            self.held.insert(domain, held);
         }
-        Ok(&self.held[&domain].map)
+        Ok(&self.held.get(&domain).expect("just held").map)
     }
 }

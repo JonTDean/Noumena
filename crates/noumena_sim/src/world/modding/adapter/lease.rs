@@ -45,6 +45,7 @@ impl<'w> Lease<'w> {
         let ecology = world.remove_resource::<EcologyState>();
         let materials = (world.remove_resource::<MaterialRegistry>()).expect("materials installed");
         let terrain = world.remove_resource::<ChunkStore>().map(RefCell::new);
+        let maps = RefCell::new(super::paths::Maps::new(grant.paths.working_set));
         let generator = world
             .remove_resource::<WorldGen>()
             .expect("a generated world");
@@ -57,7 +58,7 @@ impl<'w> Lease<'w> {
             generator,
             grant,
             spatial: AtomicU64::new(0),
-            maps: RefCell::default(),
+            maps,
             seed,
             tick,
             world: info,
