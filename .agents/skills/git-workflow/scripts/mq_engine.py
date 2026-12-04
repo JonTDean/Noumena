@@ -206,7 +206,8 @@ class QueueEngine:
             self.ledger = self.store.load_ledger()
             item, blocked = next_actionable_item(self.ledger, self.cfg['queue_policy'])
             if not item:
-                return {'outcome': 'blocked' if blocked else 'idle', 'item': blocked}
+                unfinished = any(i['state'] not in ('merged', 'canceled') for i in self.ledger['items'])
+                return {'outcome': 'blocked' if blocked else ('waiting' if unfinished else 'idle'), 'item': blocked}
             try:
                 if item.get('pending'):
                     self.recover(item)

@@ -19,7 +19,7 @@ def digest(value):
 
 def remote_identity(repo, config):
     remote = config['remote']
-    if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]*', remote):
+    if remote == 'local' or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]*', remote):
         raise QueueError('remote must be a configured Git remote name')
     fetch = run_git(repo, 'remote', 'get-url', '--all', remote).stdout.splitlines()
     push = run_git(repo, 'remote', 'get-url', '--push', '--all', remote).stdout.splitlines()

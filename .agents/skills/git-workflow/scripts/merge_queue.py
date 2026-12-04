@@ -39,6 +39,8 @@ def run_bounded(engine, max_steps=100, poll_seconds=45, max_seconds=3600, throug
                 return 2
             if result['outcome'] == 'idle':
                 return 0
+            if through and result.get('item', {}) and result['item']['id'] == through and result['item']['state'] in ('merged', 'canceled'):
+                return 0
             if encoded == last:
                 time.sleep(min(poll_seconds, max(0, deadline - time.monotonic())))
             last = encoded
