@@ -63,19 +63,12 @@ impl NavigationMap {
     }
 
     /// One logical expansion per dequeued region or local tile. A valid stationary route costs zero.
+    /// A route found or refused within budget is remembered, and a later request for it charged
+    /// the original search's work.
     pub fn find_path_with_budget(&mut self, start: IVec3, goal: IVec3, limit: usize) -> Route {
-        let origin = self
-            .regions
-            .at(self, start)
-            .ok_or(PathError::InvalidEndpoint(start))?;
-        let destination = self
-            .regions
-            .at(self, goal)
-            .ok_or(PathError::InvalidEndpoint(goal))?;
-        if start == goal {
-            return Ok(vec![start]);
-        }
         let key = (start, goal);
+        // Only searched routes between standing endpoints are remembered, and a snapshot never
+        // changes, so a remembered route needs no endpoint check.
         if let Some((work, route)) = self.routes.entries.get(&key) {
             return if *work <= limit {
                 route.clone()
@@ -83,12 +76,35 @@ impl NavigationMap {
                 Err(PathError::BudgetExceeded)
             };
         }
-        let mut budget = Budget(limit);
-        let route = self.route(start, goal, origin, destination, &mut budget);
-        if !matches!(route, Err(PathError::BudgetExceeded)) {
-            self.routes.remember(key, limit - budget.0, &route);
+        let (route, work) = self.search(start, goal, limit);
+        let searched = !matches!(
+            route,
+            Err(PathError::BudgetExceeded | PathError::InvalidEndpoint(_))
+        );
+        if start != goal && searched {
+            self.routes.remember(key, work, &route);
         }
         route
+    }
+
+    /// The route [`Self::find_path_with_budget`] finds, and the expansions its search took,
+    /// neither consulting nor filling the map's remembered routes.
+    pub fn search(&self, start: IVec3, goal: IVec3, limit: usize) -> (Route, usize) {
+        let ends = (self.regions.at(self, start)).ok_or(PathError::InvalidEndpoint(start));
+        let ends = ends.and_then(|origin| {
+            let destination = self.regions.at(self, goal);
+            Ok((origin, destination.ok_or(PathError::InvalidEndpoint(goal))?))
+        });
+        let (origin, destination) = match ends {
+            Ok(ends) => ends,
+            Err(refused) => return (Err(refused), 0),
+        };
+        if start == goal {
+            return (Ok(vec![start]), 0);
+        }
+        let mut budget = Budget(limit);
+        let route = self.route(start, goal, origin, destination, &mut budget);
+        (route, limit - budget.0)
     }
 
     fn route(

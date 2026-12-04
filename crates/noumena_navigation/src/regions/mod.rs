@@ -1,11 +1,13 @@
 //! Maximal cardinally connected components within one world chunk and absolute level.
 //! Every inter-component movement has a directed portal with both real tile endpoints.
 mod refine;
-use crate::{NavigationMap, map::CARDINAL};
+use crate::{MapError, NavigationMap, map::CARDINAL, map::Meter};
 use bevy_math::IVec3;
-use noumena_world::ChunkCoord;
+use noumena_world::{CHUNK_SIZE_XY, ChunkCoord};
 
 const UNASSIGNED: u32 = u32::MAX;
+/// The most tiles one component holds: a chunk's slice of one level.
+const AREA: usize = (CHUNK_SIZE_XY * CHUNK_SIZE_XY) as usize;
 
 #[derive(Debug, Default)]
 pub(crate) struct Regions {
@@ -27,20 +29,25 @@ pub(crate) struct Portal {
 }
 
 impl Regions {
-    pub fn build(map: &NavigationMap) -> Self {
+    /// Labels `map`'s components and links them, charging `meter` for all it holds. The search
+    /// stack, each component's tiles at most, is held only as the components are labelled.
+    pub fn build(map: &NavigationMap, meter: &mut Meter) -> Result<Self, MapError> {
+        meter.hold::<u32>(map.tiles.len())?;
         let mut regions = Self {
             labels: vec![UNASSIGNED; map.tiles.len()],
             nodes: Vec::new(),
         };
-        let mut stack = Vec::new();
+        meter.hold::<IVec3>(AREA)?;
+        let mut stack = Vec::with_capacity(AREA);
         for pos in map.bounds.positions() {
             if map.is_walkable(pos) && regions.labels[map.bounds.index(pos)] == UNASSIGNED {
                 let id = regions.nodes.len() as u32;
                 let chunk = ChunkCoord::of(pos);
-                regions.nodes.push(Region {
+                let region = Region {
                     anchor: pos,
                     portals: Vec::new(),
-                });
+                };
+                meter.push(&mut regions.nodes, region)?;
                 stack.push(pos);
                 regions.labels[map.bounds.index(pos)] = id;
                 while let Some(p) = stack.pop() {
@@ -58,20 +65,25 @@ impl Regions {
                 }
             }
         }
+        drop(stack);
+        meter.release::<IVec3>(AREA);
         for pos in map.bounds.positions() {
             let Some(id) = regions.at(map, pos) else {
                 continue;
             };
+            let mut linked = Ok(());
             map.exits(pos, |to| {
                 let destination = regions.labels[map.bounds.index(to)] as usize;
-                if destination != id {
-                    regions.nodes[id].portals.push(Portal {
+                if destination != id && linked.is_ok() {
+                    let portal = Portal {
                         from: pos,
                         to,
                         destination,
-                    });
+                    };
+                    linked = meter.push(&mut regions.nodes[id].portals, portal);
                 }
             });
+            linked?;
         }
         // Ramp descent and a one-level drop may describe the same movement.
         for node in &mut regions.nodes {
@@ -84,7 +96,7 @@ impl Regions {
             });
             node.portals.dedup();
         }
-        regions
+        Ok(regions)
     }
 
     pub(super) fn label_bytes(&self) -> usize {

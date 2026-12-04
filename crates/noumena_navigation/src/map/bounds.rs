@@ -16,6 +16,8 @@ pub enum MapError {
     TooLarge,
     OutsideWorld,
     Terrain(CodecError),
+    /// Building the map would hold more than its memory limit.
+    Memory,
 }
 
 impl fmt::Display for MapError {
@@ -25,6 +27,7 @@ impl fmt::Display for MapError {
             Self::TooLarge => f.write_str("navigation box exceeds its tile limit"),
             Self::OutsideWorld => f.write_str("navigation bounds exceed this world"),
             Self::Terrain(e) => write!(f, "navigation terrain read failed: {e}"),
+            Self::Memory => f.write_str("navigation map exceeds its memory limit"),
         }
     }
 }

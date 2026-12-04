@@ -1,9 +1,8 @@
+use super::AREA;
 use crate::{NavigationMap, PathError, map::CARDINAL, path::Budget};
 use bevy_math::IVec3;
-use noumena_world::{CHUNK_SIZE_XY, ChunkCoord};
+use noumena_world::ChunkCoord;
 use std::collections::VecDeque;
-
-const AREA: usize = (CHUNK_SIZE_XY * CHUNK_SIZE_XY) as usize;
 
 impl NavigationMap {
     /// Search from the fixed exit. Its parent directions give the same continuation when an

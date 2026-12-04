@@ -1,7 +1,9 @@
 mod bounds;
 mod edges;
+mod meter;
 use crate::regions::Regions;
 pub(crate) use edges::CARDINAL;
+pub(crate) use meter::Meter;
 
 use bevy_math::IVec3;
 use noumena_world::{ChunkCoord, ChunkStore, Shape, WorldGen};
@@ -16,6 +18,8 @@ pub struct NavigationMap {
     revisions: Vec<(IVec3, u64)>,
     pub(crate) regions: Regions,
     pub(crate) routes: crate::path::RouteCache,
+    /// The bytes the map holds and held at most as it was built, as its meter charged them.
+    bytes: (usize, usize),
 }
 
 impl NavigationMap {
@@ -24,9 +28,24 @@ impl NavigationMap {
         store: &mut ChunkStore,
         bounds: NavigationBounds,
     ) -> Result<Self, MapError> {
+        Self::build_within(generator, store, bounds, &|_| None, usize::MAX)
+    }
+
+    /// Builds the map of `bounds` as `staged` shapes would leave the committed terrain, holding
+    /// at most `limit` bytes as it is built. The staged shape at a position, if any, stands in
+    /// for the committed one; the map's revisions are still the committed terrain's.
+    pub fn build_within(
+        generator: &WorldGen,
+        store: &mut ChunkStore,
+        bounds: NavigationBounds,
+        staged: &dyn Fn(IVec3) -> Option<Shape>,
+        limit: usize,
+    ) -> Result<Self, MapError> {
         if !generator.in_world(bounds.max) {
             return Err(MapError::OutsideWorld);
         }
+        let mut meter = Meter::new(limit);
+        meter.hold::<Shape>(bounds.volume())?;
         store.prepare_chunks(bounds.required_chunks())?;
         let mut tiles = vec![Shape::Solid; bounds.volume()];
         let mut revisions = Vec::new();
@@ -34,7 +53,7 @@ impl NavigationMap {
             let (min, max) = bounds.chunk_tiles(coord);
             for z in min.z..=max.z {
                 let pos = IVec3::new(min.x, min.y, z);
-                revisions.push((pos, store.walkability_revision(pos)));
+                meter.push(&mut revisions, (pos, store.walkability_revision(pos)))?;
             }
             let chunk = store.try_chunk(generator, coord)?;
             for z in min.z..=max.z {
@@ -43,7 +62,9 @@ impl NavigationMap {
                     let index = bounds.index(row);
                     let local = ChunkCoord::local_index(row);
                     for dx in 0..=(max.x - min.x) as usize {
-                        tiles[index + dx] = chunk.get(local + dx).traversal_shape();
+                        let shape = staged(row + IVec3::X * dx as i32);
+                        let committed = || chunk.get(local + dx).traversal_shape();
+                        tiles[index + dx] = shape.unwrap_or_else(committed);
                     }
                 }
             }
@@ -54,9 +75,22 @@ impl NavigationMap {
             bounds,
             tiles,
             revisions,
+            bytes: (0, 0),
         };
-        map.regions = Regions::build(&map);
+        map.regions = Regions::build(&map, &mut meter)?;
+        map.bytes = meter.bytes();
         Ok(map)
+    }
+
+    /// The bytes the map holds, as its meter charged them: the same for the same terrain on
+    /// every platform.
+    pub fn logical_bytes(&self) -> usize {
+        self.bytes.0
+    }
+
+    /// The most bytes the map held at once as it was built, as its meter charged them.
+    pub fn peak_bytes(&self) -> usize {
+        self.bytes.1
     }
 
     /// Compares only the covered chunk-slices, with no IO or allocation.
