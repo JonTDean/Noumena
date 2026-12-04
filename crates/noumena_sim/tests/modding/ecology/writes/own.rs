@@ -38,7 +38,7 @@ fn mods_read_the_ecology_as_their_own_staged_writes_leave_it() {
     let (app, writer) = write(1, |ecology, writer, registry| {
         // A plant moves onto the tile of one removed, a new one is sown where it stood, an
         // animal is despawned, and a bracken takes the place of another plant.
-        let [(moved, a), (removed, b), (cleared, c)] = plants(ecology);
+        let [(moved, a), (removed, b), (cleared, c)] = plants(ecology, 1);
         let species = SpeciesId(registry.id("t.m:bracken").expect("t.m's species"));
         let bracken = Plant { species, ..c };
         let (&despawned, _) = ecology.animals().iter().next().expect("founders");

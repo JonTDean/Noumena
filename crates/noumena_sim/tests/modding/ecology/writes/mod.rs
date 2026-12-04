@@ -37,12 +37,12 @@ fn write(
     (app, writer)
 }
 
-/// The first `N` plants due after the first tick, with their IDs: a write may keep their
+/// The first `N` plants not yet due at `tick`, with their IDs: a write then may keep their
 /// deadlines.
-fn plants<const N: usize>(ecology: &EcologyState) -> [(LifeId, Plant); N] {
+fn plants<const N: usize>(ecology: &EcologyState, tick: u64) -> [(LifeId, Plant); N] {
     let plants = ecology.plants().iter().map(|(&id, &plant)| (id, plant));
     plants
-        .filter(|(_, plant)| plant.next_update > 1)
+        .filter(|(_, plant)| plant.next_update > tick)
         .take(N)
         .collect::<Vec<_>>()
         .try_into()
@@ -74,7 +74,7 @@ fn mods_write_ecology_records_that_the_ecology_then_runs_as_its_own() {
     };
     let mut expected = None;
     let (mut app, writer) = write(AT, |ecology, _, _| {
-        let [(fed, a), (cleared, b), (traded, c)] = plants(ecology);
+        let [(fed, a), (cleared, b), (traded, c)] = plants(ecology, AT);
         let (&grazer, &animal) = ecology.animals().iter().next().expect("founders");
         let (fed_plant, sown) = (
             settle(a),
@@ -170,7 +170,7 @@ fn mods_write_ecology_records_that_the_ecology_then_runs_as_its_own() {
 fn plants_may_trade_tiles_in_one_batch() {
     let mut swapped = None;
     let (app, _) = write(1, |ecology, _, _| {
-        let [(a, first), (b, second)] = plants(ecology);
+        let [(a, first), (b, second)] = plants(ecology, 1);
         swapped = Some([(a, second.position), (b, first.position)]);
         let moved = |plant: Plant, position: IVec3| plant_payload(&Plant { position, ..plant });
         vec![

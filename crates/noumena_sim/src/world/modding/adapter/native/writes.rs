@@ -49,7 +49,10 @@ pub(in super::super) fn check(
         for (entity, payload) in validated.staged(component) {
             touched.insert(entity.get());
             let Some(payload) = payload else { continue };
-            let habitat = habitat.expect("admitted only once the ecology has a habitat");
+            let Some(habitat) = habitat else {
+                let message = "no habitat holds plant or animal records";
+                return Err(HostError::new(FaultCode::Unavailable, message));
+            };
             let (position, last_accounted, next_update, is_plant) =
                 match Record::decode(registry, component, payload) {
                     Record::Plant(p) => (p.position, p.last_accounted, p.next_update, true),

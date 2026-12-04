@@ -1,6 +1,6 @@
-//! Batches that would not suit the ecology are refused whole: a record outside the habitat,
-//! accounted after its tick or due by it, or two plants on one tile; and every plant or animal
-//! write before the ecology has a habitat. Records just inside each bound are taken.
+//! Batches that would not suit the ecology are refused whole: a plant or animal outside the
+//! habitat, accounted after its tick or due by it, or two plants on one tile; and every plant or
+//! animal write before the ecology has a habitat. Records just inside each bound are taken.
 use super::{
     accounted_as, plants, write,
     writer::{ANIMAL, PLANT, Write, Writer, animal_payload, plant_payload},
@@ -11,57 +11,96 @@ use bevy_math::IVec3;
 use noumena_mod_host::runtime::SystemStatus;
 use noumena_mod_sdk::FaultCode;
 use noumena_sim::ModDiagnostics;
-use noumena_sim::ecology::{Animal, EcologyState, LifeId, Plant};
+use noumena_sim::ecology::{Animal, EcologyState, Habitat, LifeId, Plant};
 use noumena_world::WorldConfig;
 
 fn put(id: LifeId, plant: Plant) -> Write {
     Write::Put(id, PLANT, plant_payload(&plant))
 }
 
+/// The first plant not yet due, as `change` leaves it.
+fn plant(ecology: &EcologyState, change: fn(Plant, Habitat) -> Plant) -> Vec<Write> {
+    let [(id, plant)] = plants(ecology, 1);
+    vec![put(id, change(plant, ecology.habitat().expect("seeded")))]
+}
+
+/// The first animal, as `change` leaves it.
+fn animal(ecology: &EcologyState, change: fn(Animal, Habitat) -> Animal) -> Vec<Write> {
+    let (&id, &animal) = ecology.animals().iter().next().expect("founders");
+    let animal = change(animal, ecology.habitat().expect("seeded"));
+    vec![Write::Put(id, ANIMAL, animal_payload(&animal))]
+}
+
+/// One level above the world's top.
+fn above() -> i32 {
+    WorldConfig::default().levels as i32
+}
+
 #[test]
 fn batches_that_would_not_suit_the_ecology_are_refused_whole() {
     type Script = fn(&EcologyState) -> Vec<Write>;
     let note = || Write::Spawn("t.m:note", vec![0; 8]);
-    let cases: [(&str, Script); 6] = [
-        ("a record outside the habitat", |ecology| {
-            let [(id, plant)] = plants(ecology);
-            let beside = ecology.habitat().expect("seeded").max.x + 1;
-            let position = IVec3::new(beside, plant.position.y, plant.position.z);
-            vec![put(id, Plant { position, ..plant })]
+    let outside = "a record outside the habitat";
+    let (accounted, due) = (
+        "a record accounted after the tick writing it",
+        "a record due by the tick writing it",
+    );
+    let cases: [(&str, Script); 10] = [
+        (outside, |e| {
+            plant(e, |p, h| Plant {
+                position: p.position.with_x(h.max.x + 1),
+                ..p
+            })
         }),
-        ("a record outside the habitat", |ecology| {
-            let [(id, plant)] = plants(ecology);
-            let above = WorldConfig::default().levels as i32;
-            let position = IVec3::new(plant.position.x, plant.position.y, above);
-            vec![put(id, Plant { position, ..plant })]
+        (outside, |e| {
+            plant(e, |p, h| Plant {
+                position: p.position.with_x(h.min.x - 1),
+                ..p
+            })
         }),
-        ("a record accounted after the tick writing it", |ecology| {
-            let [(id, plant)] = plants(ecology);
-            vec![put(
-                id,
-                Plant {
-                    last_accounted: 2,
-                    ..plant
-                },
-            )]
+        (outside, |e| {
+            plant(e, |p, h| Plant {
+                position: p.position.with_y(h.max.y + 1),
+                ..p
+            })
         }),
-        ("a record due by the tick writing it", |ecology| {
-            let [(id, plant)] = plants(ecology);
-            vec![put(
-                id,
-                Plant {
-                    next_update: 1,
-                    ..plant
-                },
-            )]
+        (outside, |e| {
+            plant(e, |p, _| Plant {
+                position: p.position.with_z(above()),
+                ..p
+            })
+        }),
+        (outside, |e| {
+            animal(e, |a, h| Animal {
+                position: a.position.with_y(h.min.y - 1),
+                ..a
+            })
+        }),
+        (accounted, |e| {
+            plant(e, |p, _| Plant {
+                last_accounted: 2,
+                ..p
+            })
+        }),
+        (due, |e| {
+            plant(e, |p, _| Plant {
+                next_update: 1,
+                ..p
+            })
+        }),
+        (due, |e| {
+            animal(e, |a, _| Animal {
+                next_update: 1,
+                ..a
+            })
         }),
         ("two plants on one tile", |ecology| {
-            let [(id, plant)] = plants(ecology);
+            let [(id, plant)] = plants(ecology, 1);
             let sown = Write::Spawn(PLANT, plant_payload(&plant));
             vec![Write::Remove(id, PLANT), sown.clone(), sown]
         }),
         ("a plant on an occupied tile", |ecology| {
-            let [(_, plant)] = plants(ecology);
+            let [(_, plant)] = plants(ecology, 1);
             vec![Write::Spawn(PLANT, plant_payload(&plant))]
         }),
     ];
@@ -70,50 +109,63 @@ fn batches_that_would_not_suit_the_ecology_are_refused_whole() {
         let refused = disabled(FaultCode::InvalidTransition, 1);
         assert_eq!(status(&app, "t.m:far"), refused, "{message}");
         let faults = &app.world().resource::<ModDiagnostics>().0;
-        assert!(
-            faults.iter().any(|fault| fault.message.contains(message)),
-            "{message}"
-        );
-        assert!(
-            accounted_as(&app, 0),
-            "nothing of the batch committed: {message}"
-        );
+        let named = faults.iter().any(|fault| fault.message.contains(message));
+        assert!(named, "{message}");
+        assert!(accounted_as(&app, 0), "nothing of the batch: {message}");
     }
 }
 
 #[test]
-fn records_just_inside_each_bound_are_taken() {
+fn records_just_inside_each_bound_are_taken_and_run_at_their_deadlines() {
     let mut expected = None;
-    let (app, _) = write(1, |ecology, _, _| {
-        let [(id, plant), (_, food)] = plants(ecology);
-        let (&grazer, &animal) = ecology.animals().iter().next().expect("founders");
+    let (mut app, _) = write(1, |ecology, _, _| {
+        let [(id, plant), (_, food)] = plants(ecology, 1);
+        let mut herd = ecology.animals().iter().map(|(&id, &animal)| (id, animal));
+        let [(grazer, animal), (perched, other)] = [(); 2].map(|_| herd.next().expect("founders"));
         let habitat = ecology.habitat().expect("seeded");
-        let top = WorldConfig::default().levels as i32 - 1;
-        // Accounted at the tick writing it and due just after, in the habitat's last tile.
+        // Each is accounted at the tick writing it and due just after: a plant and an animal on
+        // the habitat's corners at the top level, and an animal grazing on a plant's tile.
         let corner = Plant {
-            position: IVec3::new(habitat.max.x, habitat.max.y, top),
+            position: habitat.max.extend(above() - 1),
             last_accounted: 1,
             next_update: 2,
             ..plant
         };
-        // An animal grazes on a plant's tile.
-        let grazing = Animal {
-            position: food.position,
+        let at = |position, animal| Animal {
+            position,
             last_accounted: 1,
             next_update: 2,
             ..animal
         };
-        expected = Some(((id, corner), (grazer, grazing)));
+        let (grazing, perch) = (
+            at(food.position, animal),
+            at(habitat.min.extend(above() - 1), other),
+        );
+        expected = Some((id, corner, [(grazer, grazing), (perched, perch)]));
         vec![
             put(id, corner),
             Write::Put(grazer, ANIMAL, animal_payload(&grazing)),
+            Write::Put(perched, ANIMAL, animal_payload(&perch)),
         ]
     });
-    let ((id, corner), (grazer, grazing)) = expected.unwrap();
+    let (id, corner, animals) = expected.unwrap();
     assert_eq!(status(&app, "t.m:far"), Some(SystemStatus::Enabled));
     let ecology = app.world().resource::<EcologyState>();
     assert_eq!(ecology.plants().get(&id), Some(&corner));
-    assert_eq!(ecology.animals().get(&grazer), Some(&grazing));
+    for (id, animal) in animals {
+        assert_eq!(ecology.animals().get(&id), Some(&animal));
+    }
+    // The next tick prepares for them and runs them, unless their rules end them.
+    ticks(&mut app, 1);
+    let ecology = app.world().resource::<EcologyState>();
+    let plant = ecology.plants().get(&id).map(|p| p.last_accounted);
+    let animals = animals.map(|(id, _)| ecology.animals().get(&id).map(|a| a.last_accounted));
+    assert!(
+        [plant]
+            .into_iter()
+            .chain(animals)
+            .all(|at| at.is_none_or(|at| at == 2))
+    );
 }
 
 #[test]
