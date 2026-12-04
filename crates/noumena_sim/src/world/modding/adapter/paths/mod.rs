@@ -1,21 +1,25 @@
 //! Paths over the terrain as the open transaction leaves it, each through a domain wholly inside
 //! the system's admitted footprint. A domain's map is the engine's own navigation map, built by
 //! its own constructor over the committed shapes with the batch's staged tiles standing in, and
-//! searched by its own algorithm; the invocation's logical ledger admits it.
+//! searched by its own algorithm; the invocation's logical ledger admits it. A domain the batch
+//! has not written is the committed terrain's, so its map may be kept and shared.
+mod cache;
 mod fifo;
 mod ledger;
 
 use super::EngineAdapter;
 use bevy_math::IVec3;
+pub use cache::PathCache;
 use ledger::Domain;
 pub(crate) use ledger::Maps;
 pub use ledger::PathCaps;
 use noumena_mod_sdk::{
     Bounds, Coord, FaultCode, HostError, HostResult, PathOutcome, PathRequest, guest::checks,
 };
-use noumena_navigation::{NavigationBounds, NavigationMap, PathError};
-use noumena_world::{ChunkCoord, Tile};
+use noumena_navigation::{MapError, NavigationBounds, NavigationMap, PathError};
+use noumena_world::{ChunkCoord, Shape, Tile};
 use std::collections::BTreeSet;
+use std::sync::Arc;
 
 fn ivec(position: Coord) -> IVec3 {
     IVec3::new(position.x, position.y, position.z)
@@ -71,8 +75,8 @@ fn outcome(route: Result<Vec<IVec3>, PathError>, max_steps: u32) -> PathOutcome 
 }
 
 impl EngineAdapter {
-    /// Each of `requests`' outcome. Every request is checked before any is served; a domain is
-    /// checked against the footprint as the ledger admits it, before it is charged.
+    /// Each of `requests`' outcome. Every request is checked before any is served, and each
+    /// domain against the footprint as it is served, held or kept, before it is charged.
     pub(super) fn find_paths(&self, requests: &[PathRequest]) -> HostResult<Vec<PathOutcome>> {
         checks::paths(requests)?;
         let txn = self.open()?;
@@ -91,16 +95,37 @@ impl EngineAdapter {
             staged.map(|bits| Tile::from_bits(bits).expect("admitted").traversal_shape())
         };
         let (mut maps, mut store) = (self.maps.borrow_mut(), store.borrow_mut());
+        let mut cache = self.cache.borrow_mut();
         let mut outcomes = Vec::with_capacity(requests.len());
         for (request, (domain, volume, lo, hi)) in requests.iter().zip(domains) {
-            if !maps.holds(&domain, generation) && !covers(footprint, lo, hi) {
+            if !covers(footprint, lo, hi) {
                 let outside = "path domain outside the footprint";
                 return Err(HostError::new(FaultCode::Footprint, outside));
             }
+            let edits = txn.terrain_edits().iter();
+            let committed = !edits.map(|&(p, _)| p).any(|p| request.bounds.contains(p));
             let (caps, session) = (self.grant.paths, &self.grant.tiles);
             let map = maps.admit((domain, volume, generation), caps, session, |limit| {
+                let kept = committed.then(|| cache.map(&domain, &store)).flatten();
+                if let Some(map) = kept {
+                    // As a build would be, within its peak.
+                    return (map.peak_bytes() <= limit)
+                        .then_some(map)
+                        .ok_or(MapError::Memory);
+                }
                 let bounds = NavigationBounds::clipped(&self.generator, lo, hi)?;
-                NavigationMap::build_within(&self.generator, &mut store, bounds, &staged, limit)
+                let overlay: &dyn Fn(IVec3) -> Option<Shape> = match committed {
+                    true => &|_| None,
+                    false => &staged,
+                };
+                let generator = &self.generator;
+                let built =
+                    NavigationMap::build_within(generator, &mut store, bounds, overlay, limit);
+                let map = Arc::new(built?);
+                if committed {
+                    cache.keep(domain, &map);
+                }
+                Ok(map)
             })?;
             let (start, goal) = (ivec(request.start), ivec(request.goal));
             let (route, _) = map.search(start, goal, request.max_nodes as usize);

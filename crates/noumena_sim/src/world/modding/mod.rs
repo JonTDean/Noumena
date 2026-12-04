@@ -7,7 +7,7 @@ mod adapter;
 mod halt;
 mod preflight;
 
-pub use adapter::{EngineAdapter, ModStorage, PathCaps, SpatialCaps};
+pub use adapter::{EngineAdapter, ModStorage, PathCache, PathCaps, SpatialCaps};
 pub use halt::{MAX_MOD_DIAGNOSTICS, ModDiagnostics, ModWatchdog, mods_halted};
 pub(crate) use preflight::admit;
 
@@ -79,6 +79,7 @@ impl Plugin for ModPlugin {
         app.init_resource::<ModDiagnostics>()
             .init_resource::<SpatialCaps>()
             .init_resource::<PathCaps>()
+            .init_resource::<PathCache>()
             .configure_sets(SimTickSchedule, order.chain())
             .add_systems(
                 SimTickSchedule,

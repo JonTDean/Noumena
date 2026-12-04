@@ -13,7 +13,7 @@ mod terrain;
 mod work;
 pub(crate) use lease::Lease;
 pub(crate) use native::{declare, register};
-pub use paths::PathCaps;
+pub use paths::{PathCache, PathCaps};
 pub(crate) use terrain::Footprints;
 pub(crate) use work::Grant;
 pub use work::SpatialCaps;
@@ -73,6 +73,8 @@ pub struct EngineAdapter {
     /// The open invocation's spatial work so far, and the maps its paths admitted.
     spatial: AtomicU64,
     maps: RefCell<paths::Maps>,
+    /// The committed maps and searches every system's paths share, across ticks.
+    cache: RefCell<PathCache>,
     seed: u64,
     tick: u64,
     world: WorldInfo,

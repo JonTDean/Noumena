@@ -6,6 +6,7 @@ use super::fifo::Fifo;
 use bevy_ecs::prelude::Resource;
 use noumena_mod_sdk::{FaultCode, HostError, HostResult};
 use noumena_navigation::{MapError, NavigationMap};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
 /// Domain tile credits allowed one system's invocation and all systems in a tick; the bytes one
@@ -50,7 +51,7 @@ pub(super) type Domain = [[i32; 3]; 2];
 
 struct Held {
     generation: usize,
-    map: NavigationMap,
+    map: Arc<NavigationMap>,
 }
 
 /// The maps one invocation holds, by domain, in the order they were admitted; and the tile
@@ -82,7 +83,7 @@ impl Maps {
         (domain, volume, generation): (Domain, u64, usize),
         caps: PathCaps,
         session: &AtomicU64,
-        build: impl FnOnce(usize) -> Result<NavigationMap, MapError>,
+        build: impl FnOnce(usize) -> Result<Arc<NavigationMap>, MapError>,
     ) -> HostResult<&NavigationMap> {
         if !self.holds(&domain, generation) {
             self.held.remove(&domain);
@@ -102,6 +103,6 @@ impl Maps {
                 return Err(HostError::new(FaultCode::Limit, "path working set"));
             }
         }
-        Ok(&self.held.get(&domain).expect("just held").map)
+        Ok(self.held.get(&domain).expect("just held").map.as_ref())
     }
 }

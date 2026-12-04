@@ -2,7 +2,7 @@
 //! leased the world lacks them, so a pass runs only inside one exclusive system. [`Lease`]
 //! returns them when dropped, also while unwinding: every invocation path puts the adapter back
 //! in its slot first.
-use super::{EngineAdapter, Grant, ModStorage, native};
+use super::{EngineAdapter, Grant, ModStorage, PathCache, native};
 use crate::ecology::EcologyState;
 use bevy_ecs::prelude::World;
 use noumena_core::SimSeed;
@@ -45,6 +45,7 @@ impl<'w> Lease<'w> {
         let ecology = world.remove_resource::<EcologyState>();
         let materials = (world.remove_resource::<MaterialRegistry>()).expect("materials installed");
         let terrain = world.remove_resource::<ChunkStore>().map(RefCell::new);
+        let cache = RefCell::new(world.remove_resource::<PathCache>().unwrap_or_default());
         let maps = RefCell::new(super::paths::Maps::new(grant.paths.working_set));
         let generator = world
             .remove_resource::<WorldGen>()
@@ -59,6 +60,7 @@ impl<'w> Lease<'w> {
             grant,
             spatial: AtomicU64::new(0),
             maps,
+            cache,
             seed,
             tick,
             world: info,
@@ -88,6 +90,7 @@ impl Drop for Lease<'_> {
                 if let Some(store) = adapter.terrain {
                     self.world.insert_resource(store.into_inner());
                 }
+                self.world.insert_resource(adapter.cache.into_inner());
                 self.world.insert_resource(adapter.materials);
                 self.world.insert_resource(adapter.generator);
                 if let Some(mut ecology) = adapter.ecology {
