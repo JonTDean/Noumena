@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 """Serial queue transitions with write-ahead mutation checkpoints."""
+from contextlib import nullcontext
+
 from mq_config import QueueError, make_blocker, HEX40
 from mq_git import (ensure_queue_worktree, fetch_base, is_ancestor, push_synced_head,
                     remote_branch_head, resolve_commit, run_git, sync_in_worktree, verify_local_gates)
@@ -197,8 +199,8 @@ class QueueEngine:
                                    item['title'], f'Signed-off-by: {name} <{email}>')
         self.recover(item)
 
-    def step(self):
-        with self.store.runner_lock(), self.store.ledger_lock():
+    def step(self, runner_owned=False):
+        with (nullcontext() if runner_owned else self.store.runner_lock()), self.store.ledger_lock():
             self.ledger = self.store.load_ledger()
             item, blocked = next_actionable_item(self.ledger, self.cfg['queue_policy'])
             if not item:
