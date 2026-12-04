@@ -13,7 +13,8 @@ use std::sync::{Arc, Mutex};
 /// Each record found, as its entity ID and payload.
 pub type Found = Arc<Mutex<Vec<(u64, Vec<u8>)>>>;
 
-/// One spatial search, run from `system` and paged `limit` at a time; and what it found.
+/// One spatial search, run from `system` and paged `limit` at a time; what it found, and how
+/// many records each page held.
 #[derive(Clone)]
 pub struct Search {
     pub system: &'static str,
@@ -24,6 +25,7 @@ pub struct Search {
     pub edible: bool,
     pub limit: u32,
     pub found: Found,
+    pub pages: Arc<Mutex<Vec<usize>>>,
 }
 
 impl Search {
@@ -50,11 +52,26 @@ impl Search {
             edible: false,
             limit: 3,
             found: Found::default(),
+            pages: Arc::default(),
         }
     }
 
     pub fn found(&self) -> Vec<(u64, Vec<u8>)> {
         self.found.lock().unwrap().clone()
+    }
+
+    pub fn pages(&self) -> Vec<usize> {
+        self.pages.lock().unwrap().clone()
+    }
+
+    /// Whether every page but the last was full, and a cursor led only to records: the host
+    /// gives one only while more remain.
+    pub fn paged(&self) -> bool {
+        let pages = self.pages();
+        let Some((&last, full)) = pages.split_last() else {
+            return false;
+        };
+        full.iter().all(|&n| n == self.limit as usize) && (full.is_empty() || last > 0)
     }
 }
 
@@ -84,6 +101,7 @@ pub fn search(host: &dyn Host, search: &Search) -> HostResult<()> {
         };
         let batch = host.spatial(&[query])?.swap_remove(0);
         let records = Records::decode(&batch.bytes)?;
+        search.pages.lock().unwrap().push(records.iter().len());
         let found = records.iter().map(|r| (r.entity.get(), r.payload.to_vec()));
         search.found.lock().unwrap().extend(found);
         match batch.next {
