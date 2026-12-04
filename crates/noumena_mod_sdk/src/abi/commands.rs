@@ -24,7 +24,8 @@ pub enum Command<'a> {
     /// liquid kind 2, liquid depth 3, flags 11. The material must be one the world holds and
     /// the shape one it knows; a liquid depth only with water, and water only with a depth;
     /// magma and the flags are reserved and must be clear. Anything else refuses the batch.
-    /// Outside a planned tick's run, as a package initializes, terrain is unavailable.
+    /// Outside a planned tick's run, as a package initializes, terrain is unavailable. A refused
+    /// write, like any refused batch, faults its system, or as it initializes its package.
     Terrain {
         position: Coord,
         tile: u32,

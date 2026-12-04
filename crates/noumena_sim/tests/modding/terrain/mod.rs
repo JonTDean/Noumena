@@ -7,7 +7,8 @@ mod former;
 mod navigation;
 mod prepared;
 
-use crate::{disabled, fixtures::app, status, ticks};
+use crate::fixtures::{app, try_install};
+use crate::{disabled, status, ticks};
 use bevy_app::App;
 use bevy_ecs::prelude::*;
 use bevy_math::IVec3;
@@ -83,6 +84,27 @@ fn terrain_is_unavailable_as_a_package_initializes() {
     assert_eq!(read, [Some(FaultCode::Unavailable)]);
     ticks(&mut app, 1);
     assert_eq!(status(&app, "t.m:far"), Some(SystemStatus::Enabled));
+}
+
+#[test]
+fn a_terrain_write_as_a_package_initializes_is_unavailable_and_faults_the_package() {
+    // Unlike a read, a refused write latches, as every refused batch does.
+    let mut app = app(Former::default());
+    let former = Former {
+        reads: vec![coord(INSIDE)],
+        initialize_writes: true,
+        ..Former::default()
+    };
+    let written = other_than(tile_at(&mut app, INSIDE));
+    *former.writes.lock().unwrap() = vec![(coord(INSIDE), written.bits())];
+    let faults = try_install(&mut app, former.clone());
+    let answers = former.initialized.lock().unwrap().clone();
+    assert_eq!(answers, [Some(FaultCode::Unavailable); 2]);
+    assert!(
+        matches!(faults[..], [(FaultCode::Unavailable, _)]),
+        "{faults:?}"
+    );
+    assert_eq!(status(&app, "t.m:far"), disabled(FaultCode::Unavailable, 0));
 }
 
 #[test]

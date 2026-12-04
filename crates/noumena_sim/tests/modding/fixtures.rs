@@ -184,10 +184,22 @@ pub fn app(rule: impl Rule + Send + Sync + 'static) -> App {
 
 /// Installs a fresh runtime with `rule` as `t.m`, replacing any installed one.
 pub fn install(app: &mut App, rule: impl Rule + Send + Sync + 'static) {
+    let faults = try_install(app, rule);
+    assert!(faults.is_empty(), "{faults:?}");
+}
+
+/// Installs as [`install`] does, returning each fault initializing raised, by code and message.
+pub fn try_install(
+    app: &mut App,
+    rule: impl Rule + Send + Sync + 'static,
+) -> Vec<(FaultCode, String)> {
     let set = packages();
     let engine = SandboxEngine::new().expect("sandbox engine");
     let natives = BTreeMap::from([("t.m".to_owned(), Box::new(rule) as NativeRule)]);
     let runtime = Runtime::from_package_set(&engine, &set, natives).expect("runtime");
     let faults = install_mods(app.world_mut(), runtime, Arc::new(set)).expect("installed");
-    assert!(faults.is_empty(), "{faults:?}");
+    faults
+        .into_iter()
+        .map(|fault| (fault.code, fault.message))
+        .collect()
 }

@@ -1,6 +1,7 @@
 //! A native rule whose `t.m:far` declares a terrain footprint as it plans, and at the tick `at`
 //! reads tiles, writes others in one batch and reads the first again, keeping what it read; it
-//! reads them as its package initializes too, keeping any fault.
+//! reads them as its package initializes too, and writes them if `initialize_writes`, keeping
+//! each fault.
 use noumena_mod_sdk::{
     Chunk, Coord, FaultCode, Host, HostResult, MigrationHost, PlanHost, Rule, abi::Command,
 };
@@ -14,12 +15,24 @@ pub struct Former {
     pub writes: Arc<Mutex<Vec<(Coord, u32)>>>,
     pub seen: Arc<Mutex<Vec<Vec<u32>>>>,
     pub initialized: Arc<Mutex<Vec<Option<FaultCode>>>>,
+    pub initialize_writes: bool,
+}
+
+/// Each of `writes` as a command.
+fn edits(writes: &[(Coord, u32)]) -> Vec<Command<'static>> {
+    let edit = |&(position, tile): &(Coord, u32)| Command::Terrain { position, tile };
+    writes.iter().map(edit).collect()
 }
 
 impl Rule for Former {
     fn initialize(&self, host: &mut dyn Host) -> HostResult<Vec<u8>> {
         let read = host.terrain(&self.reads).err().map(|error| error.code);
         self.initialized.lock().unwrap().push(read);
+        if self.initialize_writes {
+            let writes = self.writes.lock().unwrap().clone();
+            let write = host.submit(&edits(&writes)).err().map(|error| error.code);
+            self.initialized.lock().unwrap().push(write);
+        }
         Ok(Vec::new())
     }
 
@@ -39,8 +52,7 @@ impl Rule for Former {
         let seen = host.terrain(&self.reads)?;
         self.seen.lock().unwrap().push(seen);
         let writes = self.writes.lock().unwrap().clone();
-        let edit = |&(position, tile): &(Coord, u32)| Command::Terrain { position, tile };
-        host.submit(&writes.iter().map(edit).collect::<Vec<_>>())?;
+        host.submit(&edits(&writes))?;
         let seen = host.terrain(&self.reads)?;
         self.seen.lock().unwrap().push(seen);
         Ok(state.to_vec())
