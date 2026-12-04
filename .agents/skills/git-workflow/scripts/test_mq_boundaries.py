@@ -152,3 +152,30 @@ class BoundaryTests(EngineFixture, unittest.TestCase):
             engine.step()
         self.assertEqual(self.git('for-each-ref', '--format=%(refname)', 'refs/heads/feat/', cwd=second), '')
         self.assertEqual(self.git('rev-parse', 'feat/one', cwd=self.remote), ctx.status()['items'][0]['head_sha'])
+
+    def test_strict_dependency_halt_does_not_publish_independent_successor(self):
+        ctx = self.enqueue()
+        self.git('branch', 'feat/two')
+        self.git('branch', 'feat/three')
+        ctx.enqueue({'branch': 'feat/two', 'depends_on': 'mq-0001'})
+        ctx.enqueue({'branch': 'feat/three'})
+        ctx.manage('mq-0001', 'cancel')
+        self.assertEqual(self.engine().step()['outcome'], 'waiting')
+        self.assertEqual(ctx.status()['items'][2]['state'], 'queued')
+
+    def test_through_restricts_quarantine_to_target_prefix(self):
+        from merge_queue import run_bounded
+        self.feature()
+        ctx = self.context({'queue_policy': 'quarantine-independent'})
+        ctx.enqueue({'branch': 'feat/one'})
+        self.git('branch', 'feat/two')
+        self.git('branch', 'feat/three')
+        ctx.enqueue({'branch': 'feat/two', 'depends_on': 'mq-0001'})
+        ctx.enqueue({'branch': 'feat/three'})
+        ctx.manage('mq-0001', 'cancel')
+        engine = self.engine(ctx)
+        with mock.patch('merge_queue.emit'):
+            result = run_bounded(engine, max_steps=2, max_seconds=5, poll_seconds=0, through='mq-0002')
+        self.assertEqual(result, 4)
+        self.assertEqual(ctx.status()['items'][2]['state'], 'queued')
+        self.assertEqual(self.forge.creates, 0)

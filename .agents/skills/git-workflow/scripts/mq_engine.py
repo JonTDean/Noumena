@@ -212,10 +212,10 @@ class QueueEngine:
                                    item['title'], f'Signed-off-by: {name} <{email}>')
         self.recover(item)
 
-    def step(self, runner_owned=False):
+    def step(self, runner_owned=False, through=None):
         with (nullcontext() if runner_owned else self.store.runner_lock()), self.store.ledger_lock():
             self.ledger = self.store.load_ledger()
-            item, blocked = next_actionable_item(self.ledger, self.cfg['queue_policy'])
+            item, blocked = next_actionable_item(self.ledger, self.cfg['queue_policy'], through)
             if not item:
                 unfinished = any(i['state'] not in ('merged', 'canceled') for i in self.ledger['items'])
                 return {'outcome': 'blocked' if blocked else ('waiting' if unfinished else 'idle'), 'item': blocked}

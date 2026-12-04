@@ -156,16 +156,26 @@ class QueueStore:
         (self.checkpoints_dir / f"{sanitize_slug(item_id)}.json").unlink(missing_ok=True)
 
 
-def next_actionable_item(ledger, policy="strict-serial"):
+def next_actionable_item(ledger, policy="strict-serial", through=None):
     by_id = {i["id"]: i for i in ledger["items"]}
     for item in ledger["items"]:
         if item["state"] == "blocked" and (item.get("merge_commit_sha") or item.get("native_owned")
                 or (item.get("pending") or {}).get("action") in ("merge", "native")):
             return None, item
-    for item in ledger["items"]:
+    eligible = ledger["items"]
+    if through is not None:
+        if through not in by_id:
+            raise QueueError("unknown queue prefix boundary")
+        boundary = next(n for n, i in enumerate(eligible) if i["id"] == through) + 1
+        for item in eligible[boundary:]:
+            if (item.get("native_owned") or item["state"] == "waiting-base-ci"
+                    or (item.get("pending") or {}).get("action") in ("merge", "native")):
+                return None, item
+        eligible = eligible[:boundary]
+    for item in eligible:
         if item["state"] in IN_FLIGHT_STATES:
             return item, None
-    for item in ledger["items"]:
+    for item in eligible:
         if item["state"] in TERMINAL_STATES:
             continue
         if item["state"] == "blocked":
@@ -174,8 +184,8 @@ def next_actionable_item(ledger, policy="strict-serial"):
             continue
         dep_id = item.get("depends_on")
         if dep_id and by_id[dep_id]["state"] != "merged":
-            if policy == "strict-serial" and by_id[dep_id]["state"] == "blocked":
-                return None, by_id[dep_id]
+            if policy == "strict-serial":
+                return None, by_id[dep_id] if by_id[dep_id]["state"] == "blocked" else None
             continue
         return item, None
-    return None, next((i for i in ledger["items"] if i["state"] == "blocked"), None)
+    return None, next((i for i in eligible if i["state"] == "blocked"), None)

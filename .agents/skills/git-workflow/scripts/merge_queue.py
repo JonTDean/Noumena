@@ -31,7 +31,7 @@ def run_bounded(engine, max_steps=100, poll_seconds=45, max_seconds=3600, throug
                     raise QueueError('unknown --through ID')
                 if target['state'] in ('merged', 'canceled'):
                     return 0
-            result = engine.step(runner_owned=True)
+            result = engine.step(runner_owned=True, through=through)
             encoded = json.dumps(result, sort_keys=True)
             if encoded != last:
                 emit(result)
