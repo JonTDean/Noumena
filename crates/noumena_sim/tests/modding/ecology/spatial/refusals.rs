@@ -14,8 +14,9 @@ use noumena_sim::{ModDiagnostics, SpatialCaps};
 use noumena_world::ChunkCoord;
 use std::collections::BTreeSet;
 
-/// What became of `t.m:far` and `t.m:sow`, and the last fault's message.
-type Outcome = ([Option<SystemStatus>; 2], String);
+/// What became of `t.m:far` and `t.m:sow`, which run as plants do, and `t.m:graze`, which runs as
+/// animals do; and the last fault's message.
+type Outcome = ([Option<SystemStatus>; 3], String);
 
 /// A batch for `t.m:far` to submit, made from the ecology as it runs.
 type Batch = fn(&EcologyState) -> Vec<Write>;
@@ -42,7 +43,7 @@ fn run(caps: SpatialCaps, searches: Vec<Search>, batch: Batch) -> Outcome {
     let message = faults
         .back()
         .map_or(String::new(), |fault| fault.message.clone());
-    let statuses = ["t.m:far", "t.m:sow"].map(|system| status(&app, system));
+    let statuses = ["t.m:far", "t.m:sow", "t.m:graze"].map(|system| status(&app, system));
     (statuses, message)
 }
 
@@ -74,7 +75,7 @@ fn malformed_searches_fault_their_system() {
         }),
     ];
     for (message, code, search) in cases {
-        let ([far, _], fault) = run(SpatialCaps::default(), vec![search], none);
+        let ([far, ..], fault) = run(SpatialCaps::default(), vec![search], none);
         assert_eq!(far, disabled(code, 1), "{message}");
         assert!(fault.contains(message), "{message}: {fault}");
     }
@@ -120,31 +121,31 @@ fn searches_work_up_to_each_cap_and_no_further() {
             caps(v, v, 2 * v),
             vec![far.clone(), sow.clone()],
             none,
-            [enabled, enabled],
+            [enabled, enabled, enabled],
         ),
         (
             caps(v - 1, wide, wide),
             vec![far.clone()],
             none,
-            [limited, enabled],
+            [limited, enabled, enabled],
         ),
         (
             caps(t, wide, wide),
             vec![tile.clone()],
             none,
-            [enabled, enabled],
+            [enabled, enabled, enabled],
         ),
         (
             caps(t - 1, wide, wide),
-            vec![tile],
+            vec![tile.clone()],
             none,
-            [limited, enabled],
+            [limited, enabled, enabled],
         ),
         (
             caps(v + 1, wide, wide),
             vec![far.clone()],
             restage,
-            [enabled, enabled],
+            [enabled, enabled, enabled],
         ),
         // Staging a plant as it was adds a visit; its committed record is visited and passed
         // over.
@@ -152,20 +153,48 @@ fn searches_work_up_to_each_cap_and_no_further() {
             caps(v, wide, wide),
             vec![far.clone()],
             restage,
-            [limited, enabled],
+            [limited, enabled, enabled],
         ),
         // A system's calls share its cap; all systems share the session's.
         (
             caps(v, 2 * v - 1, wide),
             vec![far.clone(), far.clone()],
             none,
-            [limited, enabled],
+            [limited, enabled, enabled],
         ),
         (
             caps(v, v, 2 * v - 1),
-            vec![far, sow],
+            vec![far.clone(), sow],
             none,
-            [enabled, limited],
+            [enabled, limited, enabled],
+        ),
+        // Visits refused are never made, so they spend nothing: `far` is refused one past its
+        // system's cap, and `sow`'s one-tile search spends exactly the rest of the session's.
+        (
+            caps(wide, v - 1, v - 1 + t),
+            vec![
+                far.clone(),
+                Search {
+                    system: "t.m:sow",
+                    ..tile
+                },
+            ],
+            none,
+            [limited, enabled, enabled],
+        ),
+        // The session's work spans the tick's phases: `graze` runs as animals do, after `far`
+        // spent the session's cap; and runs whole when the session has no cap.
+        (
+            caps(v, wide, v),
+            vec![far.clone(), whole("t.m:graze")],
+            none,
+            [enabled, enabled, limited],
+        ),
+        (
+            caps(wide, wide, wide),
+            vec![far, whole("t.m:graze")],
+            none,
+            [enabled, enabled, enabled],
         ),
     ];
     for (caps, searches, batch, expected) in cases {

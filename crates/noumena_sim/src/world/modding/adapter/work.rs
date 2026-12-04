@@ -6,7 +6,10 @@ use noumena_mod_sdk::{FaultCode, HostError, HostResult};
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
 /// Spatial bucket and candidate visits allowed per call, per system invocation and per session
-/// in a tick. The default holds the design's caps; read as each pass is leased.
+/// in a tick. A hook for tests to reach the caps: every peer runs the default, the design's
+/// caps, as it runs every other limit, so they are neither hashed nor saved. A tick holds the
+/// caps read as its plan is committed, and initialization those read as packages install.
+#[doc(hidden)]
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SpatialCaps {
     pub call: u64,
@@ -24,11 +27,12 @@ impl Default for SpatialCaps {
     }
 }
 
-/// A pass's grant: each admitted system's footprint, only as a planned tick runs, and the
-/// session's spatial work so far in the tick.
+/// A pass's grant: each admitted system's footprint, only as a planned tick runs; the caps on
+/// spatial work, and the session's so far in the tick.
 #[derive(Debug, Default)]
 pub struct Grant {
     pub footprints: Option<Footprints>,
+    pub caps: SpatialCaps,
     pub session: AtomicU64,
 }
 
@@ -51,22 +55,21 @@ impl<'a> Ledger<'a> {
         }
     }
 
-    /// Charges `visits` about to be made, refusing them past any cap.
+    /// Charges `visits` about to be made, refusing them past any cap. Refused visits are never
+    /// made, so they are not counted. One thread charges, so loading and storing serve.
     pub fn charge(&mut self, visits: u64) -> HostResult<()> {
-        self.call = self.call.saturating_add(visits);
-        let system = self
-            .system
-            .fetch_add(visits, Relaxed)
-            .saturating_add(visits);
-        let session = self
-            .session
-            .fetch_add(visits, Relaxed)
-            .saturating_add(visits);
+        let after = |spent: u64| spent.saturating_add(visits);
+        let call = after(self.call);
+        let system = after(self.system.load(Relaxed));
+        let session = after(self.session.load(Relaxed));
         let caps = self.caps;
-        match self.call <= caps.call && system <= caps.system && session <= caps.session {
-            true => Ok(()),
-            false => Err(HostError::new(FaultCode::Limit, "spatial work")),
+        if call > caps.call || system > caps.system || session > caps.session {
+            return Err(HostError::new(FaultCode::Limit, "spatial work"));
         }
+        self.call = call;
+        self.system.store(system, Relaxed);
+        self.session.store(session, Relaxed);
+        Ok(())
     }
 }
 
@@ -83,17 +86,27 @@ mod tests {
         };
         let refused = |charged: HostResult<()>| charged.is_err_and(|e| e.code == FaultCode::Limit);
         let (first, second, session) = (AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0));
-        // A call may spend up to its cap, and no more.
+        let spent = || {
+            (
+                first.load(Relaxed),
+                second.load(Relaxed),
+                session.load(Relaxed),
+            )
+        };
+        // A call may spend up to its cap, and no more; what it is refused is not spent.
         let mut call = Ledger::new(caps, &first, &session);
         assert!(call.charge(3).is_ok() && call.charge(1).is_ok());
         assert!(refused(call.charge(1)));
-        // Its system has spent 5 of 6 across calls.
+        assert_eq!(spent(), (4, 0, 4));
+        // Its system has spent 4 of 6 across calls.
         let mut call = Ledger::new(caps, &first, &session);
-        assert!(call.charge(1).is_ok());
+        assert!(call.charge(2).is_ok());
         assert!(refused(call.charge(1)), "the system's cap");
-        // Another system draws on the session, 7 spent of 9.
+        // Another system draws on the session, 8 spent of 9.
         let mut call = Ledger::new(caps, &second, &session);
         assert!(call.charge(2).is_ok());
-        assert!(refused(call.charge(1)), "the session's cap");
+        assert!(refused(call.charge(2)), "the session's cap");
+        assert!(call.charge(1).is_ok());
+        assert_eq!(spent(), (6, 3, 9));
     }
 }

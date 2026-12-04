@@ -2,7 +2,7 @@
 //! leased the world lacks them, so a pass runs only inside one exclusive system. [`Lease`]
 //! returns them when dropped, also while unwinding: every invocation path puts the adapter back
 //! in its slot first.
-use super::{EngineAdapter, Grant, ModStorage, SpatialCaps, native};
+use super::{EngineAdapter, Grant, ModStorage, native};
 use crate::ecology::EcologyState;
 use bevy_ecs::prelude::World;
 use noumena_core::SimSeed;
@@ -32,10 +32,6 @@ impl<'w> Lease<'w> {
     ) -> Self {
         let info = world_info(world);
         let seed = world.resource::<SimSeed>().0;
-        let caps = world
-            .get_resource::<SpatialCaps>()
-            .copied()
-            .unwrap_or_default();
         // Check both before taking either, so a missing one never strands the other.
         let materials = world.contains_resource::<MaterialRegistry>();
         assert!(
@@ -61,7 +57,6 @@ impl<'w> Lease<'w> {
             generator,
             grant,
             spatial: AtomicU64::new(0),
-            caps,
             seed,
             tick,
             world: info,

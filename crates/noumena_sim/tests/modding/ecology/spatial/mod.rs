@@ -6,13 +6,16 @@ mod overlay;
 mod refusals;
 pub mod search;
 
+use super::ecology_app;
 use super::writes::{
-    AT, plants, write,
+    AT, plants, write, write_in,
     writer::{ANIMAL, PLANT, animal_payload},
 };
 use crate::status;
+use bevy_ecs::prelude::*;
 use noumena_mod_host::runtime::SystemStatus;
 use noumena_mod_sdk::{Bounds, Coord};
+use noumena_sim::{ModSet, SimTickSchedule, SpatialCaps};
 use search::{Search, expected, near};
 
 #[test]
@@ -90,4 +93,39 @@ fn searches_find_what_a_scan_of_every_record_would_in_id_order() {
     let centered = |found: &Vec<(u64, Vec<u8>)>| found.iter().any(|(id, _)| *id == tile[0].0);
     assert!(tile.len() == 1 && centered(east) && !centered(west));
     assert_eq!(searches[5].pages(), [exact.len()], "one full page");
+}
+
+/// Leaves no spatial work to systems that read the caps after the plants' phase.
+fn starve(mut caps: ResMut<SpatialCaps>) {
+    let none = 0;
+    *caps = SpatialCaps {
+        call: none,
+        system: none,
+        session: none,
+    };
+}
+
+fn restore(mut caps: ResMut<SpatialCaps>) {
+    *caps = SpatialCaps::default();
+}
+
+#[test]
+fn a_tick_holds_the_caps_read_as_its_plan_was_committed() {
+    let mut app = ecology_app();
+    let phases = (
+        starve.after(ModSet::Plants).before(ModSet::Animals),
+        restore.after(ModSet::Lifecycle),
+    );
+    app.add_systems(SimTickSchedule, phases);
+    let (app, writer) = write_in(app, AT, |ecology, writer, _| {
+        let [(_, first)] = plants(ecology, AT);
+        let graze = Search {
+            system: "t.m:graze",
+            ..Search::new(PLANT, first.position, 24)
+        };
+        *writer.searches.lock().unwrap() = vec![graze];
+        Vec::new()
+    });
+    assert_eq!(status(&app, "t.m:graze"), Some(SystemStatus::Enabled));
+    assert!(!writer.searches.lock().unwrap()[0].found().is_empty());
 }

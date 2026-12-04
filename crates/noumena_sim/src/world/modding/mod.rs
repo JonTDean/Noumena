@@ -116,7 +116,11 @@ pub fn install_mods(
     }
     world.insert_resource(storage);
     let faults = {
-        let mut lease = Lease::take(world, packages.clone(), tick, true, Arc::default());
+        let grant = Grant {
+            caps: caps(world),
+            ..Grant::default()
+        };
+        let mut lease = Lease::take(world, packages.clone(), tick, true, Arc::new(grant));
         let faults = runtime.initialize(&mut lease.slot, tick);
         faults.expect("the leased host is in its slot")
     };
@@ -134,6 +138,12 @@ pub fn install_mods(
     });
     record(world, &faults);
     Ok(faults)
+}
+
+/// The caps on spatial work a pass is granted: the world's, the design's unless a test lowers
+/// them.
+fn caps(world: &World) -> SpatialCaps {
+    world.get_resource().copied().unwrap_or_default()
 }
 
 /// Plans every enabled mod system for `tick`, or `None` without mods. `run_tick` refuses a
@@ -158,10 +168,11 @@ pub(crate) fn commit(world: &mut World, pass: PlanPass) {
     };
     let footprints = pass.footprints().iter();
     let footprints = footprints.map(|(system, declared)| (system.clone(), chunks(declared)));
+    let (footprints, caps) = (Some(footprints.collect()), caps(world));
     let mut mods = world.resource_mut::<ModRuntime>();
-    let footprints = footprints.collect();
     mods.grant = Arc::new(Grant {
-        footprints: Some(footprints),
+        footprints,
+        caps,
         ..Grant::default()
     });
     let planned = mods.runtime.commit_plan(pass);

@@ -67,11 +67,10 @@ pub struct EngineAdapter {
     generator: WorldGen,
     /// What the committed plan grants this tick's systems: their footprints as a planned tick
     /// runs, none as packages initialize or plans are made, where no chunk was prepared and so
-    /// terrain is unavailable; and the session's spatial work.
+    /// terrain is unavailable; and the caps on spatial work, and the session's so far.
     grant: Arc<Grant>,
-    /// The open invocation's spatial work so far, and the caps on spatial work.
+    /// The open invocation's spatial work so far.
     spatial: AtomicU64,
-    caps: SpatialCaps,
     seed: u64,
     tick: u64,
     world: WorldInfo,
@@ -135,7 +134,7 @@ impl Host for EngineAdapter {
         noumena_mod_sdk::guest::checks::spatial(queries)?;
         let txn = self.open()?;
         let (ecology, registry) = (self.ecology.as_ref(), self.packages.registry());
-        let mut ledger = Ledger::new(self.caps, &self.spatial, &self.grant.session);
+        let mut ledger = Ledger::new(self.grant.caps, &self.spatial, &self.grant.session);
         let search = |query| native::spatial::spatial(ecology, txn, registry, query, &mut ledger);
         queries.iter().map(search).collect()
     }
