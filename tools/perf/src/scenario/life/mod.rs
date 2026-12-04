@@ -1,5 +1,6 @@
 mod counts;
 mod fixture;
+mod limits;
 mod routes;
 pub(super) use routes::run as routes;
 
@@ -45,12 +46,20 @@ pub(super) fn run(scenario: &Scenario, seed: u64) -> Result<PerfResult, Scenario
     let mut started = Instant::now();
     let mut messages_drained = 0;
     let mut measured_start = state_counts(&app);
+    // The limits scenario is the combined one, measured against the mod limits and untimed.
+    let mut limits = (scenario.name == "ecology-limits").then(limits::Limits::default);
     for t in 1..=warmup + scenario.ticks {
         if t == warmup + 1 {
             started = Instant::now();
             measured_start = state_counts(&app);
         }
+        if let Some(limits) = &mut limits {
+            limits.before(app.world(), t)?;
+        }
         app.update();
+        if let Some(limits) = &mut limits {
+            limits.after(app.world())?;
+        }
         if let Some(rx) = &messages {
             for m in rx.try_iter() {
                 if let ServerMessage::CommandRejected(e) = m {
@@ -124,6 +133,9 @@ pub(super) fn run(scenario: &Scenario, seed: u64) -> Result<PerfResult, Scenario
         {
             r.details.insert(key.into(), v as u64);
         }
+    }
+    if let Some(limits) = &limits {
+        limits.report(&mut r)?;
     }
     r.memory_bytes = Some(app.world().resource::<ChunkStore>().memory_bytes() as u64);
     let (maps, bytes) = app

@@ -89,7 +89,11 @@ fn execute(
                 s,
                 if matches!(
                     s.name,
-                    "ecology-soak" | "animals-10k" | "plants-50k" | "ecology-combined"
+                    "ecology-soak"
+                        | "animals-10k"
+                        | "plants-50k"
+                        | "ecology-combined"
+                        | "ecology-limits"
                 ) {
                     0
                 } else {

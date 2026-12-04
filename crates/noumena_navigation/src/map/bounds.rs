@@ -77,7 +77,8 @@ impl NavigationBounds {
         })
     }
 
-    pub(crate) fn volume(self) -> usize {
+    /// The tiles the domain holds.
+    pub fn volume(self) -> usize {
         (self.max - self.min + IVec3::ONE).element_product() as usize
     }
     pub(crate) fn index(self, p: IVec3) -> usize {

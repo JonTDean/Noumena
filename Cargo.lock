@@ -4579,6 +4579,7 @@ dependencies = [
  "bevy_math",
  "clap",
  "noumena_core",
+ "noumena_mod_sdk",
  "noumena_navigation",
  "noumena_save",
  "noumena_server",

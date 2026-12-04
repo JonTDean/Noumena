@@ -70,3 +70,34 @@ fn soak_requires_actual_turnover() {
         .contains("turnover")
     );
 }
+
+#[test]
+fn the_limits_fixture_is_the_combined_one_measured_against_the_mod_limits() {
+    let r = run(
+        &Scenario {
+            name: "ecology-limits",
+            ticks: 2,
+        },
+        0,
+    )
+    .unwrap();
+    assert_eq!(r.details["initial_animals"], 10_000);
+    assert_eq!(r.details["initial_plants"], 50_000);
+    let most = |ask: &str| r.details[&format!("max_{ask}")];
+    for ask in [
+        "domain_tiles",
+        "map_peak_bytes",
+        "working_set_bytes",
+        "records_changed",
+    ] {
+        assert!(most(ask) > 0, "{ask}");
+    }
+    let (animal, plant) = (
+        most("animal_footprint_chunks"),
+        most("plant_footprint_chunks"),
+    );
+    assert!(animal > 0 && plant > 0);
+    assert!(most("tick_footprint_chunks") >= animal.max(plant));
+    assert!(most("map_peak_bytes") <= most("working_set_bytes"));
+    assert!(r.details["run_domains"] > 0 && r.details["run_domain_bytes"] > 0);
+}

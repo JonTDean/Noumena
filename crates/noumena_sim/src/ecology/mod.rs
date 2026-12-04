@@ -4,7 +4,7 @@ mod config;
 pub(crate) use animals::tiers;
 pub use config::{BaseSpecies, EcologyConfig, MEADOW_GRASS, MEADOW_GRAZER};
 pub use tiers::RequestedView;
-pub use tiers::terrain::AnimalNavigation;
+pub use tiers::terrain::{AnimalNavigation, due_navigation};
 pub mod persistence;
 mod plants;
 pub use animals::{Animal, AnimalActivity, seed_animals};

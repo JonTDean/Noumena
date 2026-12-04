@@ -39,6 +39,10 @@ pub const SCENARIOS: &[Scenario] = &[
         ticks: 1024,
     },
     Scenario {
+        name: "ecology-limits",
+        ticks: 1024,
+    },
+    Scenario {
         name: "path-cross-level",
         ticks: 0,
     },
@@ -104,7 +108,7 @@ impl PerfResult {
 pub fn run(scenario: &Scenario, seed: u64) -> Result<PerfResult, ScenarioError> {
     match scenario.name {
         "path-cross-level" => life::routes(seed),
-        "ecology-soak" | "animals-10k" | "plants-50k" | "ecology-combined" => {
+        "ecology-soak" | "animals-10k" | "plants-50k" | "ecology-combined" | "ecology-limits" => {
             life::run(scenario, seed)
         }
         "empty-world" => Ok(tick_world(scenario, seed)),

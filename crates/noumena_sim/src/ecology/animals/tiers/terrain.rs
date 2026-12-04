@@ -39,6 +39,16 @@ pub(crate) fn domains(world: &World, t: u64) -> Result<Domains, String> {
     due_domains(state, world.resource::<WorldGen>(), t)
 }
 
+/// The navigation domains of animals due at `t`, by origin chunk: what the tick's maps cover, for
+/// measuring them against the mod limits.
+#[doc(hidden)]
+pub fn due_navigation(
+    world: &World,
+    t: u64,
+) -> Result<BTreeMap<ChunkCoord, NavigationBounds>, String> {
+    domains(world, t)
+}
+
 pub(in crate::ecology) fn due_domains(
     state: &EcologyState,
     generator: &WorldGen,
