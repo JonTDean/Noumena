@@ -120,11 +120,11 @@ fn a_maps_searches_are_its_latest_64_and_all_maps_the_latest_within_the_caps() {
     // Giving a's map up forgets the rest of its searches, and b's are kept.
     cache.keep(a, &terrain.map(a));
     assert_eq!(cache.kept(), (2, 8));
-    // A route is held as its positions and 64 bytes, 49,216 bytes for the longest: two fill
+    // A route is held as its positions and 256 bytes, 49,408 bytes for the longest: two fill
     // twice that, and a byte less holds one.
     for (less, held) in [(0, 2), (1, 1)] {
         let mut cache = PathCache {
-            searches: Fifo::new(16, 2 * (64 + 4096 * 12) - less),
+            searches: Fifo::new(16, 2 * (256 + 4096 * 12) - less),
             ..PathCache::default()
         };
         cache.keep(a, &terrain.map(a));

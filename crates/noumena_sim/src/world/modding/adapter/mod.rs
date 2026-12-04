@@ -70,8 +70,9 @@ pub struct EngineAdapter {
     /// runs, none as packages initialize or plans are made, where no chunk was prepared and so
     /// terrain is unavailable; and the caps on spatial work, and the session's so far.
     grant: Arc<Grant>,
-    /// The open invocation's spatial work so far, and the maps its paths admitted.
+    /// The open invocation's spatial work so far.
     spatial: AtomicU64,
+    /// The maps the open invocation's paths admitted.
     maps: RefCell<paths::Maps>,
     /// The committed maps and searches every system's paths share, across ticks.
     cache: RefCell<PathCache>,

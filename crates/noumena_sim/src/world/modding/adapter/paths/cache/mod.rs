@@ -1,8 +1,9 @@
 //! Committed maps every system's paths share, across ticks, and the complete searches made on
 //! them. Optional: a path's outcome and charges are the same cold, warm or cleared, as the
 //! invocation's ledger charges a domain whether or not its map is kept, and a remembered search
-//! answers as the search would. A map is kept while its revisions are current; maps and
-//! searches are each given up oldest first, a search with its map.
+//! answers as the search would. A kept map is served only while its revisions are current,
+//! and given up once it is asked for after they change; maps and searches are each given up
+//! oldest first, a search with its map.
 #[cfg(test)]
 mod tests;
 
@@ -23,9 +24,12 @@ pub(super) type Searched = (Result<Vec<IVec3>, PathError>, usize);
 /// The most searches kept on one map, and the most positions of a kept route.
 const SEARCHES_PER_MAP: usize = 64;
 const ROUTE_POSITIONS: usize = 4096;
+/// What a search's places in the cache's three indexes are charged, beside its route: a fixed,
+/// logical charge above what their entries hold.
+const SEARCH_BYTES: usize = 256;
 
 /// The committed maps kept, at most 512 and 512 MiB of them; and the searches made on them, at
-/// most 16,384 and 32 MiB, a route's positions and a fixed 64 bytes each.
+/// most 16,384 and 32 MiB, a route's positions and a fixed 256 bytes each.
 #[derive(Resource, Debug)]
 pub struct PathCache {
     maps: Fifo<Domain, Arc<NavigationMap>>,
@@ -103,7 +107,7 @@ impl PathCache {
             let oldest = made.pop_front().expect("a full map's searches");
             self.searches.remove(&oldest);
         }
-        let bytes = 64 + positions * size_of::<IVec3>();
+        let bytes = SEARCH_BYTES + positions * size_of::<IVec3>();
         let given_up = self.searches.insert(search, searched, bytes, |_| false);
         let given_up = given_up.expect("no search is pinned, and every one fits the cap");
         self.by_map.entry(search.0).or_default().push_back(search);

@@ -118,7 +118,10 @@ pub trait Host: PlanHost {
     /// [`crate::abi::MAX_PATHS`] requests, `max_nodes` past [`crate::abi::MAX_PATH_NODES`],
     /// `max_steps` past [`crate::abi::MAX_PATH_STEPS`], too many tiles or a cap passed
     /// (`Limit`), or bounds outside the footprint (`Footprint`) fault the system, as any refused
-    /// call does. As a package initializes, paths are `Unavailable`.
+    /// call does. Every request, its bounds against the footprint included, is checked before
+    /// any is served; a cap a later request passes faults the call once earlier requests' tiles
+    /// are charged, and those charges stand. A map the engine cannot build for another reason
+    /// refuses the call as `Unavailable`. As a package initializes, paths are `Unavailable`.
     fn paths(&self, requests: &[PathRequest]) -> HostResult<Vec<PathOutcome>>;
     fn random(&self, stream: u64, counter: u64) -> HostResult<u64>;
     fn submit(&mut self, commands: &[Command<'_>]) -> HostResult<Receipt>;
