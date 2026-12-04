@@ -22,6 +22,19 @@ publishing steps can create disposable build pods; they cannot read cluster
 Secrets or change other namespaces. Repository writers are trusted. Fork PRs
 must not execute on this credentialed local system.
 
+Every checkout uses the pinned Noumena clone plugin and a dedicated read-only
+Gitea identity. The repository's HTTPS secret extension supplies
+`gitea_clone_token` only for the exact image digest and the declared branch,
+PR, manual, cron and tag events. Clone steps consume it through
+`settings.clone_token`. Keep those steps plugin-shaped, without custom
+commands, entrypoints or environment overrides.
+
+Configure the endpoint for the Noumena repository with netrc forwarding
+disabled. Before switching the workflow, verify a signed extension request
+and the exact image filter. Keep the same credential name absent from
+repository, organization and global fallback secrets so clone fails if the
+extension cannot supply its scoped credential.
+
 Main images use `ci-<source SHA>` tags. Nightly coverage is stored as a Harbor
 OCI artifact containing LCOV and the source revision; retrieve it with
 `oras pull <reference>` using the trusted Harbor CA. Candidate tags expire

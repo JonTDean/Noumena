@@ -79,13 +79,25 @@ tasks:
     script: |
       set -e
       actionlint
-      woodpecker-cli --disable-update-check lint --strict .woodpecker/
       # The cluster's admission policy rejects any CI pod without allowPrivilegeEscalation:
       # false, including Woodpecker's default clone step, so every pipeline declares its own
       # clone and every step (clone included) sets it.
+      approved_clone='registry.internal.obaven.org/noumena/clone@sha256:16aab76eb98ac359839e004acbe9b33eb17862512e110fc6e0edef16d608693b'
+      # This lint invocation recognizes the plugin's own scoped credential. The server
+      # still leaves its built-in netrc unset for this image.
+      woodpecker-cli --disable-update-check lint --strict --plugins-trusted-clone "$approved_clone" .woodpecker/
       for f in .woodpecker/*.yaml; do
-        if ! grep -q 'woodpeckerci/plugin-git' "$f"; then
-          echo "lint-infra: $f has no explicit clone step"; exit 1
+        if ! awk -v approved="$approved_clone" '
+          /^clone:$/ { cloning = 1; next }
+          /^[^[:space:]#]/ { cloning = 0 }
+          cloning && /^ +image:/ {
+            images++
+            sub(/^ +image:[[:space:]]*/, "")
+            if ($0 != approved) wrong = 1
+          }
+          END { exit (!images || wrong) }
+        ' "$f"; then
+          echo "lint-infra: $f must declare the approved digest for every clone step"; exit 1
         fi
         images=$(grep -cE '^ +image: ' "$f")
         guarded=$(grep -cE '^ +(allowPrivilegeEscalation: false|kubernetes: \*rootless|<<: \*rootless)$' "$f")

@@ -1,0 +1,6 @@
+FROM docker.io/woodpeckerci/plugin-git:2.11.0@sha256:9802cb7852dcf31f9c5c1d1ddeadfb9002d4fae85751f7b6a792eedb267bcc59
+
+COPY --chmod=0555 tools/ci/clone-entrypoint.sh /bin/noumena-clone
+ENV PLUGIN_HOME=/tmp
+USER 1000:1000
+ENTRYPOINT ["/bin/noumena-clone"]
