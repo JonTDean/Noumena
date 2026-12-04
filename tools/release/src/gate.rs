@@ -100,6 +100,14 @@ pub fn check_release(version: &Version, versions_dir: &Path) -> Result<(), GateE
     let Ok(text) = std::fs::read_to_string(&doc) else {
         return Err(GateError::MissingDoc(doc));
     };
+    check_release_text(version, doc, &text)
+}
+
+pub(crate) fn check_release_text(
+    version: &Version,
+    doc: PathBuf,
+    text: &str,
+) -> Result<(), GateError> {
     if !version.pre.is_empty() {
         return Ok(());
     }

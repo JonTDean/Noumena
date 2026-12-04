@@ -3,3 +3,5 @@
 
 pub mod gate;
 pub mod prepare;
+
+pub use prepare::tag;

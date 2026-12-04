@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
-use noumena_release::{gate, prepare};
+use noumena_release::{gate, prepare, tag};
 use semver::Version;
 
 #[derive(Parser)]
@@ -22,7 +22,18 @@ enum Command {
     /// Check that every version doc in a directory has the template's sections.
     LintDocs { dir: PathBuf },
     /// Bump the version, regenerate the changelog, commit and tag. Never pushes.
-    Prepare { version: Version },
+    Prepare {
+        version: Version,
+        /// Create a release commit for review without tagging it.
+        #[arg(long)]
+        no_tag: bool,
+    },
+    /// Tag a clean, reviewed main commit after fetching the selected remote.
+    Tag {
+        version: Version,
+        #[arg(long, default_value = "gitea")]
+        remote: String,
+    },
 }
 
 fn workspace_root() -> PathBuf {
@@ -42,7 +53,15 @@ fn main() -> ExitCode {
             })
             .map(|()| println!("gate: v{version} may be tagged")),
         Command::LintDocs { dir } => lint_docs(&root.join(dir)),
-        Command::Prepare { version } => prepare::run(&root, &version).map_err(|e| e.to_string()),
+        Command::Prepare { version, no_tag } => if no_tag {
+            prepare::run_no_tag(&root, &version)
+        } else {
+            prepare::run(&root, &version)
+        }
+        .map_err(|e| e.to_string()),
+        Command::Tag { version, remote } => {
+            tag::run(&root, &version, &remote).map_err(|e| e.to_string())
+        }
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,

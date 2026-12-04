@@ -44,9 +44,17 @@ Benchmarks run on the reference machine and compare with the previous baseline.
 
 ## Local releases
 
-Prepare a version through `moon run root:release -- VERSION`, review the change,
-and publish the exact release commit/tag to Gitea. The version-doc gate runs
-before build/publication. Do not move an existing release tag.
+Use the full workspace version for `VERSION`, including any prerelease suffix.
+
+1. Prepare the release commit with `moon run root:release -- VERSION --no-tag`.
+2. Review the release PR and merge it through protected Gitea `main`. Wait for
+   the merged commit's checks to pass.
+3. From a clean checkout of that exact canonical commit, run
+   `cargo run --locked -p noumena_release -- tag VERSION --remote gitea`.
+4. Push only the new annotated tag with `git push --no-follow-tags gitea refs/tags/vVERSION:refs/tags/vVERSION`.
+
+The version-doc gate runs before build and publication. Keep existing release
+tags fixed. [Game version procedure](versioning.md#game-version)
 
 The local pipeline builds these archives:
 

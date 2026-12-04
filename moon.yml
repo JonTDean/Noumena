@@ -115,8 +115,8 @@ tasks:
       printf '%s\n' "$manifests" | kubeconform -strict -summary -
     inputs: ['deploy/**/*', '.github/**/*', '.woodpecker/*']
 
-  # Prepares a release: `moon run root:release -- 0.0.1`. Bumps the version, regenerates the
-  # changelog, commits and tags; never pushes.
+  # Prepare a release commit for review with `moon run root:release -- X.Y.Z --no-tag`.
+  # Tag the merged Gitea main commit separately as described in docs/versioning.md.
   release:
     command: 'cargo run -q --locked -p noumena_release -- prepare'
     options:
