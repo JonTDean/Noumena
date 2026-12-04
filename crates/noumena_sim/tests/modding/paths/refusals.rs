@@ -7,11 +7,11 @@ use crate::{disabled, status, ticks};
 use bevy_math::IVec3;
 use noumena_mod_host::runtime::SystemStatus;
 use noumena_mod_sdk::{Bounds, FaultCode, PathRequest};
-use noumena_sim::ModDiagnostics;
+use noumena_sim::{ModDiagnostics, PathCache};
 
 /// Runs `requests` from the far system at tick 1: what became of it, the last fault's message,
-/// and how many calls it was answered.
-fn refused(requests: Vec<PathRequest>) -> (Option<SystemStatus>, String, usize) {
+/// how many calls it was answered and how many maps its searches kept.
+fn refused(requests: Vec<PathRequest>) -> (Option<SystemStatus>, String, usize, usize) {
     let walker = Walker {
         footprint: vec![chunk(MIN)],
         ..Walker::default()
@@ -22,7 +22,8 @@ fn refused(requests: Vec<PathRequest>) -> (Option<SystemStatus>, String, usize) 
     let faults = &app.world().resource::<ModDiagnostics>().0;
     let message = faults.back().map_or(String::new(), |f| f.message.clone());
     let answered = walker.found.lock().unwrap().len();
-    (status(&app, "t.m:far"), message, answered)
+    let kept = app.world().resource::<PathCache>().kept().0;
+    (status(&app, "t.m:far"), message, answered, kept)
 }
 
 #[test]
@@ -82,13 +83,14 @@ fn malformed_oversized_or_undeclared_path_requests_fault_their_system() {
         ("path request count", FaultCode::Limit, vec![path; 65]),
     ];
     for (message, code, requests) in cases {
-        let (far, fault, answered) = refused(requests);
+        let (far, fault, answered, kept) = refused(requests);
         assert_eq!(far, disabled(code, 1), "{message}");
         assert!(fault.contains(message), "{message}: {fault}");
-        assert_eq!(answered, 0, "{message}");
+        // No request of the call was served: none built or kept a map.
+        assert_eq!((answered, kept), (0, 0), "{message}");
     }
-    let (far, _, answered) = refused(vec![path]);
-    assert_eq!((far, answered), (Some(SystemStatus::Enabled), 1));
+    let (far, _, answered, kept) = refused(vec![path]);
+    assert_eq!((far, answered, kept), (Some(SystemStatus::Enabled), 1, 1));
 }
 
 #[test]

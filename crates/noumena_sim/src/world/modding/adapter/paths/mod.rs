@@ -83,8 +83,8 @@ fn outcome((route, work): Searched, request: &PathRequest) -> PathOutcome {
 }
 
 impl EngineAdapter {
-    /// Each of `requests`' outcome. Every request is checked before any is served, and each
-    /// domain against the footprint as it is served, held or kept, before it is charged.
+    /// Each of `requests`' outcome. Every request is checked before any is served, its domain
+    /// against the footprint whether its map is held, kept or built.
     pub(super) fn find_paths(&self, requests: &[PathRequest]) -> HostResult<Vec<PathOutcome>> {
         checks::paths(requests)?;
         let txn = self.open()?;
@@ -97,6 +97,10 @@ impl EngineAdapter {
             .iter()
             .map(domain)
             .collect::<HostResult<Vec<_>>>()?;
+        if !(domains.iter()).all(|&(_, _, lo, hi)| covers(footprint, lo, hi)) {
+            let outside = "path domain outside the footprint";
+            return Err(HostError::new(FaultCode::Footprint, outside));
+        }
         let generation = txn.terrain_edits().len();
         let staged = |position: IVec3| {
             let staged = txn.terrain_at(coord(position));
@@ -106,10 +110,6 @@ impl EngineAdapter {
         let mut cache = self.cache.borrow_mut();
         let mut outcomes = Vec::with_capacity(requests.len());
         for (request, (domain, volume, lo, hi)) in requests.iter().zip(domains) {
-            if !covers(footprint, lo, hi) {
-                let outside = "path domain outside the footprint";
-                return Err(HostError::new(FaultCode::Footprint, outside));
-            }
             let edits = txn.terrain_edits().iter();
             let committed = !edits.map(|&(p, _)| p).any(|p| request.bounds.contains(p));
             let (caps, session) = (self.grant.paths, &self.grant.tiles);
