@@ -2,6 +2,7 @@
 """Isolated Git worktree synchronization, local gates, and lease-guarded pushes."""
 
 import os
+import hashlib
 from pathlib import Path
 import subprocess
 import sys
@@ -69,9 +70,11 @@ def ensure_queue_worktree(repo, worktree_path, start_ref="HEAD"):
 def fetch_base(worktree, remote, base_branch):
     if not remote or remote == "local":
         return resolve_commit(worktree, f"refs/heads/{base_branch}")
-    refspec = f"+refs/heads/{base_branch}:refs/remotes/{remote}/{base_branch}"
-    run_git(worktree, "fetch", "--no-tags", remote, refspec)
-    return resolve_commit(worktree, f"refs/remotes/{remote}/{base_branch}")
+    key = hashlib.sha256(f"{remote}/{base_branch}".encode()).hexdigest()
+    destination = f"refs/merge-queue/bases/{key}"
+    run_git(worktree, "fetch", "--no-tags", "--no-write-fetch-head", remote,
+            f"+refs/heads/{base_branch}:{destination}")
+    return resolve_commit(worktree, destination)
 
 
 def resolve_item_source(worktree, item, remote=None):
@@ -112,7 +115,7 @@ def sync_in_worktree(worktree, item, base_sha, config):
             run_git(worktree, "checkout", "--detach", "-q", source_sha)
         else:
             args = ["rebase", "--onto", base_sha, pred, source_sha] if pred else ["rebase", base_sha, source_sha]
-            proc = run_git(worktree, *args, check=False)
+            proc = run_git(worktree, "-c", "rebase.updateRefs=false", *args, check=False)
             if proc.returncode != 0:
                 files = _abort_and_collect_conflicts(worktree, "rebase", base_sha)
                 return None, make_blocker("conflict", "rebase onto target base conflicted", files=files)

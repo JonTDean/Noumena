@@ -17,7 +17,7 @@ def digest(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
 
 
-def remote_identity(repo, config):
+def resolve_destination(repo, config):
     remote = config['remote']
     if remote == 'local' or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]*', remote):
         raise QueueError('remote must be a configured Git remote name')
@@ -41,15 +41,20 @@ def remote_identity(repo, config):
         expected_host = section.get('host', 'github.com')
         if host != expected_host or path.strip('/').removesuffix('.git').casefold() != section['repo'].casefold():
             raise QueueError('Git remote and forge repository identity differ')
-    return digest(fetch)
+    return url
+
+
+def remote_identity(repo, config):
+    return digest([resolve_destination(repo, config)])
 
 
 class QueueContext:
     def __init__(self, repo, config, readonly=False):
         self.repo = Path(repo).resolve()
         self.config = copy.deepcopy(config)
+        self.destination = resolve_destination(repo, config)
         self.identity = {'common_dir': str(git_common_dir(repo)), 'config': digest(config),
-                         'destination': remote_identity(repo, config), 'base': config['base_branch']}
+                         'destination': digest([self.destination]), 'base': config['base_branch']}
         self.store = QueueStore(resolve_state_dir(repo, config['base_branch']), create=not readonly)
         self.worktree = self.store.state_dir / 'worktree'
         with (nullcontext() if readonly else self.store.ledger_lock()):
@@ -62,15 +67,20 @@ class QueueContext:
             if not readonly:
                 self.store.save_ledger(ledger)
 
+    def check_destination(self):
+        if remote_identity(self.repo, self.config) != self.identity['destination']:
+            raise QueueError('Git destination changed since queue binding')
+
     def pin(self, spec):
+        self.check_destination()
         spec = dict(spec)
         validate_item_spec(spec, self.config, {spec.get('depends_on')} if spec.get('depends_on') else set())
         branch = spec['branch']
         proc = run_git(self.repo, 'rev-parse', '--verify', '--quiet', f'refs/heads/{branch}', check=False)
         local = proc.stdout.strip() if proc.returncode == 0 else None
-        remote = remote_branch_head(self.repo, self.config['remote'], branch)
+        remote = remote_branch_head(self.repo, self.destination, branch)
         if remote:
-            run_git(self.repo, 'fetch', '--no-tags', self.config['remote'], f'refs/heads/{branch}')
+            run_git(self.repo, 'fetch', '--no-tags', self.destination, f'refs/heads/{branch}')
             if resolve_commit(self.repo, 'FETCH_HEAD') != remote:
                 raise QueueError('feature ref moved during intake')
         source = spec.get('source_sha') or local or remote

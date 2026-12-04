@@ -29,12 +29,13 @@ class QueueEngine:
         sha = pr.get('merge_commit_sha')
         if not sha or not HEX40.fullmatch(sha):
             raise QueueError('merge result has no exact commit')
-        base = fetch_base(self.ctx.repo, self.cfg['remote'], self.cfg['base_branch'])
+        base = fetch_base(self.ctx.repo, self.ctx.destination, self.cfg['base_branch'])
         if not is_ancestor(self.ctx.repo, sha, base):
             raise QueueError('merge commit is not contained in live target')
         item.update(merge_commit_sha=sha, state='waiting-base-ci')
 
     def checkpoint(self, item, action, **details):
+        self.ctx.check_destination()
         item['pending'] = {'action': action, 'resume_state': item['state'],
                            'identity': self.ctx.identity, 'head': item['head_sha'],
                            'base': item['base_sha'], **details}
@@ -53,7 +54,7 @@ class QueueEngine:
             raise QueueError('checkpoint identity/head/base mismatch')
         action = pending['action']
         if action == 'push':
-            if remote_branch_head(self.ctx.repo, self.cfg['remote'], item['branch']) != item['head_sha']:
+            if remote_branch_head(self.ctx.repo, self.ctx.destination, item['branch']) != item['head_sha']:
                 self.block(item, make_blocker('ambiguous-state', 'push not confirmed; never replay automatically'))
                 return
             item['phase'] = 'publish'
@@ -85,7 +86,7 @@ class QueueEngine:
         local = run_git(self.ctx.repo, 'rev-parse', '--verify', '--quiet',
                         f"refs/heads/{item['branch']}", check=False)
         tip = local.stdout.strip() if local.returncode == 0 else None
-        remote = remote_branch_head(self.ctx.repo, self.cfg['remote'], item['branch'])
+        remote = remote_branch_head(self.ctx.repo, self.ctx.destination, item['branch'])
         expected = item.get('head_sha') if item.get('phase') == 'publish' or item['state'] != 'preparing' else item['remote_tip']
         if tip != item['local_tip'] or remote != expected:
             self.block(item, make_blocker('concurrent-modification', 'feature branch changed since pinned intake/publication'))
@@ -93,7 +94,7 @@ class QueueEngine:
         return True
 
     def base_current(self, item):
-        base = fetch_base(self.ctx.repo, self.cfg['remote'], self.cfg['base_branch'])
+        base = fetch_base(self.ctx.repo, self.ctx.destination, self.cfg['base_branch'])
         if base != self.provider.live_base_sha():
             raise QueueError('Git and forge target tips disagree')
         if base != item['base_sha']:
@@ -111,7 +112,7 @@ class QueueEngine:
             self.recover(item)
             return
         ensure_queue_worktree(self.ctx.repo, self.wt, item['source_sha'])
-        base = fetch_base(self.wt, self.cfg['remote'], self.cfg['base_branch'])
+        base = fetch_base(self.wt, self.ctx.destination, self.cfg['base_branch'])
         if base != self.provider.live_base_sha():
             raise QueueError('Git/forge base mismatch')
         item['base_sha'] = base
@@ -128,12 +129,12 @@ class QueueEngine:
             raise QueueError('local checks changed HEAD')
         if not self.current_refs(item):
             return
-        if (fetch_base(self.wt, self.cfg['remote'], self.cfg['base_branch']) != base
+        if (fetch_base(self.wt, self.ctx.destination, self.cfg['base_branch']) != base
                 or self.provider.live_base_sha() != base):
             self.block(item, make_blocker('concurrent-modification', 'base moved during local checks'))
             return
         self.checkpoint(item, 'push')
-        blocker = push_synced_head(self.wt, self.cfg['remote'], item['branch'], head,
+        blocker = push_synced_head(self.wt, self.ctx.destination, item['branch'], head,
                                    item['remote_tip'], item['sync_mode'] == 'rebase')
         if blocker:
             self.block(item, blocker)
@@ -209,6 +210,7 @@ class QueueEngine:
                 unfinished = any(i['state'] not in ('merged', 'canceled') for i in self.ledger['items'])
                 return {'outcome': 'blocked' if blocked else ('waiting' if unfinished else 'idle'), 'item': blocked}
             try:
+                self.ctx.check_destination()
                 if item.get('pending'):
                     self.recover(item)
                 elif item['state'] == 'queued':

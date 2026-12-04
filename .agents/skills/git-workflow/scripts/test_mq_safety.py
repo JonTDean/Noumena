@@ -34,3 +34,22 @@ class GitSafetyTests(GitFixture, unittest.TestCase):
             with self.assertRaises(QueueError) as caught:
                 mq_git.run_git(self.repo, 'fetch')
         self.assertNotIn('private-credential', str(caught.exception))
+
+    def test_rebase_update_refs_cannot_change_unchecked_out_owner_branches(self):
+        self.git('switch', '-qc', 'feat/owner')
+        (self.repo / 'feature').write_text('feature')
+        self.git('add', 'feature')
+        self.git('commit', '-s', '-qm', 'feat: owner')
+        before = self.git('rev-parse', 'HEAD')
+        self.git('branch', 'feat/unrelated')
+        self.git('switch', '-q', 'main')
+        (self.repo / 'advance').write_text('advance')
+        self.git('add', 'advance')
+        self.git('commit', '-s', '-qm', 'feat: advance')
+        self.git('config', 'rebase.updateRefs', 'true')
+        head, blocker = mq_git.sync_in_worktree(self.qwt,
+            {'id': 'mq-owner', 'branch': 'feat/owner', 'source_sha': before, 'sync_mode': 'rebase'},
+            self.git('rev-parse', 'HEAD'), {'remote': 'origin'})
+        self.assertIsNone(blocker)
+        for branch in ('feat/owner', 'feat/unrelated'):
+            self.assertEqual(self.git('rev-parse', branch), before)

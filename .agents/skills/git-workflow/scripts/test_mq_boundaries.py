@@ -125,3 +125,30 @@ class BoundaryTests(EngineFixture, unittest.TestCase):
                     process.join()
         self.assertEqual(set(ids), {'mq-0001', 'mq-0002'})
         self.assertEqual(len(ctx.status()['items']), 2)
+
+    def test_persistent_engine_blocks_repointed_remote(self):
+        ctx = self.enqueue()
+        engine = self.engine(ctx)
+        engine.step()
+        second = self.root / 'other.git'
+        self.git('clone', '--bare', '-q', str(self.remote), str(second))
+        self.git('remote', 'set-url', 'origin', str(second))
+        result = engine.step()
+        self.assertEqual(result['outcome'], 'blocked')
+        self.assertEqual(self.git('for-each-ref', '--format=%(refname)', 'refs/heads/feat/', cwd=second), '')
+
+    def test_push_uses_pinned_destination_if_alias_changes_after_checkpoint(self):
+        ctx = self.enqueue()
+        engine = self.engine(ctx)
+        engine.step()
+        second = self.root / 'other.git'
+        self.git('clone', '--bare', '-q', str(self.remote), str(second))
+        original = engine.checkpoint
+        def checkpoint(item, action, **details):
+            original(item, action, **details)
+            if action == 'push':
+                self.git('remote', 'set-url', 'origin', str(second))
+        with mock.patch.object(engine, 'checkpoint', side_effect=checkpoint):
+            engine.step()
+        self.assertEqual(self.git('for-each-ref', '--format=%(refname)', 'refs/heads/feat/', cwd=second), '')
+        self.assertEqual(self.git('rev-parse', 'feat/one', cwd=self.remote), ctx.status()['items'][0]['head_sha'])
