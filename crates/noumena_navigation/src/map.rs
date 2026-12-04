@@ -20,6 +20,9 @@ pub struct NavigationMap {
     pub(crate) routes: crate::path::RouteCache,
     /// The bytes the map holds and held at most as it was built, as its meter charged them.
     bytes: (usize, usize),
+    /// The bytes it was built within, and whether any staged shape stood in for a committed one.
+    limit: usize,
+    overlaid: bool,
 }
 
 impl NavigationMap {
@@ -50,7 +53,7 @@ impl NavigationMap {
         meter.hold::<Shape>(bounds.volume())?;
         store.prepare_chunks(bounds.required_chunks())?;
         let mut tiles = vec![Shape::Solid; bounds.volume()];
-        let mut revisions = Vec::new();
+        let (mut revisions, mut overlaid) = (Vec::new(), false);
         for coord in bounds.required_chunks() {
             let (min, max) = bounds.chunk_tiles(coord);
             for z in min.z..=max.z {
@@ -65,6 +68,7 @@ impl NavigationMap {
                     let local = ChunkCoord::local_index(row);
                     for dx in 0..=(max.x - min.x) as usize {
                         let shape = staged(row + IVec3::X * dx as i32);
+                        overlaid |= shape.is_some();
                         let committed = || chunk.get(local + dx).traversal_shape();
                         tiles[index + dx] = shape.unwrap_or_else(committed);
                     }
@@ -78,6 +82,8 @@ impl NavigationMap {
             tiles,
             revisions,
             bytes: (0, 0),
+            limit,
+            overlaid,
         };
         map.regions = Regions::build(&map, &mut meter)?;
         map.bytes = meter.bytes();
@@ -97,14 +103,15 @@ impl NavigationMap {
         self.bytes.1
     }
 
-    /// Compares only the covered chunk-slices, with no IO or allocation.
+    /// Whether the map is the committed terrain's as it stands, which a map any staged shape
+    /// stood in for never is. Compares only the covered chunk-slices, with no IO or allocation.
     pub fn is_current(&self, store: &ChunkStore) -> bool {
-        self.revisions
-            .iter()
-            .all(|&(p, revision)| store.walkability_revision(p) == revision)
+        let mut revisions = self.revisions.iter();
+        !self.overlaid && revisions.all(|&(p, revision)| store.walkability_revision(p) == revision)
     }
 
-    /// Atomically replaces a stale snapshot. An error preserves the previous snapshot.
+    /// Atomically replaces a stale snapshot with the committed terrain's map, built within the
+    /// limit this one was. An error preserves the previous snapshot.
     pub fn refresh(
         &mut self,
         generator: &WorldGen,
@@ -113,7 +120,7 @@ impl NavigationMap {
         if self.is_current(store) {
             return Ok(false);
         }
-        *self = Self::build(generator, store, self.bounds)?;
+        *self = Self::build_within(generator, store, self.bounds, &|_| None, self.limit)?;
         Ok(true)
     }
 

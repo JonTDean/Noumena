@@ -96,10 +96,7 @@ fn staged_shapes_build_the_map_the_written_terrain_would() {
         usize::MAX,
     )
     .unwrap();
-    assert!(
-        map.is_current(&world.store),
-        "the committed terrain's revisions"
-    );
+    assert!(!map.is_current(&world.store), "over a staged shape");
     world.set(gap, Shape::Floor);
     assert!(!map.is_current(&world.store));
     let mut written = world.map();
@@ -118,6 +115,34 @@ fn staged_shapes_build_the_map_the_written_terrain_would() {
         assert!(route.is_ok(), "{from} to {to}");
         assert_eq!(map.find_path(from, to), route);
     }
+}
+
+#[test]
+fn a_map_over_staged_shapes_refreshes_to_the_committed_terrain_within_its_limit() {
+    let (mut world, a, b) = pair();
+    let peak = world.map().peak_bytes();
+    let staged = |p: IVec3| (p == b).then_some(Shape::Solid);
+    let generator = &world.generator;
+    let built =
+        NavigationMap::build_within(generator, &mut world.store, world.bounds, &staged, peak);
+    let mut map = built.unwrap();
+    assert_eq!(map.find_path(a, b), Err(PathError::InvalidEndpoint(b)));
+    assert_eq!(map.refresh(&world.generator, &mut world.store), Ok(true));
+    assert!(map.is_current(&world.store));
+    assert_eq!(map.find_path(a, b), Ok(vec![a, b]));
+    // Three lone tiles make five regions, whose vector outgrows the limit as it is labelled:
+    // the refresh is refused, and the committed snapshot kept.
+    let lone = [(34, 4), (34, 6), (35, 5)].map(|(x, y)| IVec3::new(x, y, 1));
+    for tile in lone {
+        world.set(tile, Shape::Floor);
+    }
+    let refreshed = map.refresh(&world.generator, &mut world.store);
+    assert_eq!(refreshed, Err(MapError::Memory));
+    assert_eq!(
+        (map.region_at(lone[0]), map.find_path(a, b)),
+        (None, Ok(vec![a, b]))
+    );
+    assert!(world.map().peak_bytes() > peak);
 }
 
 #[test]
