@@ -61,8 +61,11 @@ are bound into the ledger. Fetch and push must resolve to the same single remote
 URL, whose repository must match the forge. Config drift or differing worktree
 profiles stop execution. The resolved destination is pinned for Git reads, writes
 and reconciliation; changing its remote alias during a running process blocks
-new transitions, and a concurrent alias change cannot redirect a checkpointed push. Bases with colliding filesystem slugs fail identity
-validation rather than sharing a queue silently.
+new transitions, and a concurrent alias change cannot redirect a checkpointed
+push. Git `url.*.insteadOf` and `pushInsteadOf` rules are unsupported: binding and every transport operation
+reject them before Git can rewrite an already-resolved destination a second
+time. Bases with colliding filesystem slugs fail identity validation rather than
+sharing a queue silently.
 
 Choose `queue_policy` **before intake**: `strict-serial` is default;
 `quarantine-independent` may continue unrelated items after branch conflicts or
@@ -101,8 +104,13 @@ merge state. The adapter fails closed for ruleset-only policies, missing check
 contexts or more than 100 check/review-thread records. Native enrollment requires
 ready checks and approved reviews; the native queue supplies base freshness, so
 its protection need not enable strict head-update checks. See [GitHub merge queue
-semantics](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/managing-a-merge-queue). subsequent polling detects eviction without re-enrolling. A delayed
-entry/auto-merge response can conservatively block for inspection. The `local`
+semantics](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/managing-a-merge-queue).
+Subsequent polling detects eviction without re-enrolling. Native ownership
+survives errors and deleted source refs until verified eviction or successful
+qualification of a confirmed merge. An existing native/merge/base-CI owner takes
+priority over earlier rows unblocked from quarantine. A prefix excluding that
+owner stops instead of selecting another integration. A delayed entry/auto-merge
+response can conservatively block for inspection. The `local`
 provider exists solely for injected offline test transports; CLI runners reject it.
 
 ## Independent and stacked intake
@@ -124,7 +132,10 @@ separate enqueue calls, supply `--depends-on` and `--predecessor-tip` explicitly
 when the second branch contains the first. `chain: false` allows independent
 rows. Omitted title/body preserve existing authored PR fields; explicit empty
 body requests clearing it. Publication checkpoints record precisely the requested
-fields, and recovery requires those fields to be observed before advancing. Item options include `source_sha`, `pr_number`, `body`/`body_file`,
+fields, operation kind and expected PR number/head. Rediscovery cannot turn a
+planned create into an edit or retarget an edit; a changed precondition blocks
+before mutation. Recovery checks the original target and requested fields before
+advancing. Item options include `source_sha`, `pr_number`, `body`/`body_file`,
 `mechanical_paths`, `size_exception`, `accepted_binaries`, and sync metadata.
 
 Synchronization modes:
