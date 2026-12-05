@@ -33,6 +33,23 @@ impl<'w> Lease<'w> {
         run: bool,
         grant: Arc<Grant>,
     ) -> Self {
+        Self::acquire(world, packages, tick, run, grant, false)
+    }
+
+    /// Reload cannot reconcile pending native writes, advance events, or alter the allocator.
+    pub fn for_reload(world: &'w mut World, packages: Arc<PackageSet>, tick: u64) -> Self {
+        let grant = Arc::new(Grant::of(world, None));
+        Self::acquire(world, packages, tick, false, grant, true)
+    }
+
+    fn acquire(
+        world: &'w mut World,
+        packages: Arc<PackageSet>,
+        tick: u64,
+        run: bool,
+        grant: Arc<Grant>,
+        reload: bool,
+    ) -> Self {
         let info = world_info(world);
         let capacities = world
             .get_resource::<crate::ecology::EcologyConfig>()
@@ -75,6 +92,7 @@ impl<'w> Lease<'w> {
             tick,
             world: info,
             capacities,
+            reload,
             invocation: None,
             staged: None,
             validated: None,
@@ -83,7 +101,7 @@ impl<'w> Lease<'w> {
         let mut lease = Self { world, slot };
         // Synced once leased, so that even a panic here returns every container.
         let adapter = lease.slot.as_mut().expect("just leased");
-        if let Some(ecology) = &mut adapter.ecology {
+        if !reload && let Some(ecology) = &mut adapter.ecology {
             native::sync_in(&mut adapter.storage, ecology, adapter.packages.registry());
         }
         lease
@@ -105,7 +123,9 @@ impl Drop for Lease<'_> {
                 self.world.insert_resource(adapter.materials);
                 self.world.insert_resource(adapter.generator);
                 if let Some(mut ecology) = adapter.ecology {
-                    native::sync_out(&adapter.storage, &mut ecology);
+                    if !adapter.reload {
+                        native::sync_out(&adapter.storage, &mut ecology);
+                    }
                     self.world.insert_resource(ecology);
                 }
                 self.world.insert_resource(adapter.storage);

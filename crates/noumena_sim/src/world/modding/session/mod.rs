@@ -173,3 +173,6 @@ pub(super) fn mount(world: &mut World, runtime: Runtime<EngineAdapter>, packages
         grant: Arc::default(),
     });
 }
+
+mod reload;
+pub use reload::reload_code;

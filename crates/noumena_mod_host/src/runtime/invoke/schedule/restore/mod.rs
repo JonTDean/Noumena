@@ -1,4 +1,5 @@
 //! Restore into a disposable runtime with an unopened plan clock. Only new packages initialize.
+mod reload;
 use super::{
     PackageRule, Runtime, RuntimeState, SystemStatus, native,
     rules::{invoke, occupied},

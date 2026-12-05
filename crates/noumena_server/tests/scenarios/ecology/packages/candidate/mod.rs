@@ -66,4 +66,5 @@ fn base_founders_and_legacy_records_require_corresponding_backing_kinds() {
 }
 
 mod derived;
+mod reload;
 mod saved;

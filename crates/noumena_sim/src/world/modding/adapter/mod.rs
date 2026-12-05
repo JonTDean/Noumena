@@ -74,6 +74,7 @@ pub struct EngineAdapter {
     world: WorldInfo,
     capacities: (u16, u16),
     /// The open invocation's package and system, for its random streams.
+    reload: bool,
     invocation: Option<(String, String)>,
     staged: Option<Transaction>,
     validated: Option<ValidatedTransaction>,
