@@ -1,3 +1,4 @@
+pub(in crate::package) mod appearance;
 use crate::package::{
     Package, PackageError,
     manifest::{identifier, stable_name},

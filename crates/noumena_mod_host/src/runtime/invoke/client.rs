@@ -52,6 +52,33 @@ impl CompiledClientMod {
         })
     }
 
+    /// Admit every presentation component against only the public client linker. Run its
+    /// instance start with inactive imports before allowing this package set to go live.
+    pub fn for_packages(
+        engine: &SandboxEngine,
+        set: &crate::package::PackageSet,
+    ) -> Result<Vec<(String, Self)>, String> {
+        let mut rules = Vec::new();
+        for id in set.package_order() {
+            let package = set.package(id).expect("ordered package");
+            let Some(path) = &package.manifest().client else {
+                continue;
+            };
+            let bytes = package.file(path).expect("admitted client component");
+            let rule = Self::compile(engine, bytes).map_err(|e| format!("{id} client: {e}"))?;
+            let mut store = new_store(&engine.inner, ClientInvocationData::empty(), rule.options)
+                .map_err(|e| format!("{id} client: {}", bounded_text(e)))?;
+            rule.pre
+                .instantiate(&mut store)
+                .map_err(|e| format!("{id} client start: {}", bounded_text(e)))?;
+            if let Some(error) = store.data_mut().latched_fault.take() {
+                return Err(format!("{id} client start: {error}"));
+            }
+            rules.push((id.clone(), rule));
+        }
+        Ok(rules)
+    }
+
     /// The same client component invoked with `options` instead of the defaults.
     #[must_use]
     pub fn with_options(mut self, options: StoreOptions) -> Self {

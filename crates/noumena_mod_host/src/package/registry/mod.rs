@@ -2,6 +2,7 @@ mod build;
 mod data;
 mod lookup;
 
+pub use data::appearance::{Appearance, Quad};
 pub(super) use data::parse;
 pub use data::{EcologyConfig, Material};
 use noumena_mod_sdk::{
@@ -15,6 +16,8 @@ use std::collections::BTreeMap;
 pub struct Registry {
     by_name: BTreeMap<String, u32>,
     entries: Vec<Entry>,
+    /// Loaded IDs mapped to the matching fresh catalog's stable-name ranks.
+    public_ids: Vec<u32>,
 }
 
 #[derive(Clone, Debug)]
@@ -101,6 +104,14 @@ impl Registry {
             return None;
         };
         Some(species)
+    }
+
+    pub fn presentation_ids(&self, id: SpeciesId) -> Option<(u32, u32)> {
+        let species = self.species(id)?;
+        Some((
+            self.public_ids[id.0 as usize],
+            self.public_ids[species.appearance as usize],
+        ))
     }
 
     pub(in crate::package) fn profile_parameters(

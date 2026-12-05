@@ -76,7 +76,15 @@ impl Registry {
                 value: value(id, decl, &bindings)?,
             });
         }
-        Ok(Self { by_name, entries })
+        let mut public_ids = vec![0; entries.len()];
+        for (rank, id) in by_name.values().enumerate() {
+            public_ids[*id as usize] = rank as u32;
+        }
+        Ok(Self {
+            by_name,
+            entries,
+            public_ids,
+        })
     }
 }
 

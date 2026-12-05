@@ -47,6 +47,8 @@ pub fn selected_packages(world: &World) -> Result<PackageSet, String> {
 
 pub fn session_runtime(set: &PackageSet) -> Result<Runtime<EngineAdapter>, String> {
     let engine = SandboxEngine::new().map_err(|e| e.to_string())?;
+    set.appearance_catalog()?;
+    noumena_mod_host::runtime::CompiledClientMod::for_packages(&engine, set)?;
     let base = set.package("noumena.base").ok_or("missing base package")?;
     let mut natives = BTreeMap::new();
     if base.manifest().server.is_none() {

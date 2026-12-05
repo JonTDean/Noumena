@@ -7,7 +7,7 @@ mod registry;
 pub use load::{Package, PackageSet};
 pub use manifest::{ApiVersion, Manifest};
 pub use order::{Phase, System};
-pub use registry::{EcologyConfig, Material, Registry};
+pub use registry::{Appearance, EcologyConfig, Material, Quad, Registry};
 
 use std::{error::Error, fmt, io, path::PathBuf};
 
