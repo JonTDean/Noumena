@@ -16,6 +16,7 @@ path = "src/main.rs"
 dev = []
 
 [dependencies]
+noumena_mod_host = { path = "../noumena_mod_host" }
 noumena_core = { path = "../noumena_core" }
 noumena_liquid = { path = "../noumena_liquid" }
 noumena_save = { path = "../noumena_save" }
@@ -30,7 +31,6 @@ ctrlc.workspace = true
 serde.workspace = true
 
 [dev-dependencies]
-noumena_mod_host = { path = "../noumena_mod_host" }
 noumena_mod_sdk = { path = "../noumena_mod_sdk" }
 assert_cmd.workspace = true
 predicates.workspace = true

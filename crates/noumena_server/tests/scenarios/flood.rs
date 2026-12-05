@@ -69,10 +69,14 @@ fn mid_flood_save_load_matches_uninterrupted() {
                     .into_iter()
                     .map(|coord| (coord, reader.chunk(coord).unwrap().unwrap()))
                     .collect();
-                noumena_save::write_save_with_sleep(
+                let (ecology, mods) = reader.take_session().unwrap();
+                noumena_save::write_session(
                     &path,
                     &noumena_save::SaveData { header, chunks },
                     &sleep,
+                    None,
+                    &ecology,
+                    &mods,
                 )
                 .unwrap();
                 assert!(

@@ -17,7 +17,7 @@ use noumena_server::{ClientMessage, load_world, save_world};
 use noumena_sim::ecology::{EcologyState, RequestedView};
 use std::{collections::BTreeMap, path::Path, sync::Arc};
 
-/// Stands in for the base package's rules, which land later.
+/// An explicitly injected native implementation that the manifest cannot identify.
 struct Inert;
 
 impl Rule for Inert {
@@ -35,10 +35,8 @@ impl Rule for Inert {
     }
 }
 
-/// Format 2 holds no mod state, so a world with mods installed is refused before anything is
-/// written, rather than saved without it.
 #[test]
-fn a_world_with_mods_installed_is_refused_before_anything_is_written() {
+fn an_unidentified_native_implementation_is_refused_before_anything_is_written() {
     let mut server = Server::new(&config());
     let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content/base");
     let set = PackageSet::load(&[base]).expect("the base package");
@@ -50,8 +48,33 @@ fn a_world_with_mods_installed_is_refused_before_anything_is_written() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("world.noumena");
     let error = save_world(server.app.world_mut(), &path, IVec3::ZERO).unwrap_err();
-    assert!(error.contains("format 3"), "{error}");
+    assert!(error.contains("package identity"), "{error}");
     assert!(!path.exists(), "nothing written");
+}
+
+#[test]
+fn normal_fresh_sessions_save_installed_public_rules_and_resume_without_refounding() {
+    use noumena_server::build_fresh_server_app;
+    use noumena_sim::{ModRuntime, run_tick, world_state_hash};
+    let config = Default::default();
+    let mut original = build_fresh_server_app(&config).unwrap();
+    assert!(original.world().contains_resource::<ModRuntime>());
+    assert!(run_tick(original.world_mut()));
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("session");
+    save_world(original.world_mut(), &path, IVec3::ZERO).unwrap();
+    let mut reader = noumena_save::SaveReader::open(&path).unwrap();
+    let (ecology, mods) = reader.take_session().unwrap();
+    assert!(!ecology.animals.is_empty() && mods.packages.iter().any(|p| p.id == "noumena.base"));
+    let mut resumed = build_fresh_server_app(&config).unwrap();
+    load_world(resumed.world_mut(), &path).unwrap();
+    for _ in 0..3 {
+        assert_eq!(
+            world_state_hash(original.world_mut()),
+            world_state_hash(resumed.world_mut())
+        );
+        assert!(run_tick(original.world_mut()) && run_tick(resumed.world_mut()));
+    }
 }
 
 #[test]
@@ -164,11 +187,12 @@ fn load_before_attaching_protocol_retains_saved_camera_and_separate_tier() {
     assert_eq!(reader.header().view, anchor.to_array());
     assert_eq!(*app.world().resource::<RequestedView>(), tier);
     assert_eq!(
-        reader.take_ecology().unwrap().view,
+        reader.take_session().unwrap().0.view,
         noumena_save::SaveReader::open(&path)
             .unwrap()
-            .take_ecology()
+            .take_session()
             .unwrap()
+            .0
             .view
     );
     commands

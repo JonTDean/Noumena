@@ -63,10 +63,12 @@ fn established_empty_populations_keep_founding_marker_and_allocator() {
         load_world(live.app.world_mut(), &path).unwrap();
         assert!(run_tick(live.app.world_mut()));
         save_world(live.app.world_mut(), &path, IVec3::ZERO).unwrap();
-        let saved = noumena_save::SaveReader::open(&path)
+        let (saved, mods) = noumena_save::SaveReader::open(&path)
             .unwrap()
-            .take_ecology()
+            .take_session()
             .unwrap();
-        assert_eq!(saved, data);
+        assert_eq!(mods.last_id, data.last_id);
+        assert_eq!(saved.habitat, data.habitat);
+        assert!(saved.animals_seeded && saved.plants.is_empty() && saved.animals.is_empty());
     }
 }

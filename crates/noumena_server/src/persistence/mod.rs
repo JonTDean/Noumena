@@ -5,9 +5,10 @@ mod breach;
 mod camera;
 pub(crate) use camera::CameraAnchor;
 pub use camera::camera_tile;
+mod candidate;
 mod fresh;
-pub use fresh::build_fresh_server_app;
 pub(crate) use fresh::new_world;
+pub use fresh::{build_fresh_server_app, build_fresh_server_app_with_packages};
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -16,16 +17,9 @@ use bevy_ecs::prelude::*;
 use bevy_math::IVec3;
 use noumena_core::SimTick;
 use noumena_liquid::{LiquidState, SETTLE_AFTER};
-use noumena_save::{SaveReader, write_save_ecology};
-use noumena_sim::ecology::{
-    AnimalNavigation,
-    persistence::{prepare_resume, restore, snapshot},
-};
-use noumena_sim::{SimSpeed, ViewChunks, reset_clock};
-use noumena_world::{
-    ChunkCoord, ChunkStore, MaterialRegistry, WorldGen, base_materials,
-    from_save_indexed_with_progress, to_save,
-};
+use noumena_save::write_session;
+use noumena_sim::{SimSpeed, ecology::persistence::snapshot_session, world::modding::session};
+use noumena_world::{ChunkCoord, ChunkStore, MaterialRegistry, WorldGen, to_save};
 
 #[cfg(feature = "dev")]
 pub use breach::debug_breach;
@@ -47,10 +41,8 @@ pub fn save_world(world: &mut World, path: &Path, view: IVec3) -> Result<(), Str
     if let Some(error) = world.get_resource::<noumena_sim::WorldReadError>() {
         return Err(error.0.clone());
     }
-    // Format 2 holds no mod state: refuse rather than save the world without it.
-    if world.contains_resource::<noumena_sim::ModRuntime>() {
-        return Err("saving a world with mods installed needs save format 3".into());
-    }
+    session::ensure_base(world)?;
+    let mods = session::snapshot_mods(world)?;
     let result = {
         let mut store = world.resource_mut::<ChunkStore>();
         let coords: Vec<_> = store.modified().map(|(coord, _)| coord).collect();
@@ -78,10 +70,16 @@ pub fn save_world(world: &mut World, path: &Path, view: IVec3) -> Result<(), Str
         .filter(|(coord, _)| awake.contains(coord))
         .map(|(coord, &count)| (coord.0.to_array(), count))
         .collect();
-    // Checked before anything is written: format 2 must not lose a species.
-    let ecology = snapshot(world.resource(), world.resource(), *world.resource())?;
-    write_save_ecology(path, &data, &sleep, &store.chunk_hashes(), &ecology)
-        .map_err(|e| e.to_string())
+    let ecology = snapshot_session(world.resource(), world.resource(), *world.resource());
+    write_session(
+        path,
+        &data,
+        &sleep,
+        Some(&store.chunk_hashes()),
+        &ecology,
+        &mods,
+    )
+    .map_err(|e| e.to_string())
 }
 
 /// Loads a save and returns its saved viewpoint. Failure leaves the current world in place.
@@ -92,50 +90,18 @@ pub fn load_world(world: &mut World, path: &Path) -> Result<IVec3, String> {
 pub(crate) fn load(
     world: &mut World,
     path: &Path,
-    mut progress: impl FnMut(u32, u32),
+    progress: impl FnMut(u32, u32),
 ) -> Result<(IVec3, u32, u32), String> {
-    let mut reader = SaveReader::open(path).map_err(|e| e.to_string())?;
-    if reader.take_session().is_some() {
-        return Err("format 3 requires a mod runtime restore".into());
-    }
-    let ecology = reader.take_ecology().ok_or("missing legacy ecology")?;
-    let saved_speed = reader.header().speed;
-    let speed = SimSpeed::from_u8(saved_speed)
-        .ok_or_else(|| format!("invalid saved speed {saved_speed}"))?;
-    let sleep = reader.liquid_sleep().to_vec();
-    let mut last = None;
-    let mut loaded = from_save_indexed_with_progress(reader, &base_materials(), |done, total| {
-        if let Some((previous, count)) = last.replace((done, total)) {
-            progress(previous, count);
-        }
-    })
-    .map_err(|e| e.to_string())?;
-    let (_, total) = last.unwrap_or((0, 0));
-    let liquid = read_sleep(&sleep, &loaded.store)?;
-    let (state, config, tier) = restore(ecology, &loaded.world_gen, loaded.tick)?;
-    prepare_resume(
-        &state,
-        &config,
-        &loaded.world_gen,
-        &mut loaded.store,
-        loaded.tick,
-    )?;
-    let checked = loaded.store.payload_reads() as u32;
-    let view = loaded.view;
-    reset_clock(world, loaded.world_gen.seed, loaded.tick, speed);
-    replace_world(
-        world,
-        loaded.world_gen,
-        loaded.registry,
-        loaded.store,
-        liquid,
-    );
-    world.insert_resource(state);
-    world.insert_resource(config);
-    world.insert_resource(tier);
-    world.insert_resource(CameraAnchor(Some(view)));
-    crate::protocol::reset_stream(world);
-    Ok((view, checked, total))
+    candidate::load(world, path, session::selected_packages(world)?, progress)
+}
+
+/// Load against an explicitly selected, validated package graph, including newer migration targets.
+pub fn load_world_with_packages(
+    world: &mut World,
+    path: &Path,
+    set: noumena_mod_host::package::PackageSet,
+) -> Result<IVec3, String> {
+    candidate::load(world, path, set, |_, _| {}).map(|(view, _, _)| view)
 }
 
 fn read_sleep(counters: &[([i32; 3], u16)], store: &ChunkStore) -> Result<LiquidState, String> {
@@ -151,20 +117,4 @@ fn read_sleep(counters: &[([i32; 3], u16)], store: &ChunkStore) -> Result<Liquid
         }
     }
     Ok(LiquidState { quiet_ticks })
-}
-
-fn replace_world(
-    world: &mut World,
-    generator: WorldGen,
-    registry: MaterialRegistry,
-    store: ChunkStore,
-    liquid: LiquidState,
-) {
-    world.remove_resource::<noumena_sim::WorldReadError>();
-    world.insert_resource(AnimalNavigation::default());
-    world.insert_resource(generator);
-    world.insert_resource(registry);
-    world.insert_resource(store);
-    world.insert_resource(liquid);
-    world.resource_mut::<ViewChunks>().0.clear();
 }

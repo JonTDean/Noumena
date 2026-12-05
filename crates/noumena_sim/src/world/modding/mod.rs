@@ -70,6 +70,9 @@ pub struct ModPlugin;
 
 impl Plugin for ModPlugin {
     fn build(&self, app: &mut App) {
+        if app.world().contains_resource::<ModDiagnostics>() {
+            return;
+        }
         let order = (
             ModSet::Plants,
             WorldSet::Plants,

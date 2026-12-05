@@ -90,6 +90,7 @@ pub(crate) fn prepare_tick(world: &mut World, next_tick: u64) -> Result<(), Stri
     if !world.contains_resource::<ChunkStore>() {
         return Ok(());
     }
+    modding::session::ensure_base(world)?;
     let domains = if world.contains_resource::<crate::ModRuntime>() {
         Default::default()
     } else {

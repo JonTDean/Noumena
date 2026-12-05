@@ -26,6 +26,7 @@ pub struct EcologyPlugin;
 
 impl Plugin for EcologyPlugin {
     fn build(&self, app: &mut App) {
+        crate::ModPlugin.build(app);
         app.init_resource::<EcologyConfig>()
             .init_resource::<EcologyState>()
             .init_resource::<RequestedView>()

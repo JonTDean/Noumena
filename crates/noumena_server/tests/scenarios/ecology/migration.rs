@@ -41,12 +41,12 @@ fn actual_v1_world_liquids_and_clock_survive_resave_and_resume() {
             ),
             0x805642423ed4dbd1
         );
-        let v2 = dir.path().join("resaved-v2");
-        save_world(original.app.world_mut(), &v2, view).unwrap();
-        assert_eq!(&std::fs::read(&v2).unwrap()[8..12], &2u32.to_le_bytes());
-        assert_eq!(SaveReader::open(&v2).unwrap().coords().len(), 2);
+        let v3 = dir.path().join("resaved-v3");
+        save_world(original.app.world_mut(), &v3, view).unwrap();
+        assert_eq!(&std::fs::read(&v3).unwrap()[8..12], &3u32.to_le_bytes());
+        assert_eq!(SaveReader::open(&v3).unwrap().coords().len(), 2);
         let mut resumed = Server::new(&config());
-        assert_eq!(load_world(resumed.app.world_mut(), &v2).unwrap(), view);
+        assert_eq!(load_world(resumed.app.world_mut(), &v3).unwrap(), view);
         for t in 43..=50 {
             for server in [&mut original, &mut resumed] {
                 assert!(run_tick(server.app.world_mut()));
