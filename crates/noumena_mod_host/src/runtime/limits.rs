@@ -2,8 +2,8 @@ use noumena_mod_sdk::{
     FaultCode, HostError, HostResult,
     abi::{MAX_CALL_BYTES, MAX_HOST_CALLS, MAX_INVOCATION_BYTES},
 };
-use std::fmt;
-use wasmtime::ResourceLimiter;
+use std::{error::Error, fmt};
+use wasmtime::{OutOfMemory, ResourceLimiter};
 
 pub const MAX_GUEST_MEMORY_BYTES: usize = 64 << 20;
 /// Diagnostic text kept from any error a guest can influence (names, paths, messages).
@@ -22,6 +22,7 @@ pub struct SandboxLimiter {
     table_elements: usize,
     memory_exhausted: bool,
     table_exhausted: bool,
+    engine_failed: bool,
 }
 
 impl SandboxLimiter {
@@ -31,6 +32,24 @@ impl SandboxLimiter {
 
     pub fn table_exhausted(&self) -> bool {
         self.table_exhausted
+    }
+
+    /// Whether growth this limiter admitted failed because the machine could not supply it.
+    pub fn engine_failed(&self) -> bool {
+        self.engine_failed
+    }
+
+    fn grow_failed(
+        &mut self,
+        error: wasmtime::Error,
+        refused: fn(&mut Self),
+    ) -> wasmtime::Result<()> {
+        if machine_failure(&error) {
+            self.engine_failed = true;
+            return Err(error);
+        }
+        refused(self);
+        Ok(())
     }
 
     pub fn memory_bytes(&self) -> usize {
@@ -85,17 +104,16 @@ impl ResourceLimiter for SandboxLimiter {
         Ok(true)
     }
 
-    /// Growth this limiter admitted can still fail when the allocator cannot supply it; that is
-    /// exhaustion too, not a guest trap. (With 64 KiB pages every growth Wasmtime refuses by
-    /// type, such as past a declared maximum, is already refused in `memory_growing`.)
-    fn memory_grow_failed(&mut self, _error: wasmtime::Error) -> wasmtime::Result<()> {
-        self.memory_exhausted = true;
-        Ok(())
+    /// Growth Wasmtime refuses by type, past a declared maximum or what the memory's type can
+    /// address, is deterministic: the guest sees `-1`, as for growth this limiter refuses. Growth
+    /// the machine cannot supply is the engine's failure instead, never the guest's: the growing
+    /// instruction traps, so the guest cannot act on it.
+    fn memory_grow_failed(&mut self, error: wasmtime::Error) -> wasmtime::Result<()> {
+        self.grow_failed(error, |limiter| limiter.memory_exhausted = true)
     }
 
-    fn table_grow_failed(&mut self, _error: wasmtime::Error) -> wasmtime::Result<()> {
-        self.table_exhausted = true;
-        Ok(())
+    fn table_grow_failed(&mut self, error: wasmtime::Error) -> wasmtime::Result<()> {
+        self.grow_failed(error, |limiter| limiter.table_exhausted = true)
     }
 
     fn instances(&self) -> usize {
@@ -182,6 +200,22 @@ pub(crate) fn bounded_text(value: impl fmt::Display) -> String {
     let mut out = Capped(String::new());
     let _ = fmt::write(&mut out, format_args!("{value:#}"));
     out.0
+}
+
+/// Whether `error` is the machine's own failure, which no guest within its caps can cause or
+/// avoid: an allocation the engine could not make, or the system's own error anywhere in its
+/// chain, such as a refused memory mapping.
+pub(crate) fn machine_failure(error: &wasmtime::Error) -> bool {
+    error.is::<OutOfMemory>() || error.chain().any(system_error)
+}
+
+/// The system's errors as Wasmtime raises them: rustix's on Unix, or the standard library's.
+fn system_error(cause: &(dyn Error + 'static)) -> bool {
+    #[cfg(unix)]
+    if cause.is::<rustix::io::Errno>() {
+        return true;
+    }
+    cause.is::<std::io::Error>()
 }
 
 #[cfg(test)]

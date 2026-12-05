@@ -72,7 +72,7 @@ impl InvocationMeta<'_> {
         Diagnostic::from_host_error(self.package, self.system, self.tick, error)
     }
 
-    /// The engine's own allocation failed during the invocation.
+    /// The engine failed during the invocation for want of what the machine could supply.
     pub(crate) fn engine_failure(&self, message: impl Into<String>) -> Diagnostic {
         let mut failure = self.fault(FaultCode::Memory, message);
         failure.engine = true;

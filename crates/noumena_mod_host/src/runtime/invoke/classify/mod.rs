@@ -1,4 +1,6 @@
 mod diagnostic;
+#[cfg(test)]
+mod tests;
 
 pub use diagnostic::Diagnostic;
 
@@ -6,10 +8,10 @@ use super::InvocationMeta;
 use crate::runtime::{
     SandboxLimiter,
     bindings::{ClientInvocationData, InvocationData, OutputSlot},
-    bounded_text,
+    bounded_text, machine_failure,
 };
 use noumena_mod_sdk::{Chunk, FaultCode, HostError, abi::MAX_STATE_BYTES, schema::Draw};
-use wasmtime::{OutOfMemory, Trap};
+use wasmtime::Trap;
 
 pub fn check_input_state(meta: InvocationMeta<'_>, state: &[u8]) -> Result<(), Diagnostic> {
     if state.len() > MAX_STATE_BYTES {
@@ -42,9 +44,11 @@ pub fn fault_from_status(status: u32) -> Option<FaultCode> {
 /// Matched only against the root cause of a non-trap error, never against guest-chosen text.
 const STORE_COUNT_LIMIT: &str = "resource limit exceeded: ";
 
-/// Classify a failed instantiation or call. A trap that names its own cause wins; otherwise the
-/// first latched host fault outranks later guest failures, such as a trap after a refused
-/// `memory.grow`.
+/// Classify a failed instantiation, store setup or call. The engine's own failure ranks first,
+/// whatever the guest did after it: an allocation the engine could not make, growth the machine
+/// could not supply, or the system's own error, such as a refused memory reservation. Otherwise
+/// a trap that names its own cause wins; then the first latched host fault outranks later guest
+/// failures, such as a trap after a refused `memory.grow`.
 pub fn classify_wasmtime_error(
     meta: InvocationMeta<'_>,
     limiter: &SandboxLimiter,
@@ -52,6 +56,9 @@ pub fn classify_wasmtime_error(
     err: wasmtime::Error,
 ) -> Diagnostic {
     let msg = bounded_text(&err);
+    if machine_failure(&err) || limiter.engine_failed() {
+        return meta.engine_failure(msg);
+    }
     let trap_code = err.downcast_ref::<Trap>().and_then(|trap| match trap {
         Trap::OutOfFuel => Some(FaultCode::Fuel),
         Trap::Interrupt => Some(FaultCode::Watchdog),
@@ -62,9 +69,6 @@ pub fn classify_wasmtime_error(
     });
     if let Some(code) = trap_code {
         return meta.fault(code, msg);
-    }
-    if err.is::<OutOfMemory>() {
-        return meta.engine_failure(msg);
     }
     if let Some(fault) = latched {
         return meta.host_fault(fault);

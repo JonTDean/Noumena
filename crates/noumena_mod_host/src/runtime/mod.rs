@@ -16,10 +16,10 @@ pub use invoke::{
         NativeRule, PackageRule, PlanPass, PlannedTick, Runtime, RuntimeState, SystemStatus,
     },
 };
-pub(crate) use limits::bounded_text;
 pub use limits::{
     CallBudget, INVOCATION_FUEL, MAX_COMPONENT_HANDLES, MAX_DIAGNOSTIC_BYTES,
     MAX_GUEST_MEMORY_BYTES, MAX_GUEST_TABLE_ELEMENTS, MAX_STORE_INSTANCES, MAX_STORE_MEMORIES,
     MAX_STORE_TABLES, SandboxLimiter,
 };
+pub(crate) use limits::{bounded_text, machine_failure};
 pub use slot::{HostSlot, InvocationHost, deterministic_random};
