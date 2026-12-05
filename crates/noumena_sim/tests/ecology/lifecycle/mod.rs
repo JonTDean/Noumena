@@ -1,4 +1,5 @@
 mod catchup;
+mod run;
 use super::plants::{garden, seed};
 use bevy_ecs::prelude::*;
 use noumena_sim::ecology::{EcologyConfig, EcologyState};

@@ -8,7 +8,7 @@ use bevy_ecs::prelude::*;
 use noumena_sim::ecology::{EcologyConfig, EcologyState, SeedReport, seed_animals};
 use noumena_world::{ChunkStore, MaterialRegistry, WorldGen};
 
-fn founders(app: &mut App, t: u64) -> Result<SeedReport, String> {
+pub(super) fn founders(app: &mut App, t: u64) -> Result<SeedReport, String> {
     app.world_mut()
         .resource_scope(|w, mut state: Mut<EcologyState>| {
             w.resource_scope(|w, mut store: Mut<ChunkStore>| {
