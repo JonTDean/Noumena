@@ -2,6 +2,7 @@
 //! rules, native or WASM, must reproduce them exactly: when a lone grazer rests and recovers,
 //! when it starves and what the herd keeps after, and when a fed grazer bears young.
 use super::{founders, garden, seed};
+use crate::lifecycle::rules::Backend;
 use bevy_app::App;
 use bevy_math::IVec3;
 use noumena_sim::{
@@ -76,7 +77,13 @@ fn a_lone_grazer_rests_from_384_fatigue_and_recovers_four_a_tick() {
 
 #[test]
 fn a_starved_herd_is_extinct_but_stays_seeded() {
+    for backend in Backend::ALL {
+        extinction(backend);
+    }
+}
+fn extinction(backend: Backend) {
     let (mut app, _) = lone();
+    backend.install(&mut app);
     let (_, died) = until_starved(&mut app);
     // Hunger 128 plus a tick each reaches 1,536 at 1,408; the next update is at 1,411.
     assert_eq!(died, 1411);

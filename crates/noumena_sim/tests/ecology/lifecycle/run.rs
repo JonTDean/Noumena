@@ -3,6 +3,7 @@
 //! public fields are digested at checkpoints, so base rules, native or WASM, must reproduce
 //! every growth, spread, death, meal, rest, birth and deadline, and every tie broken by ID.
 use super::super::animals::founders;
+use super::rules::Backend;
 use super::{garden, seed};
 use bevy_math::IVec3;
 use noumena_core::StateHasher;
@@ -41,47 +42,24 @@ fn digest(state: &EcologyState) -> u64 {
 
 #[test]
 fn a_busy_garden_runs_as_v0_2_did_in_view_and_out_of_it() {
-    garden_run(None);
+    garden_run(Backend::Legacy);
 }
 #[test]
 fn native_base_replays_the_v0_2_garden() {
-    garden_run(Some(false));
+    garden_run(Backend::Native);
 }
 #[test]
 fn wasm_base_replays_the_v0_2_garden() {
-    garden_run(Some(true));
+    garden_run(Backend::Wasm);
 }
-fn garden_run(guest: Option<bool>) {
+fn garden_run(backend: Backend) {
     let mut app = garden(EcologyConfig {
         initial_animals: 16,
         ..Default::default()
     });
     assert_eq!(seed(&mut app, 0), Ok(96));
     assert_eq!(founders(&mut app, 0).map(|report| report.placed), Ok(16));
-    if let Some(guest) = guest {
-        use noumena_mod_host::{
-            package::Phase,
-            runtime::{PackageRule, Runtime},
-        };
-        use noumena_sim::{ModPlugin, base_packages, install_mods};
-        app.add_plugins(ModPlugin);
-        let base = if guest {
-            super::rules::wasm::rule()
-        } else {
-            PackageRule::Native(Box::new(noumena_base_rules::BaseRules))
-        };
-        let set = base_packages(&[]).unwrap();
-        let runtime = Runtime::new(
-            vec![("noumena.base".into(), base)],
-            vec![
-                ("noumena.base:plants".into(), Phase::Plants),
-                ("noumena.base:animals".into(), Phase::Animals),
-            ],
-        )
-        .unwrap();
-        let faults = install_mods(app.world_mut(), runtime, std::sync::Arc::new(set)).unwrap();
-        assert!(faults.is_empty(), "{faults:?}");
-    }
+    backend.install(&mut app);
     let config = &app.world().resource::<WorldGen>().config;
     let full = RequestedView::clipped(IVec3::ZERO, IVec3::MAX, config);
     let mut checkpoints = Vec::new();
@@ -98,7 +76,7 @@ fn garden_run(guest: Option<bool>) {
         let before: BTreeSet<u64> = state.animals().keys().copied().collect();
         assert!(run_tick(app.world_mut()));
         let state = app.world().resource::<EcologyState>();
-        if guest.is_some() {
+        if backend != Backend::Legacy {
             let faults = &app.world().resource::<noumena_sim::ModDiagnostics>().0;
             assert!(faults.is_empty(), "tick {t}: {faults:?}");
         }

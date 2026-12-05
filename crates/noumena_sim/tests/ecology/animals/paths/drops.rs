@@ -1,4 +1,5 @@
 use super::{founders, garden, seed, tile};
+use crate::lifecycle::rules::Backend;
 use bevy_app::App;
 use bevy_math::IVec3;
 use noumena_core::SimTick;
@@ -19,6 +20,11 @@ fn next_decision(app: &mut App) -> Animal {
 
 #[test]
 fn hungry_grazer_seeks_and_eats_across_two_drops_below_a_chunk_boundary() {
+    for backend in Backend::ALL {
+        two_drops(backend);
+    }
+}
+fn two_drops(backend: Backend) {
     let mut app = garden(EcologyConfig {
         initial_plants: 1,
         plants_per_chunk: 1,
@@ -54,6 +60,8 @@ fn hungry_grazer_seeks_and_eats_across_two_drops_below_a_chunk_boundary() {
     tile(&mut app, base, Shape::Floor);
     assert_eq!(founders(&mut app, 0).unwrap().placed, 1);
     tile(&mut app, food, Shape::Floor);
+
+    backend.install(&mut app);
 
     // Raise the animal from its real founding surface to the lip, one legal stair edge per turn.
     for z in base.z..lip.z {

@@ -1,5 +1,6 @@
 mod drops;
 use super::{founders, garden, seed};
+use crate::lifecycle::rules::Backend;
 use bevy_app::App;
 use bevy_ecs::prelude::*;
 use bevy_math::IVec3;
@@ -21,6 +22,10 @@ fn tile(app: &mut App, p: IVec3, shape: Shape) {
 }
 
 fn bridge() -> (App, IVec3) {
+    habitat(false)
+}
+
+fn habitat(equal_distance: bool) -> (App, IVec3) {
     let mut app = garden(EcologyConfig {
         initial_animals: 1,
         initial_plants: 2,
@@ -54,7 +59,12 @@ fn bridge() -> (App, IVec3) {
         );
     }
     app.insert_resource(store).insert_resource(view);
-    let near = p + 2 * IVec3::X;
+    let middle = p + 2 * IVec3::X;
+    let (near, start) = if equal_distance {
+        (p, middle)
+    } else {
+        (middle, p)
+    };
     let goal = p + 4 * IVec3::X;
     for q in [near, goal] {
         tile(&mut app, q, Shape::Floor);
@@ -63,8 +73,14 @@ fn bridge() -> (App, IVec3) {
     for q in [near, goal] {
         tile(&mut app, q, Shape::Solid);
     }
-    tile(&mut app, p, Shape::RampS);
+    tile(&mut app, start, Shape::RampS);
     assert_eq!(founders(&mut app, 0).unwrap().placed, 1);
+    if equal_distance {
+        for dx in 0..=4 {
+            tile(&mut app, p + IVec3::X * dx, Shape::Floor);
+        }
+        return (app, start);
+    }
     tile(&mut app, near, Shape::Floor);
     tile(&mut app, goal, Shape::StairsUp);
     tile(&mut app, goal + IVec3::Z, Shape::StairsDown);
@@ -75,13 +91,45 @@ fn bridge() -> (App, IVec3) {
 }
 
 #[test]
+fn equidistant_reachable_food_is_chosen_by_stable_plant_id() {
+    for backend in Backend::ALL {
+        let (mut app, middle) = habitat(true);
+        backend.install(&mut app);
+        let life = app.world().resource::<EcologyState>();
+        let low = life.plants()[&1].position;
+        let high = life.plants()[&2].position;
+        assert_eq!(middle.distance_squared(low), 4);
+        assert_eq!(middle.distance_squared(high), 4);
+        let grazer = life.animals()[&3];
+        assert_eq!(grazer.position, middle);
+        for _ in 0..grazer.next_update {
+            assert!(run_tick(app.world_mut()));
+        }
+        let choice = app.world().resource::<EcologyState>().animals()[&3];
+        assert_eq!(choice.activity, AnimalActivity::Seeking(1));
+        assert_eq!(choice.position, middle + (low - middle).signum());
+    }
+}
+
+#[test]
 fn targets_reachable_food_crosses_ramp_and_stairs_and_eats_after_rebuild() {
+    for backend in Backend::ALL {
+        traverse(backend);
+    }
+}
+fn traverse(backend: Backend) {
     let (mut warm, p) = bridge();
     let (mut cold, _) = bridge();
+    for app in [&mut warm, &mut cold] {
+        backend.install(app);
+    }
     let first = warm.world().resource::<EcologyState>().animals()[&3].next_update;
     let mut visited = Vec::new();
     for t in 1..=first + 24 {
         cold.insert_resource(AnimalNavigation::default());
+        if backend != Backend::Legacy {
+            cold.insert_resource(noumena_sim::PathCache::default());
+        }
         for app in [&mut warm, &mut cold] {
             assert!(run_tick(app.world_mut()));
         }

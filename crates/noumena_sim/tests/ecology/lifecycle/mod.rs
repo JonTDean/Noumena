@@ -1,6 +1,7 @@
 mod catchup;
-mod rules;
+pub(crate) mod rules;
 mod run;
+use self::rules::Backend;
 use super::plants::{garden, seed};
 use bevy_ecs::prelude::*;
 use noumena_sim::ecology::{EcologyConfig, EcologyState};
@@ -42,12 +43,18 @@ fn full_plants_establish_once_at_free_dry_neighbors_up_to_capacity() {
 
 #[test]
 fn later_flooding_kills_rooted_grass_at_the_next_batch_before_spreading() {
+    for backend in Backend::ALL {
+        flooded(backend);
+    }
+}
+fn flooded(backend: Backend) {
     let mut app = garden(EcologyConfig {
         initial_plants: 1,
         plant_interval: 1.try_into().unwrap(),
         ..Default::default()
     });
     seed(&mut app, 0).unwrap();
+    backend.install(&mut app);
     let founder = app.world().resource::<EcologyState>().plants()[&1];
     app.world_mut()
         .resource_scope(|w, mut store: Mut<ChunkStore>| {

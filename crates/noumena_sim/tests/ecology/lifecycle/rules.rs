@@ -95,3 +95,69 @@ fn a_replacement_suppresses_exactly_its_original_phase() {
         assert_eq!(after.animals()[&animal_id] == a, phase == "animals");
     }
 }
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Backend {
+    Legacy,
+    Native,
+    Wasm,
+}
+impl Backend {
+    pub(crate) const ALL: [Self; 3] = [Self::Legacy, Self::Native, Self::Wasm];
+
+    pub(crate) fn install(self, app: &mut App) {
+        use noumena_mod_host::{
+            package::Phase,
+            runtime::{PackageRule, Runtime},
+        };
+        use noumena_sim::{ModPlugin, base_packages, install_mods};
+        let base = match self {
+            Self::Legacy => return,
+            Self::Native => PackageRule::Native(Box::new(noumena_base_rules::BaseRules)),
+            Self::Wasm => wasm::rule(),
+        };
+        app.add_plugins(ModPlugin);
+        let shipped = base_packages(&[]).unwrap();
+        // Give both backends the same profile the v0.2 fixture selected. The drop fixture
+        // deliberately slows regrowth to keep the final bite observable.
+        let package = shipped.package("noumena.base").unwrap();
+        let path = "data/ecology.toml";
+        let source = std::str::from_utf8(package.file(path).unwrap()).unwrap();
+        let cfg = app.world().resource::<EcologyConfig>();
+        let profile = source
+            .replace(
+                "plant_interval = 64",
+                &format!("plant_interval = {}", cfg.plant_interval),
+            )
+            .replace(
+                "growth_ticks = 4",
+                &format!("growth_ticks = {}", cfg.growth_ticks),
+            )
+            .replace(
+                "mature_biomass = 32",
+                &format!("mature_biomass = {}", cfg.mature_biomass),
+            )
+            .replace("lifespan = 6144", &format!("lifespan = {}", cfg.lifespan));
+        let files = package
+            .files()
+            .map(|(name, bytes)| {
+                if name == path {
+                    (name, profile.as_bytes())
+                } else {
+                    (name, bytes)
+                }
+            })
+            .collect::<Vec<_>>();
+        let set = PackageSet::with_embedded(&files, &[]).unwrap();
+        let runtime = Runtime::new(
+            vec![("noumena.base".into(), base)],
+            vec![
+                ("noumena.base:plants".into(), Phase::Plants),
+                ("noumena.base:animals".into(), Phase::Animals),
+            ],
+        )
+        .unwrap();
+        let faults = install_mods(app.world_mut(), runtime, std::sync::Arc::new(set)).unwrap();
+        assert!(faults.is_empty(), "{faults:?}");
+    }
+}
