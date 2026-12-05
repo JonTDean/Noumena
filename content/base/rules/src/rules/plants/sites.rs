@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 #[derive(Default)]
 pub(super) struct Sites {
-    occupied: BTreeSet<Coord>,
+    occupied: super::Tiles,
     density: BTreeMap<Chunk, usize>,
 }
 

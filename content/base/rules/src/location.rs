@@ -1,6 +1,6 @@
 use crate::profile::GrassProfile;
 use noumena_mod_sdk::{Chunk, Coord, EntityId};
-use xxhash_rust::xxh3::Xxh3;
+use xxhash_rust::xxh3::xxh3_64;
 
 /// Tile coordinates map to 32 x 32 x 16 chunks in the public terrain format.
 pub fn chunk(p: Coord) -> Chunk {
@@ -12,13 +12,17 @@ pub fn chunk(p: Coord) -> Chunk {
 }
 
 fn rank(label: &[u8], seed: u64, point: [i32; 3]) -> u64 {
-    let mut hash = Xxh3::new();
-    hash.update(label);
-    hash.update(&seed.to_le_bytes());
+    // The two domain tags fit beside the seed and three coordinates in a single short input.
+    let mut input = [0; b"grazer-wander".len() + 8 + 12];
+    let mut end = label.len();
+    input[..end].copy_from_slice(label);
+    input[end..end + 8].copy_from_slice(&seed.to_le_bytes());
+    end += 8;
     for axis in point {
-        hash.update(&axis.to_le_bytes());
+        input[end..end + 4].copy_from_slice(&axis.to_le_bytes());
+        end += 4;
     }
-    hash.digest()
+    xxh3_64(&input[..end])
 }
 
 /// The v0.2 wandering direction roll, keyed by the public world seed, entity, tile and tick.
