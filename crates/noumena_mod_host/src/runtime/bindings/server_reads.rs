@@ -1,5 +1,5 @@
 use super::{
-    InvocationData,
+    InvocationData, Refusal,
     server_services::register_services,
     wit::{WitBatch, WitContext, WitDefinition, WitDefinitionKey, WitQuery, WitWorldInfo, sizes},
 };
@@ -27,7 +27,7 @@ pub fn register_reads<H: InvocationHost + 'static>(
                 tick: ctx.tick,
             })
         })();
-        Ok((cx.data_mut().map_read_result(res),))
+        Ok((cx.data_mut().map_read_result(res)?,))
     })
     .map_err(link_err)?;
 
@@ -38,14 +38,14 @@ pub fn register_reads<H: InvocationHost + 'static>(
             data.charge_bytes(sizes::WORLD_INFO)?;
             Ok(data.host_ref()?.world()?.into())
         })();
-        Ok((cx.data_mut().map_read_result(res),))
+        Ok((cx.data_mut().map_read_result(res)?,))
     })
     .map_err(link_err)?;
 
     inst.func_wrap(
         "definitions",
         |mut cx, (keys,): (WasmList<WitDefinitionKey>,)| {
-            let res = (|| -> HostResult<Vec<Option<WitDefinition>>> {
+            let res = (|| -> Result<Vec<Option<WitDefinition>>, Refusal> {
                 cx.data_mut().begin_plan_read()?;
                 checks::definition_count(keys.len())?;
                 cx.data_mut()
@@ -63,7 +63,7 @@ pub fn register_reads<H: InvocationHost + 'static>(
                 cx.data_mut().charge_bytes(out_bytes)?;
                 Ok(defs.into_iter().map(|d| d.map(Into::into)).collect())
             })();
-            Ok((cx.data_mut().map_read_result(res),))
+            Ok((cx.data_mut().map_read_result(res)?,))
         },
     )
     .map_err(link_err)?;
@@ -93,7 +93,7 @@ pub fn register_reads<H: InvocationHost + 'static>(
                 next: batch.next.map(EntityId::get),
             })
         })();
-        Ok((cx.data_mut().map_read_result(res),))
+        Ok((cx.data_mut().map_read_result(res)?,))
     })
     .map_err(link_err)?;
 
@@ -103,7 +103,7 @@ pub fn register_reads<H: InvocationHost + 'static>(
 fn lift_keys<H: InvocationHost + 'static>(
     cx: &mut StoreContextMut<'_, InvocationData<H>>,
     keys: &WasmList<WitDefinitionKey>,
-) -> HostResult<Vec<DefinitionKey>> {
+) -> Result<Vec<DefinitionKey>, Refusal> {
     let raw: Vec<WitDefinitionKey> = keys
         .iter(&mut *cx)
         .map_err(lift_err)?
@@ -123,19 +123,51 @@ fn lift_keys<H: InvocationHost + 'static>(
     Ok(decoded)
 }
 
-/// A guest value that could not be lifted: over the call's transfer allowance, out of host
-/// memory, or malformed.
-pub(super) fn lift_err(err: wasmtime::Error) -> HostError {
+/// A guest value that could not be lifted: over the call's transfer allowance or malformed, the
+/// guest's fault; out of host memory, the engine's own failure.
+pub(super) fn lift_err(err: wasmtime::Error) -> Refusal {
     let code = if matches!(err.downcast_ref(), Some(Trap::HostcallFuelExhausted)) {
         FaultCode::Limit
     } else if err.is::<OutOfMemory>() {
-        FaultCode::Memory
+        return Refusal::Engine(err);
     } else {
         FaultCode::Malformed
     };
-    HostError::new(code, bounded_text(&err))
+    Refusal::Fault(HostError::new(code, bounded_text(&err)))
 }
 
 pub(super) fn link_err(err: wasmtime::Error) -> HostError {
     HostError::new(FaultCode::Incompatible, bounded_text(&err))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_engines_own_failure_to_lift_traps_and_latches_nothing() {
+        let mut data = InvocationData::<()>::empty();
+        let oom = || lift_err(OutOfMemory::new(64).into());
+        let read = data.map_read_result::<()>(Err(oom()));
+        let write = data.map_write_result::<()>(Err(oom()));
+        for (name, lowered) in [("read", read), ("write", write)] {
+            let trap = lowered.expect_err(name);
+            assert!(trap.is::<OutOfMemory>(), "{name}: {trap}");
+        }
+        assert_eq!(data.latched_fault, None);
+    }
+
+    #[test]
+    fn a_guest_value_too_large_or_malformed_to_lift_is_the_guests_latched_fault() {
+        let cases = [
+            (Trap::HostcallFuelExhausted.into(), FaultCode::Limit),
+            (wasmtime::Error::msg("invalid utf-8"), FaultCode::Malformed),
+        ];
+        for (error, code) in cases {
+            let mut data = InvocationData::<()>::empty();
+            let lowered = data.map_read_result::<()>(Err(lift_err(error)));
+            assert!(matches!(lowered, Ok(Err(_))), "{code:?}: an error value");
+            assert_eq!(data.latched_fault.map(|fault| fault.code), Some(code));
+        }
+    }
 }

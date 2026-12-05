@@ -44,7 +44,7 @@ pub fn build_server_linker<H: InvocationHost + 'static>(
                 spawned: receipt.spawned.into_iter().map(|id| id.get()).collect(),
             })
         })();
-        Ok((cx.data_mut().map_write_result(res),))
+        Ok((cx.data_mut().map_write_result(res)?,))
     })
     .map_err(link_err)?;
 
@@ -67,7 +67,7 @@ pub fn build_server_linker<H: InvocationHost + 'static>(
                 }
                 cx.data_mut().host_mut()?.submit_migration(&list)
             })();
-            Ok((cx.data_mut().map_write_result(res),))
+            Ok((cx.data_mut().map_write_result(res)?,))
         },
     )
     .map_err(link_err)?;

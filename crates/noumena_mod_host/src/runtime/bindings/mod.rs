@@ -7,6 +7,23 @@ use super::limits::{CallBudget, SandboxLimiter};
 use noumena_mod_sdk::{Chunk, FaultCode, HostError, HostResult, schema::Draw};
 use wit::WitHostError;
 
+/// Why an import refused. A fault reaches the guest as an error value. The engine's own failure,
+/// such as running out of memory lifting a guest value, depends on the machine, so it traps
+/// instead: no guest can act on it, and the classifier knows it by its error.
+pub(crate) enum Refusal {
+    Fault(HostError),
+    Engine(wasmtime::Error),
+}
+
+impl From<HostError> for Refusal {
+    fn from(fault: HostError) -> Self {
+        Self::Fault(fault)
+    }
+}
+
+/// An import's result as the guest receives it, or the trap that ends the guest.
+pub(crate) type Lowered<T> = wasmtime::Result<Result<T, WitHostError>>;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PhaseKind {
     Inactive,
@@ -129,17 +146,33 @@ impl<H> InvocationData<H> {
         }
     }
 
-    pub fn map_read_result<T>(&mut self, res: HostResult<T>) -> Result<T, WitHostError> {
-        res.map_err(|err| {
-            if err.code != FaultCode::Unavailable {
-                self.latch_fault(err.clone());
-            }
-            err.into()
-        })
+    /// A read's result for the guest: a fault, latched unless only unavailable, as an error
+    /// value; the engine's own failure as a trap.
+    pub(crate) fn map_read_result<T>(&mut self, res: Result<T, impl Into<Refusal>>) -> Lowered<T> {
+        self.lowered(res, |fault| fault.code != FaultCode::Unavailable)
     }
 
-    pub fn map_write_result<T>(&mut self, res: HostResult<T>) -> Result<T, WitHostError> {
-        res.map_err(|err| self.latch_fault(err).into())
+    /// A write's result for the guest: a fault, always latched, as an error value; the engine's
+    /// own failure as a trap.
+    pub(crate) fn map_write_result<T>(&mut self, res: Result<T, impl Into<Refusal>>) -> Lowered<T> {
+        self.lowered(res, |_| true)
+    }
+
+    fn lowered<T>(
+        &mut self,
+        res: Result<T, impl Into<Refusal>>,
+        latched: fn(&HostError) -> bool,
+    ) -> Lowered<T> {
+        match res.map_err(Into::into) {
+            Ok(value) => Ok(Ok(value)),
+            Err(Refusal::Engine(error)) => Err(error),
+            Err(Refusal::Fault(fault)) => {
+                if latched(&fault) {
+                    self.latch_fault(fault.clone());
+                }
+                Ok(Err(fault.into()))
+            }
+        }
     }
 
     pub fn host_ref(&mut self) -> HostResult<&H> {

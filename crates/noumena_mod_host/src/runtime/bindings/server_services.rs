@@ -1,5 +1,5 @@
 use super::{
-    InvocationData,
+    InvocationData, Refusal,
     server_reads::{lift_err, link_err},
     wit::{
         WitBatch, WitCoord, WitEvent, WitEventQuery, WitHostError, WitMembership, WitPathOutcome,
@@ -33,12 +33,12 @@ pub fn register_services<H: InvocationHost + 'static>(
             data.charge_bytes(out_bytes)?;
             Ok(events.into_iter().map(Into::into).collect())
         })();
-        Ok((cx.data_mut().map_read_result(res),))
+        Ok((cx.data_mut().map_read_result(res)?,))
     })
     .map_err(link_err)?;
 
     inst.func_wrap("terrain", |mut cx, (positions,): (WasmList<WitCoord>,)| {
-        let res = (|| -> HostResult<Vec<u32>> {
+        let res = (|| -> Result<Vec<u32>, Refusal> {
             cx.data_mut().begin_full_read()?;
             checks::terrain_count(positions.len())?;
             cx.data_mut().charge_bytes(positions.len() * sizes::COORD)?;
@@ -46,19 +46,19 @@ pub fn register_services<H: InvocationHost + 'static>(
                 .iter(&mut cx)
                 .map_err(lift_err)?
                 .map(|r| r.map(Coord::from).map_err(lift_err))
-                .collect::<HostResult<_>>()?;
+                .collect::<Result<_, Refusal>>()?;
             let tiles = cx.data_mut().host_ref()?.terrain(&coords)?;
             cx.data_mut().charge_bytes(tiles.len() * sizes::TILE)?;
             Ok(tiles)
         })();
-        Ok((cx.data_mut().map_read_result(res),))
+        Ok((cx.data_mut().map_read_result(res)?,))
     })
     .map_err(link_err)?;
 
     inst.func_wrap(
         "spatial",
         |mut cx, (requests,): (WasmList<WitSpatialQuery>,)| {
-            let res = (|| -> HostResult<Vec<WitBatch>> {
+            let res = (|| -> Result<Vec<WitBatch>, Refusal> {
                 cx.data_mut().begin_full_read()?;
                 checks::spatial_count(requests.len())?;
                 cx.data_mut()
@@ -96,7 +96,7 @@ pub fn register_services<H: InvocationHost + 'static>(
                     })
                     .collect())
             })();
-            Ok((cx.data_mut().map_read_result(res),))
+            Ok((cx.data_mut().map_read_result(res)?,))
         },
     )
     .map_err(link_err)?;
@@ -104,7 +104,7 @@ pub fn register_services<H: InvocationHost + 'static>(
     inst.func_wrap(
         "paths",
         |mut cx, (requests,): (WasmList<WitPathRequest>,)| {
-            let res = (|| -> HostResult<Vec<WitPathOutcome>> {
+            let res = (|| -> Result<Vec<WitPathOutcome>, Refusal> {
                 cx.data_mut().begin_full_read()?;
                 checks::path_count(requests.len())?;
                 cx.data_mut()
@@ -127,7 +127,7 @@ pub fn register_services<H: InvocationHost + 'static>(
                 cx.data_mut().charge_bytes(out_bytes)?;
                 Ok(outcomes.into_iter().map(Into::into).collect())
             })();
-            Ok((cx.data_mut().map_read_result(res),))
+            Ok((cx.data_mut().map_read_result(res)?,))
         },
     )
     .map_err(link_err)?;
@@ -141,7 +141,7 @@ pub fn register_services<H: InvocationHost + 'static>(
                 data.charge_bytes(sizes::RANDOM)?;
                 data.host_ref()?.random(stream, counter)
             })();
-            Ok((cx.data_mut().map_read_result(res),))
+            Ok((cx.data_mut().map_read_result(res)?,))
         },
     )
     .map_err(link_err)?;
