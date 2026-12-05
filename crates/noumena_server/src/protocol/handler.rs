@@ -49,10 +49,15 @@ pub(super) fn handle(world: &mut World, tx: &Sender<ServerMessage>, message: Cli
         } => {
             let result = crate::reload_packages(world, Some(expected_content));
             let accepted = result.is_ok();
-            let _ = tx.send(ServerMessage::ReloadResult { request, result });
+            let baseline_follows = accepted && refresh_view;
+            let _ = tx.send(ServerMessage::ReloadResult {
+                request,
+                result,
+                baseline_follows,
+            });
             if accepted {
                 world.resource_mut::<Stream>().reset_status = true;
-                if refresh_view {
+                if baseline_follows {
                     refresh_view_baseline(world, tx);
                 }
             }

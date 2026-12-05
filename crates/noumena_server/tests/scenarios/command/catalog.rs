@@ -17,6 +17,7 @@ fn unseeded_protocol_requires_external_packages_to_be_mounted_first() {
     .unwrap();
     let mut config = super::support::config();
     config.mod_paths.push(dir.path().into());
+    config.speed = noumena_sim::SimSpeed::X1;
     for mounted in [false, true] {
         let mut app = if mounted {
             build_fresh_server_app(&config).unwrap()
@@ -41,4 +42,33 @@ fn unseeded_protocol_requires_external_packages_to_be_mounted_first() {
             );
         }
     }
+}
+
+#[cfg(debug_assertions)]
+#[test]
+fn reload_with_explicit_refresh_announces_its_following_baseline() {
+    use noumena_server::{ClientMessage, ReloadRequestId, add_protocol, build_fresh_server_app};
+    use std::sync::mpsc;
+    let mut app = build_fresh_server_app(&super::support::config()).unwrap();
+    let (command, input) = mpsc::channel();
+    let (output, replies) = mpsc::channel();
+    add_protocol(&mut app, input, output);
+    let ServerMessage::WorldReset { content, .. } = replies.try_recv().unwrap() else {
+        panic!("missing initial world");
+    };
+    let request = ReloadRequestId::allocate();
+    command
+        .send(ClientMessage::ReloadMods {
+            request,
+            expected_content: content,
+            refresh_view: true,
+        })
+        .unwrap();
+    app.update();
+    assert!(
+        matches!(replies.try_recv().unwrap(), ServerMessage::ReloadResult { request: id, result: Ok(done), baseline_follows: true } if id == request && done.content == content)
+    );
+    assert!(
+        matches!(replies.try_recv().unwrap(), ServerMessage::WorldReset { content: actual, .. } if actual == content)
+    );
 }

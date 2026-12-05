@@ -24,6 +24,16 @@ fn page(x: i32, z: i32, serial: u64, ids: &[u64]) -> EcologyPage {
     }
 }
 
+fn reset(material: &str) -> ServerMessage {
+    ServerMessage::WorldReset {
+        content: noumena_sim::base_packages(&[]).unwrap().content_identity(),
+        seed: 0,
+        config: Default::default(),
+        materials: vec![material.into()],
+        view: None,
+    }
+}
+
 fn layers(app: &mut App) -> Vec<(i32, i32, usize)> {
     let world = app.world_mut();
     let mut q = world.query_filtered::<(&Mesh2d, &Transform), With<LifeBatch>>();
@@ -92,13 +102,7 @@ fn atomic_replacement_moves_unique_ids_and_clears_departures() {
 #[test]
 fn life_obeys_level_exit_and_palette_acceptance() {
     let mut app = view_app(5, [0, 0], [64, 32]);
-    let reset = |material: &str| ServerMessage::WorldReset {
-        content: noumena_sim::base_packages(&[]).unwrap().content_identity(),
-        seed: 0,
-        config: Default::default(),
-        materials: vec![material.into()],
-        view: None,
-    };
+
     deliver(
         &mut app,
         vec![
@@ -143,6 +147,7 @@ fn package_mismatch_rejects_the_announcement_and_following_ecology() {
         },
         ServerMessage::ReloadResult {
             request: noumena_server::ReloadRequestId::allocate(),
+            baseline_follows: false,
             result: Ok(noumena_server::Reloaded {
                 tick: 42,
                 content: 0,
@@ -175,4 +180,29 @@ fn package_mismatch_rejects_the_announcement_and_following_ecology() {
                 .contains("package mismatch")
         );
     }
+}
+
+#[test]
+fn rematched_content_waits_for_a_fresh_baseline_before_forwarding_pages() {
+    use noumena_client::ServerMessages;
+    let mut app = view_app(5, [0, 0], [32, 32]);
+    let reload = |content| ServerMessage::ReloadResult {
+        request: noumena_server::ReloadRequestId::allocate(),
+        baseline_follows: false,
+        result: Ok(noumena_server::Reloaded { content, tick: 9 }),
+    };
+    let base = noumena_sim::base_packages(&[]).unwrap().content_identity();
+    let terrain = full(coord(0, 5), 5, open());
+    let ecology = ServerMessage::EcologyPage(page(0, 5, 1, &[19]));
+    app.world_mut().resource_mut::<ServerMessages>().0 = vec![
+        reload(base ^ 1),
+        reload(base),
+        terrain.clone(),
+        ecology.clone(),
+    ];
+    app.update();
+    let received = &app.world().resource::<ServerMessages>().0;
+    assert!(!received.contains(&ecology) && !received.contains(&terrain));
+    deliver(&mut app, vec![reset("noumena.base:air"), terrain, ecology]);
+    assert_eq!(layers(&mut app).len(), 1);
 }

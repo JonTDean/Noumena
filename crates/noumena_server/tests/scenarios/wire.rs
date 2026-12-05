@@ -11,6 +11,7 @@ fn protocol_round_trips_all_messages() {
     let coord = ChunkCoord(IVec3::new(1, 2, 0));
     let request = noumena_server::ReloadRequestId::allocate();
     let client = [
+        ClientMessage::RefreshView,
         ClientMessage::ReloadMods {
             request,
             expected_content: u128::MAX,
@@ -40,6 +41,7 @@ fn protocol_round_trips_all_messages() {
         ServerMessage::ReloadResult {
             request,
             result: Err("stale".into()),
+            baseline_follows: false,
         },
         ServerMessage::ChunkSlice {
             coord,
@@ -176,6 +178,7 @@ fn mismatched_client_reload_keeps_the_paused_server_hash() {
             ServerMessage::ReloadResult {
                 request: id,
                 result: Err(e),
+                baseline_follows: false,
             } if id == request => Some(e),
             _ => None,
         })

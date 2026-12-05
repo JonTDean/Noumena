@@ -98,6 +98,8 @@ pub enum ServerMessage {
     ReloadResult {
         request: ReloadRequestId,
         result: Result<crate::Reloaded, String>,
+        /// The server will send WorldReset immediately after this reply.
+        baseline_follows: bool,
     },
 }
 

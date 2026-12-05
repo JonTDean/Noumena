@@ -60,6 +60,8 @@ impl Default for ServerConfig {
 }
 
 /// Builds an unseeded simulation for loading a save or explicitly initialized test scenarios.
+/// Mount external packages or load the save before adding the protocol. For a new colony with
+/// configured packages, use [`build_fresh_server_app`].
 ///
 /// # Panics
 /// If `config.world` is invalid; validate it first.

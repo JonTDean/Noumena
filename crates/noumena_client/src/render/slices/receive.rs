@@ -26,7 +26,6 @@ pub(in crate::render) fn receive_slices(
     let received = std::mem::take(&mut messages.0);
     messages.0.reserve(received.len());
     for message in received {
-        let matched = mods.matched();
         match mods.admit(&message, status.reborrow()) {
             Ok(false) => continue,
             Err(error) => {
@@ -42,9 +41,11 @@ pub(in crate::render) fn receive_slices(
             Ok(true) => {
                 match &message {
                     ServerMessage::WorldReset { .. } => needs_baseline = false,
-                    ServerMessage::ReloadResult { result: Ok(_), .. } if !matched => {
-                        needs_baseline = true
-                    }
+                    ServerMessage::ReloadResult {
+                        result: Ok(_),
+                        baseline_follows,
+                        ..
+                    } if !mods.view_ready() => needs_baseline = !baseline_follows,
                     _ => {}
                 }
                 if let Some(render) = &mut renderer

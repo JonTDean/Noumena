@@ -152,7 +152,9 @@ fn unrelated_rejection_before_staged_reload_retains_guest_and_subscription() {
     let replies: Vec<_> = messages
         .iter()
         .filter_map(|m| match m {
-            ServerMessage::ReloadResult { request, result } => Some((*request, result.is_ok())),
+            ServerMessage::ReloadResult {
+                request, result, ..
+            } => Some((*request, result.is_ok())),
             _ => None,
         })
         .collect();

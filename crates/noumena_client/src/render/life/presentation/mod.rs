@@ -67,7 +67,7 @@ pub(crate) struct ClientMods {
     paths: Vec<PathBuf>,
     active: Result<Presentation, String>,
     staged: Option<(ReloadRequestId, Presentation)>,
-    matched: bool,
+    view_ready: bool,
 }
 
 impl Default for ClientMods {
@@ -75,7 +75,7 @@ impl Default for ClientMods {
         // A standalone renderer starts with the shipped catalog. Connected clients wait for
         // the server announcement before accepting any public snapshots.
         Self {
-            matched: true,
+            view_ready: true,
             ..Self::configured(Vec::new())
         }
     }
@@ -87,24 +87,25 @@ impl ClientMods {
             active: Presentation::open(&paths),
             paths,
             staged: None,
-            matched: false,
+            view_ready: false,
         }
     }
 
     pub(crate) fn current(&self) -> Option<&Presentation> {
-        self.matched.then(|| self.active.as_ref().ok()).flatten()
+        self.view_ready.then(|| self.active.as_ref().ok()).flatten()
     }
 
-    fn accept_content(&mut self, server: u128) -> Result<(), String> {
-        self.matched = false;
-        let client = self.active.as_ref().map_err(Clone::clone)?.content;
-        if server != client {
-            return Err(format!(
-                "package mismatch: client {client:032x}, server {server:032x}; check the selected mod paths"
-            ));
-        }
-        self.matched = true;
-        Ok(())
+    fn check_content(&mut self, server: u128) -> Result<(), String> {
+        let reason = match &self.active {
+            Ok(catalog) if catalog.content == server => return Ok(()),
+            Ok(catalog) => format!(
+                "package mismatch: client {:032x}, server {server:032x}; check the selected mod paths",
+                catalog.content
+            ),
+            Err(error) => error.clone(),
+        };
+        self.view_ready = false;
+        Err(reason)
     }
 
     fn stage(&mut self, server: &LocalServerHandle) -> Result<(), String> {
@@ -127,8 +128,8 @@ impl ClientMods {
         Ok(())
     }
 
-    pub(crate) fn matched(&self) -> bool {
-        self.matched
+    pub(crate) fn view_ready(&self) -> bool {
+        self.view_ready
     }
 
     /// Apply this notification before looking at any later announcement or page in the batch.
@@ -138,8 +139,13 @@ impl ClientMods {
         mut status: Mut<ClientModStatus>,
     ) -> Result<bool, String> {
         match message {
-            ServerMessage::WorldReset { content, .. } => self.accept_content(*content)?,
-            ServerMessage::ReloadResult { request, result } => {
+            ServerMessage::WorldReset { content, .. } => {
+                self.check_content(*content)?;
+                self.view_ready = true;
+            }
+            ServerMessage::ReloadResult {
+                request, result, ..
+            } => {
                 let staged = self.staged.take_if(|(id, _)| id == request);
                 match result {
                     Ok(done) => {
@@ -148,7 +154,7 @@ impl ClientMods {
                         {
                             self.active = Ok(candidate);
                         }
-                        self.accept_content(done.content)?;
+                        self.check_content(done.content)?;
                         status.0 = format!("Reloaded packages at tick {}", done.tick);
                     }
                     Err(error) => status.0 = format!("Reload rejected: {error}"),
@@ -157,7 +163,7 @@ impl ClientMods {
             ServerMessage::CommandRejected(error) => status.0.clone_from(error),
             ServerMessage::ChunkSlice { .. }
             | ServerMessage::SliceDelta { .. }
-            | ServerMessage::EcologyPage(_) => return Ok(self.matched),
+            | ServerMessage::EcologyPage(_) => return Ok(self.view_ready),
             _ => {}
         }
         Ok(true)
