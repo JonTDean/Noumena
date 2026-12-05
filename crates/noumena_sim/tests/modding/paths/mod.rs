@@ -164,3 +164,60 @@ fn paths_find_what_the_engine_map_does_over_the_terrain_the_batch_leaves() {
     assert_eq!(open[4], PathOutcome::Unreachable);
     assert_eq!(walled[0], PathOutcome::Unreachable);
 }
+
+#[test]
+fn directed_drop_edges_use_staged_geometry_and_recheck_warm_footprints() {
+    use noumena_mod_sdk::{EdgeMask, FaultCode, NeighborRequest};
+    let high = IVec3::new(8, 6, 6);
+    let landing = IVec3::new(9, 6, 2);
+    let walker = Walker {
+        footprint: vec![chunk(high)],
+        undeclared: vec!["t.m:graze"],
+        ..Default::default()
+    };
+    let mut app = app(walker.clone());
+    let material = tile(&mut app, high).material();
+    let min = IVec3::new(7, 5, 1);
+    let max = IVec3::new(11, 8, 8);
+    let volume = (min.z..max.z)
+        .flat_map(|z| {
+            (min.y..max.y).flat_map(move |y| (min.x..max.x).map(move |x| IVec3::new(x, y, z)))
+        })
+        .collect::<Vec<_>>();
+    let shaft = (3..=6).map(|z| IVec3::new(9, 6, z)).collect::<Vec<_>>();
+    let mut forward = EdgeMask::default();
+    assert!(forward.insert(coord(high), coord(landing)));
+    let bounds = Bounds {
+        min: coord(min),
+        max: coord(max),
+    };
+    let edge = |p| NeighborRequest {
+        bounds,
+        start: coord(p),
+    };
+    let read = Step::Neighbors(vec![
+        (edge(high), forward),
+        (edge(landing), EdgeMask::default()),
+    ]);
+    *walker.script.lock().unwrap() = [
+        (
+            (1, "t.m:far"),
+            vec![
+                writes(material, Shape::Solid, &volume),
+                writes(material, Shape::Floor, &[high, landing]),
+                writes(material, Shape::Open, &shaft),
+                read.clone(),
+            ],
+        ),
+        ((1, "t.m:sow"), vec![read.clone()]),
+        ((1, "t.m:graze"), vec![read]),
+    ]
+    .into();
+    ticks(&mut app, 1);
+    assert_eq!(status(&app, "t.m:far"), Some(SystemStatus::Enabled));
+    assert_eq!(status(&app, "t.m:sow"), Some(SystemStatus::Enabled));
+    assert_eq!(
+        status(&app, "t.m:graze"),
+        crate::disabled(FaultCode::Footprint, 1)
+    );
+}

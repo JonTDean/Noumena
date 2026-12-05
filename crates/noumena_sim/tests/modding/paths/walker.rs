@@ -13,6 +13,7 @@ use std::sync::{Arc, Mutex};
 pub enum Step {
     Write(Vec<(Coord, u32)>),
     Paths(Vec<PathRequest>),
+    Neighbors(Vec<(noumena_mod_sdk::NeighborRequest, noumena_mod_sdk::EdgeMask)>),
 }
 
 /// The steps of each system at each tick, by tick and system.
@@ -64,6 +65,10 @@ impl Rule for Walker {
                     let edit =
                         |&(position, tile): &(Coord, u32)| Command::Terrain { position, tile };
                     host.submit(&writes.iter().map(edit).collect::<Vec<_>>())?;
+                }
+                Step::Neighbors(cases) => {
+                    let (requests, expected): (Vec<_>, Vec<_>) = cases.into_iter().unzip();
+                    assert_eq!(host.neighbors(&requests)?, expected);
                 }
                 Step::Paths(requests) => {
                     let outcomes = host.paths(&requests)?;

@@ -187,3 +187,12 @@ mod tests {
         assert!(world.contains_resource::<ChunkStore>() && world.contains_resource::<WorldGen>());
     }
 }
+
+impl ModStorage {
+    pub fn new(tick: u64) -> Self {
+        Self {
+            components: noumena_mod_host::storage::ComponentStore::new(),
+            events: noumena_mod_host::storage::EventLog::new(tick),
+        }
+    }
+}

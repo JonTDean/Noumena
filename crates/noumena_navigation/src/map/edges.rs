@@ -30,7 +30,8 @@ impl NavigationMap {
         found
     }
 
-    pub(crate) fn exits(&self, p: IVec3, mut visit: impl FnMut(IVec3)) {
+    /// Visits every legal outgoing edge from a standing tile in this snapshot.
+    pub fn exits(&self, p: IVec3, mut visit: impl FnMut(IVec3)) {
         if !self.is_walkable(p) {
             return;
         }

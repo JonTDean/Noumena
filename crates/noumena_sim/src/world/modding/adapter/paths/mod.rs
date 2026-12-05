@@ -107,6 +107,54 @@ impl EngineAdapter {
     /// against the footprint whether its map is held, kept or built.
     pub(super) fn find_paths(&self, requests: &[PathRequest]) -> HostResult<Vec<PathOutcome>> {
         checks::paths(requests)?;
+        self.with_maps(requests, |cache, map, request, domain, committed| {
+            let (start, goal) = (ivec(request.start), ivec(request.goal));
+            let search = (domain, start.to_array(), goal.to_array());
+            let searched = committed.then(|| cache.searched(&search)).flatten();
+            let searched = searched.unwrap_or_else(|| {
+                let searched = map.search(start, goal, request.max_nodes as usize);
+                let complete = matches!(searched.0, Ok(_) | Err(PathError::NoRoute));
+                if committed && complete && searched.1 > 0 {
+                    cache.remember(search, searched.clone());
+                }
+                searched
+            });
+            outcome(searched, request)
+        })
+    }
+
+    /// The already admitted map's direct outgoing edges. As with searches, check the whole
+    /// domain before reusing a cached map, and charge a logical miss even when physically warm.
+    pub(super) fn find_neighbors(
+        &self,
+        requests: &[noumena_mod_sdk::NeighborRequest],
+    ) -> HostResult<Vec<noumena_mod_sdk::EdgeMask>> {
+        checks::neighbor_count(requests.len())?;
+        let domains = requests
+            .iter()
+            .map(|r| PathRequest {
+                bounds: r.bounds,
+                start: r.start,
+                goal: r.start,
+                max_steps: 0,
+                max_nodes: 0,
+            })
+            .collect::<Vec<_>>();
+        self.with_maps(&domains, |_, map, request, _, _| {
+            let mut mask = noumena_mod_sdk::EdgeMask::default();
+            map.exits(ivec(request.start), |to| {
+                let represented = mask.insert(request.start, coord(to));
+                assert!(represented, "navigation edge outside its public mask");
+            });
+            mask
+        })
+    }
+
+    fn with_maps<T>(
+        &self,
+        requests: &[PathRequest],
+        mut visit: impl FnMut(&mut PathCache, &NavigationMap, &PathRequest, Domain, bool) -> T,
+    ) -> HostResult<Vec<T>> {
         let txn = self.open()?;
         let (Some(store), Some(footprints)) = (&self.terrain, &self.grant.footprints) else {
             return Self::unavailable("path search");
@@ -157,18 +205,7 @@ impl EngineAdapter {
                 Ok((map, committed))
             })?;
             let (map, committed) = admitted;
-            let (start, goal) = (ivec(request.start), ivec(request.goal));
-            let search = (domain, start.to_array(), goal.to_array());
-            let searched = committed.then(|| cache.searched(&search)).flatten();
-            let searched = searched.unwrap_or_else(|| {
-                let searched = map.search(start, goal, request.max_nodes as usize);
-                let complete = matches!(searched.0, Ok(_) | Err(PathError::NoRoute));
-                if committed && complete && searched.1 > 0 {
-                    cache.remember(search, searched.clone());
-                }
-                searched
-            });
-            outcomes.push(outcome(searched, request));
+            outcomes.push(visit(&mut cache, &map, request, domain, committed));
         }
         Ok(outcomes)
     }

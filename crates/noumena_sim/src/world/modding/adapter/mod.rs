@@ -46,15 +46,6 @@ pub struct ModStorage {
     pub events: EventLog,
 }
 
-impl ModStorage {
-    pub fn new(tick: u64) -> Self {
-        Self {
-            components: ComponentStore::new(),
-            events: EventLog::new(tick),
-        }
-    }
-}
-
 /// Engine containers leased to one pass, and the invocation staged over them.
 pub struct EngineAdapter {
     packages: Arc<PackageSet>,
@@ -147,6 +138,13 @@ impl Host for EngineAdapter {
         let mut ledger = Ledger::new(self.grant.caps, &self.spatial, &self.grant.session);
         let search = |query| native::spatial::spatial(ecology, txn, registry, query, &mut ledger);
         queries.iter().map(search).collect()
+    }
+
+    fn neighbors(
+        &self,
+        requests: &[noumena_mod_sdk::NeighborRequest],
+    ) -> HostResult<Vec<noumena_mod_sdk::EdgeMask>> {
+        self.find_neighbors(requests)
     }
 
     fn paths(&self, requests: &[PathRequest]) -> HostResult<Vec<PathOutcome>> {
