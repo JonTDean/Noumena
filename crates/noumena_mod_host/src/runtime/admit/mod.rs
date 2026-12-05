@@ -5,11 +5,10 @@ mod exports;
 
 pub(crate) use exports::{verify_client_exports, verify_server_exports};
 
-use crate::runtime::bounded_text;
+use crate::runtime::{bounded_text, machine_failure};
 use noumena_mod_sdk::{FaultCode, HostError, HostResult};
-use std::io;
 use wasmparser::{Validator, WasmFeatures};
-use wasmtime::{Engine, OutOfMemory, component::Component};
+use wasmtime::{Engine, component::Component};
 
 pub const MAX_COMPONENT_BYTES: usize = 16 << 20;
 
@@ -31,7 +30,7 @@ pub(crate) fn compile_checked_component(
     }
     Component::from_binary(engine, wasm_bytes).map_err(|err| {
         // The host could not reserve memory, such as a failed code mapping.
-        if err.is::<OutOfMemory>() || err.chain().any(|cause| cause.is::<io::Error>()) {
+        if machine_failure(&err) {
             return HostError::new(FaultCode::Memory, bounded_text(&err));
         }
         // Decided from the bytes, never from error text a guest's names can steer: a component

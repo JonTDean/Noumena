@@ -3,13 +3,13 @@ use super::{
     server_services::register_services,
     wit::{WitBatch, WitContext, WitDefinition, WitDefinitionKey, WitQuery, WitWorldInfo, sizes},
 };
-use crate::runtime::{bounded_text, slot::InvocationHost};
+use crate::runtime::{bounded_text, machine_failure, slot::InvocationHost};
 use noumena_mod_sdk::{
     ComponentId, EntityId, FaultCode, HostError, HostResult, Query, guest::checks,
     schema::DefinitionKey,
 };
 use wasmtime::{
-    OutOfMemory, StoreContextMut, Trap,
+    StoreContextMut, Trap,
     component::{LinkerInstance, WasmList},
 };
 
@@ -128,7 +128,7 @@ fn lift_keys<H: InvocationHost + 'static>(
 pub(super) fn lift_err(err: wasmtime::Error) -> Refusal {
     let code = if matches!(err.downcast_ref(), Some(Trap::HostcallFuelExhausted)) {
         FaultCode::Limit
-    } else if err.is::<OutOfMemory>() {
+    } else if machine_failure(&err) {
         return Refusal::Engine(err);
     } else {
         FaultCode::Malformed
@@ -143,6 +143,7 @@ pub(super) fn link_err(err: wasmtime::Error) -> HostError {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use wasmtime::OutOfMemory;
 
     #[test]
     fn the_engines_own_failure_to_lift_traps_and_latches_nothing() {
