@@ -93,3 +93,19 @@ fn grass_grazed_after_full_growth_carries_only_unspent_credit() {
     assert_eq!(plant.last_accounted, 136);
     assert_eq!(plant.species, SPECIES);
 }
+
+#[test]
+fn deadlines_and_wander_keep_the_seeded_v0_2_phases() {
+    use noumena_base_rules::wander;
+    use noumena_mod_sdk::EntityId;
+    let grass = GrassProfile::read(&shipped(GRASS)).unwrap();
+    let home = Coord { x: 33, y: 65, z: 5 };
+    assert_eq!(grass.deadline(home, 42, 0), 57);
+    assert_eq!(grass.deadline(home, 42, 57), 121);
+    assert_eq!(grass.deadline(home, 42, u64::MAX - 1), u64::MAX);
+    let at = Coord { x: 31, ..home };
+    assert_eq!(
+        wander(42, EntityId::new(17).unwrap(), at, 63),
+        0xa584_dd16_51a3_e0b3
+    );
+}

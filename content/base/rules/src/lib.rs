@@ -3,4 +3,6 @@
 //! parameters, so a species of any package that names a base profile follows the same rules.
 mod grass;
 mod grazer;
+mod location;
 pub mod profile;
+pub use location::{chunk, wander};

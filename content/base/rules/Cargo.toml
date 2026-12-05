@@ -12,6 +12,7 @@ description = "The base game's ecology rules, on the public mod API only"
 workspace = true
 
 [dependencies]
+xxhash-rust.workspace = true
 noumena_mod_sdk = { path = "../../../crates/noumena_mod_sdk" }
 
 [dev-dependencies]
