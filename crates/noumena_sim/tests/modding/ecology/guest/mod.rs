@@ -1,8 +1,9 @@
 //! A real guest, a WASM component, through the engine's adapter: in one batch it moves, clears
 //! and sows base plants, sows a plant of `t.m`'s own species, spawns a generic record and an
-//! animal of its own species and moves a base animal, its spawns taking the next IDs of the one
-//! space ecology records and mod entities share; then it reads back its own species' staged
-//! plants and the base animals on the tile it moved one to, and keeps what it found.
+//! animal of its own species and moves a base animal onto another's tile, its spawns taking the
+//! next IDs of the one space ecology records and mod entities share; then it reads back its own
+//! species' staged plants and the base animals on that tile, committed and staged, and keeps
+//! what it found.
 mod engine;
 mod wat;
 
@@ -85,10 +86,10 @@ fn a_wasm_guest_writes_and_reads_mixed_records_through_the_adapter() {
     let species = |name| SpeciesId(id(set.registry(), name));
     let mut app = ecology_app();
     let ecology = app.world().resource::<EcologyState>();
-    // A plant moves onto the tile of one cleared, another is sown where it stood, a bracken
-    // takes a third plant's place and an animal walks onto it; a boar is born where the first
-    // plant stood, and a note is spawned. The fixture is seeded, so the plants a grazer due at
-    // tick 1 might eat are known: none of these.
+    // A plant moves onto the tile of one cleared, another is sown where it stood, and a bracken
+    // takes a third plant's place; a boar is born where the first plant stood, a note is
+    // spawned, and an animal walks onto another's tile. The fixture is seeded, so the plants a
+    // grazer due at tick 1 might eat are known: none of these; and neither animal is due.
     let [(moved, a), (cleared, b), (replaced, c)] = plants(ecology, 1);
     let away = Plant {
         position: b.position,
@@ -99,9 +100,16 @@ fn a_wasm_guest_writes_and_reads_mixed_records_through_the_adapter() {
         ..c
     };
     let not_due = |(_, animal): &(&u64, &Animal)| animal.next_update > 1;
-    let (&walker, animal) = ecology.animals().iter().find(not_due).expect("an animal");
+    let mut idle = ecology.animals().iter().filter(not_due);
+    let (&walker, animal) = idle.next().expect("an animal");
+    let elsewhere = |(_, other): &(&u64, &Animal)| other.position != animal.position;
+    let tile = idle
+        .find(elsewhere)
+        .expect("another animal elsewhere")
+        .1
+        .position;
     let walked = Animal {
-        position: c.position,
+        position: tile,
         ..*animal
     };
     let boar = Animal {
@@ -109,12 +117,15 @@ fn a_wasm_guest_writes_and_reads_mixed_records_through_the_adapter() {
         position: a.position,
         ..*animal
     };
-    // The animals on the bracken's tile as the guest's batch leaves them.
+    // The animals on that tile as the guest's batch leaves them: those there, committed, and
+    // the walker, staged.
     let mut there: BTreeMap<_, _> = (ecology.animals().iter())
-        .filter(|(_, animal)| animal.position == c.position)
+        .filter(|(_, animal)| animal.position == tile)
         .map(|(&id, animal)| (id, animal_payload(animal)))
         .collect();
+    assert!(!there.contains_key(&walker), "the walker starts elsewhere");
     there.insert(walker, animal_payload(&walked));
+    assert!(there.len() >= 2, "a committed animal beside the staged one");
     // The ecology has issued five IDs no record holds now, as of plants born and dead since
     // mods last ran: the guest's spawns take the IDs after them.
     let issued = ecology.last_id() + 5;
@@ -162,10 +173,7 @@ fn a_wasm_guest_writes_and_reads_mixed_records_through_the_adapter() {
     ])
     .expect("valid commands");
     let animals = component(ANIMAL).0;
-    install(
-        &mut app,
-        wat::writer(&commands, fern.0, animals, c.position),
-    );
+    install(&mut app, wat::writer(&commands, fern.0, animals, tile));
     let mut ecology = app.world_mut().resource_mut::<EcologyState>();
     ecology.reserve_through(issued);
     ticks(&mut app, 1);
@@ -176,8 +184,8 @@ fn a_wasm_guest_writes_and_reads_mixed_records_through_the_adapter() {
             "{system}"
         );
     }
-    // The spawns took the next four IDs; the guest read its bracken back as staged, and the
-    // walker on the bracken's tile.
+    // The spawns took the next four IDs; the guest read its bracken back as staged, and on the
+    // walker's new tile the animals there and the walker.
     let world = app.world();
     let state = world.resource::<ModRuntime>().state().package("t.m");
     let (ids, rest) = state.expect("state").split_at(32);
