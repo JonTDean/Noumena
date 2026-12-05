@@ -152,7 +152,12 @@ impl<H: InvocationHost + 'static> PreparedMod<H> {
         data.phase = phase;
 
         let call_res = call(guard.store_mut(), &instance);
+        let used = self.options.fuel - guard.store_mut().get_fuel().expect("fuel-enabled store");
         let mut data = guard.finish();
+        let memory = data.limiter.memory_bytes();
+        slot.as_ref()
+            .expect("returned host")
+            .observe(phase, &data.budget, Some((used, memory)));
         match call_res {
             Ok(status) => Ok((status, data)),
             Err(err) => {

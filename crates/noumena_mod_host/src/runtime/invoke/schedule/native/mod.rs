@@ -103,6 +103,7 @@ impl<H> NativeHost<'_, H> {
 fn call<H: InvocationHost, T>(
     slot: &mut HostSlot<H>,
     meta: InvocationMeta<'_>,
+    phase: crate::runtime::PhaseKind,
     input: usize,
     rule: impl FnOnce(&mut NativeHost<'_, H>) -> HostResult<T>,
     output: impl FnOnce(&T) -> usize,
@@ -125,21 +126,24 @@ fn call<H: InvocationHost, T>(
         Ok(outcome) => outcome,
         Err(_) => Err(HostError::new(FaultCode::Trap, "native rule panicked")),
     };
+    let mut budget = native.budget.into_inner();
     if let Some(fault) = native.latched.into_inner() {
+        native.host.observe(phase, &budget, None);
         return Err(meta.host_fault(fault));
     }
-    let mut budget = native.budget.into_inner();
     let published = |value: &T| {
         budget.charge_call()?;
         budget.charge_bytes(output(value))
     };
-    match outcome {
+    let result = match outcome {
         Ok(value) => match published(&value) {
             Ok(()) => Ok(value),
             Err(err) => Err(meta.host_fault(err)),
         },
         Err(err) => Err(meta.claimed_fault(err)),
-    }
+    };
+    native.host.observe(phase, &budget, None);
+    result
 }
 
 /// The bound a guest's `publish-state` applies.
@@ -156,7 +160,14 @@ pub(super) fn initialize<H: InvocationHost>(
     meta: InvocationMeta<'_>,
     rule: &(dyn Rule + Send + Sync),
 ) -> Result<Vec<u8>, Diagnostic> {
-    let state = call(slot, meta, 0, |h| rule.initialize(h), Vec::len)?;
+    let state = call(
+        slot,
+        meta,
+        crate::runtime::PhaseKind::Initialize,
+        0,
+        |h| rule.initialize(h),
+        Vec::len,
+    )?;
     checked_state(meta, state)
 }
 
@@ -171,7 +182,14 @@ pub(super) fn plan<H: InvocationHost>(
     check_input_state(meta, state)?;
     let input = meta.system.len() + state.len();
     let plan = |h: &mut NativeHost<'_, H>| rule.plan(&*h, meta.system, state);
-    let chunks = call(slot, meta, input, plan, |c| footprint_wire_len(c.len()))?;
+    let chunks = call(
+        slot,
+        meta,
+        crate::runtime::PhaseKind::Plan,
+        input,
+        plan,
+        |c| footprint_wire_len(c.len()),
+    )?;
     encode_footprint(&chunks).map_err(|err| meta.host_fault(err))?;
     Ok(chunks)
 }
@@ -186,6 +204,13 @@ pub(super) fn run<H: InvocationHost>(
     check_input_state(meta, state)?;
     let input = meta.system.len() + state.len();
     let run = |h: &mut NativeHost<'_, H>| rule.run(h, meta.system, state);
-    let state = call(slot, meta, input, run, Vec::len)?;
+    let state = call(
+        slot,
+        meta,
+        crate::runtime::PhaseKind::RunSystem,
+        input,
+        run,
+        Vec::len,
+    )?;
     checked_state(meta, state)
 }
