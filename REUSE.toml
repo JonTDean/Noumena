@@ -21,7 +21,7 @@ SPDX-FileCopyrightText = "2026 Noumena contributors"
 SPDX-License-Identifier = "AGPL-3.0-or-later WITH LicenseRef-Noumena-Mod-Exception"
 
 [[annotations]]
-path = ["crates/noumena_mod_sdk/**", "wit/api/**"]
+path = ["crates/noumena_mod_sdk/**", "wit/api/**", "content/mod-template/**"]
 precedence = "override"
 SPDX-FileCopyrightText = "2026 Noumena contributors"
 SPDX-License-Identifier = "MIT OR Apache-2.0"
