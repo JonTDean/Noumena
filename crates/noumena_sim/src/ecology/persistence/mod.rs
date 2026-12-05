@@ -1,7 +1,9 @@
 //! Conversion between the stable disk schema and the indexed live simulation.
 mod config;
 mod records;
+mod session;
 mod snapshot;
+pub use session::{restore_session, snapshot_session};
 pub use snapshot::snapshot;
 
 use super::{EcologyConfig, EcologyState, Habitat, RequestedView};

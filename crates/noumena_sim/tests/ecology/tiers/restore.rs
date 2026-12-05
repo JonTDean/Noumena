@@ -69,3 +69,42 @@ fn grazed_plant_can_cross_its_lifespan_before_the_next_mortality_batch() {
         );
     }
 }
+
+#[test]
+fn format_three_restores_registered_species_and_uses_schema_invariants() {
+    use noumena_sim::{
+        base_packages,
+        ecology::persistence::{restore_session, snapshot_session},
+    };
+    let mut app = garden(Default::default());
+    seed(&mut app, 0).unwrap();
+    let world = app.world();
+    let config = EcologyConfig::default();
+    let ecology = world.resource::<EcologyState>();
+    let set = base_packages(&[]).unwrap();
+    let mut data = snapshot_session(ecology, &config, RequestedView::default());
+    let first = data.plants.first_mut().unwrap();
+    first.biomass = 999;
+    let (restored, _, _) = restore_session(
+        data.clone(),
+        ecology.last_id(),
+        None,
+        set.registry(),
+        world.resource(),
+        7000,
+    )
+    .unwrap();
+    assert_eq!(restored.plants().values().next().unwrap().biomass, 999);
+    data.plants[0].species = set.registry().id("noumena.base:air").unwrap();
+    assert!(
+        restore_session(
+            data,
+            ecology.last_id(),
+            None,
+            set.registry(),
+            world.resource(),
+            7000
+        )
+        .is_err()
+    );
+}

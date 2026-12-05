@@ -1,7 +1,7 @@
 use super::*;
 use crate::ecology::{Animal, AnimalActivity, Plant, state::deadline};
 
-fn position(
+pub(super) fn position(
     state: &EcologyState,
     id: u64,
     pos: [i32; 3],
