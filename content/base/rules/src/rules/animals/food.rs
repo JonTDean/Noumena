@@ -1,8 +1,5 @@
 use super::super::records::{Edit, scan};
-use crate::{
-    chunk,
-    profile::{Catalog, GrazerProfile},
-};
+use crate::profile::Catalog;
 use noumena_mod_sdk::{
     Bounds, Chunk, ComponentId, Coord, EntityId, Host, HostResult,
     schema::{Activity, Animal, Plant},
@@ -14,7 +11,7 @@ use std::collections::{BTreeMap, BTreeSet};
 #[derive(Default)]
 pub(super) struct Food {
     pub plants: BTreeMap<EntityId, (ComponentId, Plant)>,
-    chunks: BTreeMap<Chunk, Vec<EntityId>>,
+    cells: BTreeMap<Chunk, Vec<(Coord, EntityId)>>,
     changed: BTreeSet<EntityId>,
 }
 impl Food {
@@ -26,33 +23,36 @@ impl Food {
                 && (p.next_update > tick || p.next_update == u64::MAX)
                 && c.grass.contains_key(&p.species.0)
             {
-                food.chunks.entry(chunk(p.position)).or_default().push(id);
+                food.cells
+                    .entry(cell(p.position))
+                    .or_default()
+                    .push((p.position, id));
                 food.plants.insert(id, (component, p));
             }
             Ok(())
         })?;
         Ok(food)
     }
-    pub fn candidates(&self, a: &Animal, profile: GrazerProfile, domain: Bounds) -> Vec<EntityId> {
+    pub fn candidates(&self, a: &Animal, radius: u8, domain: Bounds) -> Vec<EntityId> {
         let current = match a.activity {
             Activity::Seeking(id)
                 if self
                     .plants
                     .get(&id)
-                    .is_some_and(|(_, p)| p.biomass > 0 && domain.contains(p.position)) =>
+                    .is_some_and(|(_, p)| domain.contains(p.position)) =>
             {
                 Some(id)
             }
             _ => None,
         };
         let at = a.position;
-        let r = i32::from(profile.food_radius);
-        let lo = chunk(Coord {
+        let r = i32::from(radius);
+        let lo = cell(Coord {
             x: at.x.saturating_sub(r),
             y: at.y.saturating_sub(r),
             z: at.z.saturating_sub(r),
         });
-        let hi = chunk(Coord {
+        let hi = cell(Coord {
             x: at.x.saturating_add(r),
             y: at.y.saturating_add(r),
             z: at.z.saturating_add(r),
@@ -61,14 +61,14 @@ impl Food {
         for x in lo.x..=hi.x {
             for y in lo.y..=hi.y {
                 for z in lo.z..=hi.z {
-                    for &id in self.chunks.get(&Chunk { x, y, z }).into_iter().flatten() {
-                        let p = &self.plants[&id].1;
-                        if p.biomass == 0 || Some(id) == current || !domain.contains(p.position) {
+                    for &(position, id) in self.cells.get(&Chunk { x, y, z }).into_iter().flatten()
+                    {
+                        if Some(id) == current || !domain.contains(position) {
                             continue;
                         }
-                        let d = i64::from(p.position.x - at.x).pow(2)
-                            + i64::from(p.position.y - at.y).pow(2)
-                            + i64::from(p.position.z - at.z).pow(2);
+                        let d = i64::from(position.x - at.x).pow(2)
+                            + i64::from(position.y - at.y).pow(2)
+                            + i64::from(position.z - at.z).pow(2);
                         if d <= i64::from(r).pow(2) {
                             nearby.push((d, id));
                         }
@@ -100,5 +100,14 @@ impl Food {
             })
             .collect::<Vec<_>>();
         Edit::submit(host, &edits)
+    }
+}
+
+/// Compact buckets keep distant plants out of the forage sphere scan.
+fn cell(p: Coord) -> Chunk {
+    Chunk {
+        x: p.x.div_euclid(8),
+        y: p.y.div_euclid(8),
+        z: p.z.div_euclid(8),
     }
 }

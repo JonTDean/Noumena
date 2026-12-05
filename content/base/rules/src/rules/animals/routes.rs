@@ -27,6 +27,60 @@ impl Route {
 #[derive(Default)]
 pub(super) struct Routes(BTreeMap<Route, Option<Coord>>);
 impl Routes {
+    /// Gather the first reachable candidate across the cohort in waves. When several grazers
+    /// compete for a plant, also prepare a reachable alternative before the ID-ordered bites.
+    pub fn for_food(
+        host: &dyn Host,
+        due: &mut BTreeMap<noumena_mod_sdk::EntityId, super::Due>,
+        food: &super::food::Food,
+    ) -> HostResult<Self> {
+        let mut routes = Self::default();
+        let mut demand = BTreeMap::new();
+        for d in due.values() {
+            if let Some(&id) = d.candidates.first() {
+                *demand.entry(id).or_insert(0usize) += 1;
+            }
+            // A tile with a legal outgoing edge is standable, so its route to itself is empty.
+            if d.edges.bits() != 0 {
+                routes.0.insert(d.route(d.a.position), Some(d.a.position));
+            }
+        }
+        let mut pending = due
+            .values_mut()
+            .filter(|d| !d.candidates.is_empty())
+            .map(|d| {
+                let count = 1 + usize::from(demand[&d.candidates[0]] > 1);
+                (d, 0, count)
+            })
+            .collect::<Vec<_>>();
+        while !pending.is_empty() {
+            let mut needed = BTreeSet::new();
+            pending.retain_mut(|(d, index, remaining)| {
+                loop {
+                    let Some(id) = d.candidates.get(*index) else {
+                        if d.extend_food(food) {
+                            continue;
+                        }
+                        return false;
+                    };
+                    let key = d.route(food.plants[id].1.position);
+                    let Some(next) = routes.0.get(&key) else {
+                        needed.insert(key);
+                        return true;
+                    };
+                    *index += 1;
+                    if next.is_some() {
+                        *remaining -= 1;
+                        if *remaining == 0 {
+                            return false;
+                        }
+                    }
+                }
+            });
+            routes.prepare(host, needed)?;
+        }
+        Ok(routes)
+    }
     pub fn prepare(&mut self, host: &dyn Host, keys: BTreeSet<Route>) -> HostResult<()> {
         let keys = keys.into_iter().collect::<Vec<_>>();
         for page in keys.chunks(MAX_PATHS) {

@@ -8,11 +8,11 @@ use super::{
 use crate::{chunk, profile::GrazerProfile};
 use domain::domain;
 use noumena_mod_sdk::{
-    Bounds, Chunk, ComponentId, Coord, EntityId, Host, HostResult,
+    Bounds, Chunk, ComponentId, Coord, EdgeMask, EntityId, Host, HostResult,
     schema::{Activity, Animal},
 };
 use routes::{Route, Routes};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 pub(super) use domain::plan;
 
@@ -22,9 +22,19 @@ struct Due {
     profile: GrazerProfile,
     bounds: Bounds,
     active: bool,
+    edges: EdgeMask,
     candidates: Vec<EntityId>,
+    full_radius: bool,
 }
 impl Due {
+    fn extend_food(&mut self, food: &food::Food) -> bool {
+        if self.full_radius {
+            return false;
+        }
+        self.candidates = food.candidates(&self.a, self.profile.food_radius, self.bounds);
+        self.full_radius = true;
+        true
+    }
     fn route(&self, goal: Coord) -> Route {
         Route::new(
             self.bounds,
@@ -56,7 +66,9 @@ pub(super) fn run(host: &mut dyn Host, c: &Catalog) -> HostResult<()> {
                     profile,
                     bounds,
                     active,
+                    edges: EdgeMask::default(),
                     candidates: vec![],
+                    full_radius: false,
                 },
             );
         }
@@ -83,26 +95,26 @@ pub(super) fn run(host: &mut dyn Host, c: &Catalog) -> HostResult<()> {
     } else {
         food::Food::default()
     };
-    let mut preferred = BTreeSet::new();
-    for d in due
-        .values_mut()
-        .filter(|d| d.active && d.a.hunger >= d.profile.forage_hunger)
-    {
-        d.candidates = food.candidates(&d.a, d.profile, d.bounds);
-        if let Some(id) = d.candidates.first() {
-            preferred.insert(d.route(food.plants[id].1.position));
-        }
-    }
-    let mut routes = Routes::default();
-    routes.prepare(host, preferred)?;
     let starts = due
         .values()
         .filter(|d| d.active)
         .map(|d| (d.bounds, d.a.position))
         .collect::<Vec<_>>();
     let mut masks = routes::edges(host, &starts)?.into_iter();
+    for d in due.values_mut().filter(|d| d.active) {
+        d.edges = masks.next().expect("one mask per active grazer");
+        if d.a.hunger >= d.profile.forage_hunger {
+            let radius = d.profile.food_radius.min(2);
+            d.candidates = food.candidates(&d.a, radius, d.bounds);
+            d.full_radius = radius == d.profile.food_radius;
+            if d.candidates.is_empty() {
+                d.extend_food(&food);
+            }
+        }
+    }
+    let mut routes = Routes::for_food(host, &mut due, &food)?;
     let mut edits = Vec::new();
-    for (id, d) in due {
+    for (id, mut d) in due {
         let mut a = d.a;
         let from = chunk(a.position);
         if d.profile.dead(&a) {
@@ -112,22 +124,28 @@ pub(super) fn run(host: &mut dyn Host, c: &Catalog) -> HostResult<()> {
         }
         let mut eaten = 0;
         if d.active {
-            let mask = masks.next().expect("one edge mask per active animal");
+            let mask = d.edges;
             let fits = |to: Coord| {
                 let dest = chunk(to);
                 dest == from || population.get(&dest).copied().unwrap_or(0) < cap
             };
-            let mut target = None;
-            for &candidate in &d.candidates {
+            let mut index = 0;
+            let target = loop {
+                let Some(&candidate) = d.candidates.get(index) else {
+                    if d.a.hunger >= d.profile.forage_hunger && d.extend_food(&food) {
+                        continue;
+                    }
+                    break None;
+                };
+                index += 1;
                 let p = &food.plants[&candidate].1;
                 if p.biomass > 0
                     && let Some(next) = routes.step(host, d.route(p.position))?
                     && fits(next)
                 {
-                    target = Some((candidate, p.position, next));
-                    break;
+                    break Some((candidate, p.position, next));
                 }
-            }
+            };
             if let Some((id, goal, next)) = target {
                 a.position = next;
                 a.activity = Activity::Seeking(id);
