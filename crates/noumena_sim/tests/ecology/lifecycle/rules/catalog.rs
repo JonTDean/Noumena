@@ -38,16 +38,19 @@ fn base(guest: bool) -> Runtime<EngineAdapter> {
 #[test]
 fn unused_components_do_not_change_garden_queries_or_growth() {
     let mut data = String::new();
+    let mut unused = String::new();
     for (kind, width, appearance) in [
         ("plant", 40, "meadow_grass"),
         ("animal", 61, "meadow_grazer"),
     ] {
-        for label in ["vacant", "occupied"] {
-            data.push_str(&format!("[[definitions]]\nid='z.garden:{label}_{kind}'\nkind='component'\nschema={{kind='{kind}',version=1,max_bytes={width}}}\n"));
+        for (label, definitions) in [("vacant", &mut unused), ("occupied", &mut data)] {
+            definitions.push_str(&format!("[[definitions]]\nid='z.garden:{label}_{kind}'\nkind='component'\nschema={{kind='{kind}',version=1,max_bytes={width}}}\n"));
         }
         data.push_str(&format!("[[definitions]]\nid='z.garden:{kind}'\nkind='species'\ncomponent='z.garden:occupied_{kind}'\nappearance='noumena.base:{appearance}_appearance'\n[definitions.profile]\nname='z.garden:{kind}'\n[definitions.profile.parameters]\n"));
     }
-    let dir = addon(&data);
+    let control = addon(&data);
+    let expanded = addon(&(data + &unused));
+    static CALLS: std::sync::Mutex<Vec<usize>> = std::sync::Mutex::new(Vec::new());
     for guest in [false, true] {
         let mut outcomes = Vec::new();
         for extra in [false, true] {
@@ -55,12 +58,8 @@ fn unused_components_do_not_change_garden_queries_or_growth() {
             app.add_plugins(ModPlugin);
             seed(&mut app, 0).unwrap();
             founders(&mut app, 0).unwrap();
-            let roots = if extra {
-                vec![dir.path().into()]
-            } else {
-                vec![]
-            };
-            let set = Arc::new(base_packages(&roots).unwrap());
+            let dir = if extra { &expanded } else { &control };
+            let set = Arc::new(base_packages(&[dir.path().into()]).unwrap());
             assert!(
                 install_mods(app.world_mut(), base(guest), set.clone())
                     .unwrap()
@@ -71,13 +70,11 @@ fn unused_components_do_not_change_garden_queries_or_growth() {
             for (kind, components) in [("plant", &catalog.plants), ("animal", &catalog.animals)] {
                 let mut bound =
                     BTreeSet::from([set.registry().id(&format!("noumena.base:{kind}")).unwrap()]);
-                if extra {
-                    bound.insert(
-                        set.registry()
-                            .id(&format!("z.garden:occupied_{kind}"))
-                            .unwrap(),
-                    );
-                }
+                bound.insert(
+                    set.registry()
+                        .id(&format!("z.garden:occupied_{kind}"))
+                        .unwrap(),
+                );
                 assert_eq!(components, &bound);
             }
             for (kind, components) in [
@@ -89,6 +86,10 @@ fn unused_components_do_not_change_garden_queries_or_growth() {
                     BTreeSet::from([set.registry().id(&format!("noumena.base:{kind}")).unwrap()])
                 );
             }
+            app.insert_resource(noumena_sim::ModProbe {
+                allocation_counters: || (0, 0),
+                observe: |_, _, work| CALLS.lock().unwrap().push(work.calls),
+            });
             for _ in 0..128 {
                 assert!(run_tick(app.world_mut()));
             }
@@ -101,7 +102,9 @@ fn unused_components_do_not_change_garden_queries_or_growth() {
                     .all(|(_, s)| s == SystemStatus::Enabled)
             );
             let life = app.world().resource::<EcologyState>();
-            outcomes.push((life.plants().clone(), life.animals().clone()));
+            let calls = std::mem::take(&mut *CALLS.lock().unwrap());
+            assert_eq!(calls.len(), 4 * 128);
+            outcomes.push((life.plants().clone(), life.animals().clone(), calls));
         }
         assert_eq!(outcomes[0], outcomes[1]);
     }
