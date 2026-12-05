@@ -1,6 +1,9 @@
 //! Only immutable package content and public presentation inputs enter the native client.
+mod geometry;
+mod guest;
 use crate::{ClientModStatus, LocalServerHandle};
 use bevy::prelude::*;
+pub(super) use guest::pointer_input;
 use noumena_mod_host::{
     package::{Appearance, PackageSet},
     runtime::{CompiledClientMod, SandboxEngine},
