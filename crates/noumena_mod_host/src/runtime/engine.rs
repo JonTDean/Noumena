@@ -151,3 +151,24 @@ impl<H: 'static> PreparedMod<H> {
         self
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn last_owner_wakes_and_joins_the_watchdog() {
+        let engine = SandboxEngine::new().unwrap();
+        let weak = engine.inner.weak();
+        let clone = engine.clone();
+        assert!(Arc::ptr_eq(&engine._ticker, &clone._ticker));
+        drop(engine);
+        assert!(weak.upgrade().is_some());
+        let start = std::time::Instant::now();
+        drop(clone);
+        assert!(
+            weak.upgrade().is_none(),
+            "worker still owns the Wasmtime engine"
+        );
+        assert!(start.elapsed() < Duration::from_secs(2));
+    }
+}

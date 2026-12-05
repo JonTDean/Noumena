@@ -53,16 +53,6 @@ fn infinite_loop_traps_with_deterministic_fuel_and_watchdog_is_distinct() {
 }
 
 #[test]
-fn last_owner_wakes_the_watchdog_before_joining() {
-    let engine = SandboxEngine::with_epoch_period(std::time::Duration::from_secs(30)).unwrap();
-    let clone = engine.clone();
-    drop(engine);
-    let start = std::time::Instant::now();
-    drop(clone);
-    assert!(start.elapsed() < std::time::Duration::from_secs(2));
-}
-
-#[test]
 fn rejects_single_and_multi_memory_growth_above_64_mib() {
     let engine = SandboxEngine::new().expect("sandbox engine");
     let single_mem = server_wat(
