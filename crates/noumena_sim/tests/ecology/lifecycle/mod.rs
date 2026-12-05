@@ -1,4 +1,5 @@
 mod catchup;
+mod rules;
 mod run;
 use super::plants::{garden, seed};
 use bevy_ecs::prelude::*;

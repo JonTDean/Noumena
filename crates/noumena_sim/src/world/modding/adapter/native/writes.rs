@@ -64,7 +64,7 @@ pub(in super::super) fn check(
             if last_accounted > tick {
                 return refuse("a record accounted after the tick writing it");
             }
-            if next_update <= tick {
+            if next_update < tick || (next_update == tick && tick != u64::MAX) {
                 return refuse("a record due by the tick writing it");
             }
             if is_plant && !rooted.insert(position.to_array()) {

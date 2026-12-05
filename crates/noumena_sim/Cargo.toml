@@ -9,6 +9,7 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+noumena_base_rules = { path = "../../content/base/rules" }
 noumena_save = { path = "../noumena_save" }
 noumena_navigation = { path = "../noumena_navigation" }
 noumena_core = { path = "../noumena_core" }
