@@ -4488,6 +4488,8 @@ name = "noumena_base_rules"
 version = "0.2.0"
 dependencies = [
  "noumena_mod_sdk",
+ "postcard",
+ "serde",
  "toml",
  "xxhash-rust",
 ]

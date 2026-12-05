@@ -120,3 +120,21 @@ fn a_parameter_missing_unknown_out_of_range_or_zero_is_malformed() {
         "{message}"
     );
 }
+
+#[test]
+fn catalog_state_keeps_full_registry_ids_and_rejects_trailing_bytes() {
+    let mut catalog = Catalog::default();
+    catalog.plants.insert(551);
+    catalog
+        .grass
+        .insert(683, GrassProfile::read(&shipped(GRASS)).unwrap());
+    let mut bytes = catalog.state().unwrap();
+    let decoded = Catalog::read(&bytes).unwrap();
+    assert_eq!(decoded.plants, catalog.plants);
+    assert_eq!(decoded.grass, catalog.grass);
+    bytes.push(0);
+    assert_eq!(
+        Catalog::read(&bytes).err().unwrap().code,
+        FaultCode::Malformed
+    );
+}

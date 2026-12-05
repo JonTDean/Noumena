@@ -1,6 +1,8 @@
 //! The base rule profiles: each species names one and gives its parameters, read here by name
 //! into typed values. A parameter missing, unknown, out of its type's range, or zero where it
 //! divides, paces or would end or halt a life at once is the profile's error, `Malformed`.
+mod catalog;
+pub use catalog::Catalog;
 mod grazer;
 #[cfg(test)]
 mod tests;
@@ -16,7 +18,7 @@ pub const GRASS: &str = "noumena.base:meadow_grass";
 pub const GRAZER: &str = "noumena.base:meadow_grazer";
 
 /// How a grass grows, spreads and dies.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
 pub struct GrassProfile {
     /// Ticks between a plant's growth and spread decisions; chunk phases stagger them.
     pub plant_interval: NonZeroU16,

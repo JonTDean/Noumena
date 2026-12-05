@@ -4,7 +4,7 @@ use noumena_mod_sdk::{HostResult, schema::Profile};
 use std::num::{NonZeroU16, NonZeroU32};
 
 /// How a grazer lives. Hunger and fatigue rise a unit a tick; age, a tick a tick.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
 pub struct GrazerProfile {
     /// A founder's hunger.
     pub founder_hunger: u32,
