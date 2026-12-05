@@ -118,3 +118,4 @@ fn canonical_fingerprint_is_independent_of_history_and_unchanged_after_rollback(
     drop(aborted);
     assert_eq!(store_a.fingerprint(), fp);
 }
+mod restore;

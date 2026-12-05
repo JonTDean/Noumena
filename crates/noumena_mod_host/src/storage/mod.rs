@@ -2,6 +2,7 @@
 
 mod events;
 mod external;
+mod restore;
 mod table;
 mod transaction;
 

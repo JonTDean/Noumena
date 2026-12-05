@@ -1,3 +1,4 @@
+mod persistence;
 use crate::package::Registry;
 use noumena_mod_sdk::{
     FaultCode, HostError, HostResult,
