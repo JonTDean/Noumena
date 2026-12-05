@@ -133,6 +133,7 @@ impl Host for GuestHost {
         server::spatial(&requests)?.into_iter().map(batch).collect()
     }
     fn neighbors(&self, requests: &[NeighborRequest]) -> HostResult<Vec<EdgeMask>> {
+        self.finish(Ok(()))?;
         let requests = requests
             .iter()
             .map(|r| w::NeighborRequest {

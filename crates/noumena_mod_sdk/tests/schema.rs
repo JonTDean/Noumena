@@ -76,4 +76,5 @@ fn an_ignored_guest_command_encoding_error_still_faults_the_invocation() {
         entity: EntityId::START,
     }]);
     assert_eq!(host.finish(Ok(())).unwrap_err().code, FaultCode::InvalidId);
+    assert_eq!(host.neighbors(&[]).unwrap_err().code, FaultCode::InvalidId);
 }
