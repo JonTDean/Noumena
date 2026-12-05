@@ -1,4 +1,5 @@
 //! Format-3 state persisted independently of the engine and guest runtime.
+pub(crate) mod decode;
 use serde::{Deserialize, Serialize};
 
 /// Fixed framing bound checked before allocating the block. Includes up to 256 MiB charged

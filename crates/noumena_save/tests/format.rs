@@ -163,3 +163,6 @@ fn format_three_reads_wide_species_and_mod_state_before_any_terrain() {
         matches!(SaveReader::open(&path), Err(noumena_save::SaveError::Corrupt(error)) if error.contains("limit"))
     );
 }
+
+#[path = "ecology/limits.rs"]
+mod limits;

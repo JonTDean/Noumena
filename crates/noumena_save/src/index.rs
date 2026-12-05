@@ -85,14 +85,20 @@ impl SaveReader {
         let (entries, hashes) = metadata::decode(&read_block(&mut file, file_len, "index")?)?;
         let mut session = None;
         let ecology = if version == 3 {
-            let eco = read_block(&mut file, file_len, "ecology")?;
+            let eco = crate::header::read_bounded_block(
+                &mut file,
+                file_len,
+                "ecology",
+                crate::mods::decode::MAX_ECOLOGY_BYTES,
+            )?;
+            let eco = crate::mods::decode::ecology(&eco)?;
             let mods = crate::header::read_bounded_block(
                 &mut file,
                 file_len,
                 "mod state",
                 crate::mods::MAX_ENVELOPE_BYTES,
             )?;
-            session = Some((decode(&eco, "ecology")?, decode(&mods, "mod state")?));
+            session = Some((eco, crate::mods::decode::envelope(&mods)?));
             EcologyData::default()
         } else if has_ecology {
             let bytes = read_block(&mut file, file_len, "ecology")?;
