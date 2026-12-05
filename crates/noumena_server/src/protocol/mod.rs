@@ -37,6 +37,9 @@ pub enum ClientMessage {
         config: WorldConfig,
     },
     DebugBreach(IVec3),
+    ReloadMods {
+        expected_content: u128,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -71,6 +74,7 @@ pub enum ServerMessage {
     },
     CommandRejected(String),
     EcologyPage(EcologyPage),
+    ReloadResult(Result<crate::Reloaded, String>),
 }
 
 pub(crate) fn reset_stream(world: &mut World) {

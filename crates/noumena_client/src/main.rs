@@ -13,6 +13,12 @@ use noumena_server::ServerConfig;
 #[derive(Parser)]
 #[command(name = "noumena-client", version, about = "Noumena")]
 struct Cli {
+    /// An external mod package directory. Repeat for each package.
+    #[arg(long = "mod", value_name = "DIRECTORY")]
+    mod_paths: Vec<PathBuf>,
+    /// Load this save using the selected packages.
+    #[arg(long)]
+    load: Option<PathBuf>,
     /// Numeric world seed or text to hash into a seed.
     #[arg(long)]
     seed: Option<String>,
@@ -54,6 +60,8 @@ fn main() -> ExitCode {
         breach: cli.breach,
     };
     let server = ServerConfig {
+        mod_paths: cli.mod_paths,
+        startup_save: cli.load,
         seed,
         ..ServerConfig::default()
     };

@@ -33,8 +33,19 @@ fn fresh(
     Ok(world)
 }
 
+/// Start the selected world directly; loading need never run fresh initializers.
+pub fn build_configured_server_app(config: &ServerConfig) -> Result<App, String> {
+    if let Some(path) = &config.startup_save {
+        let mut app = build_server_app(config);
+        super::load_world(app.world_mut(), path)
+            .map_err(|e| format!("cannot load {}: {e}", path.display()))?;
+        return Ok(app);
+    }
+    build_fresh_server_app(config)
+}
+
 pub fn build_fresh_server_app(config: &ServerConfig) -> Result<App, String> {
-    let set = noumena_sim::base_packages(&[]).map_err(|e| e.to_string())?;
+    let set = noumena_sim::base_packages(&config.mod_paths).map_err(|e| e.to_string())?;
     build_fresh_server_app_with_packages(config, set)
 }
 

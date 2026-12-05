@@ -195,3 +195,6 @@ fn zero_tick_fresh_save_uses_the_embedded_camera() {
         focus.to_array()
     );
 }
+
+#[path = "scenarios/command/mod.rs"]
+mod mod_cli;

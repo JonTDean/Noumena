@@ -41,6 +41,13 @@ pub(super) fn handle(world: &mut World, tx: &Sender<ServerMessage>, message: Cli
                 let _ = tx.send(ServerMessage::CommandRejected(error));
             }
         },
+        ClientMessage::ReloadMods { expected_content } => {
+            let result = crate::reload_packages(world, Some(expected_content));
+            if result.is_ok() {
+                world.resource_mut::<Stream>().reset_status = true;
+            }
+            let _ = tx.send(ServerMessage::ReloadResult(result));
+        }
         ClientMessage::DebugBreach(pos) => match breach(world, pos) {
             Ok(()) => world.resource_mut::<Stream>().reset_status = true,
             Err(error) if !world.contains_resource::<noumena_sim::WorldReadError>() => {

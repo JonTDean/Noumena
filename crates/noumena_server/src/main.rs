@@ -1,6 +1,8 @@
 //! `noumena-server`: runs the simulation headless, prints `tick=<n> hash=<hex>` on exit,
 //! and stops cleanly on SIGTERM or SIGINT.
 
+#[path = "console/mod.rs"]
+mod console;
 use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -12,8 +14,8 @@ use clap::{Parser, Subcommand};
 use noumena_core::DEFAULT_TICKS_PER_SECOND;
 use noumena_server::health::{probe_health, spawn_health_server};
 use noumena_server::{
-    ServerConfig, add_tick_mirror, build_fresh_server_app, build_server_app, frame_duration,
-    load_world, run_until_exit_or_error, save_world, status,
+    ServerConfig, add_tick_mirror, build_configured_server_app, frame_duration,
+    run_until_exit_or_error, save_world, status,
 };
 use noumena_sim::{SimSpeed, TickPacing};
 use noumena_world::WorldConfig;
@@ -21,6 +23,12 @@ use noumena_world::WorldConfig;
 #[derive(Parser)]
 #[command(name = "noumena-server", version, about = "Noumena dedicated server")]
 struct Cli {
+    /// An external mod package directory. Repeat for each package.
+    #[arg(long = "mod", value_name = "DIRECTORY")]
+    mod_paths: Vec<PathBuf>,
+    /// Read development commands from standard input (reload).
+    #[arg(long)]
+    dev_console: bool,
     #[command(subcommand)]
     command: Option<Command>,
     /// World seed.
@@ -80,6 +88,8 @@ fn main() -> ExitCode {
     };
     let config = ServerConfig {
         seed: cli.seed,
+        mod_paths: cli.mod_paths,
+        startup_save: cli.load,
         pacing,
         max_ticks: cli.ticks,
         world: WorldConfig::with_levels(cli.levels),
@@ -95,29 +105,21 @@ fn main() -> ExitCode {
         eprintln!("noumena-server: cannot install signal handler: {e}");
         return ExitCode::from(2);
     }
-    let mut app = if cli.load.is_some() {
-        build_server_app(&config)
-    } else {
-        match build_fresh_server_app(&config) {
-            Ok(app) => app,
-            Err(error) => {
-                eprintln!("noumena-server: cannot initialize habitat: {error}");
-                return ExitCode::from(2);
-            }
+    let mut app = match build_configured_server_app(&config) {
+        Ok(app) => app,
+        Err(error) => {
+            eprintln!("noumena-server: {error}");
+            return ExitCode::from(2);
         }
     };
-    if let Some(path) = cli.load {
-        match load_world(app.world_mut(), &path) {
-            Ok(_) => {
-                if let Some(speed) = cli.speed {
-                    app.insert_resource(speed);
-                }
-            }
-            Err(error) => {
-                eprintln!("noumena-server: cannot load {}: {error}", path.display());
-                return ExitCode::from(2);
-            }
-        }
+    if let Some(speed) = cli.speed {
+        app.insert_resource(speed);
+    }
+    if cli.dev_console
+        && let Err(error) = console::install(&mut app)
+    {
+        eprintln!("noumena-server: {error}");
+        return ExitCode::from(2);
     }
     #[cfg(feature = "dev")]
     if let Some(pos) = cli.breach

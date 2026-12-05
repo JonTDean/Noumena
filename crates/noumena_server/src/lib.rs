@@ -19,8 +19,9 @@ use noumena_world::WorldConfig;
 #[cfg(feature = "dev")]
 pub use persistence::debug_breach;
 pub use persistence::{
-    build_fresh_server_app, build_fresh_server_app_with_packages, camera_tile, load_world,
-    load_world_with_packages, save_world,
+    Reloaded, build_configured_server_app, build_fresh_server_app,
+    build_fresh_server_app_with_packages, camera_tile, load_world, load_world_with_packages,
+    reload_packages, save_world,
 };
 pub use protocol::{
     ClientMessage, EcologyPage, Inhabitant, LIFE_PAGE_SIZE, LifeKind, MAX_SLICE_LIFE,
@@ -32,6 +33,9 @@ pub use status::{ServerStatus, add_status_sender, add_tick_mirror, status};
 #[derive(Clone, Debug)]
 pub struct ServerConfig {
     pub seed: u64,
+    /// External package roots beside the embedded base.
+    pub mod_paths: Vec<std::path::PathBuf>,
+    pub startup_save: Option<std::path::PathBuf>,
     pub pacing: TickPacing,
     pub max_ticks: Option<u64>,
     pub world: WorldConfig,
@@ -43,6 +47,8 @@ impl Default for ServerConfig {
     fn default() -> Self {
         Self {
             seed: 0,
+            mod_paths: Vec::new(),
+            startup_save: None,
             pacing: TickPacing::Fixed {
                 ticks_per_second: DEFAULT_TICKS_PER_SECOND,
             },
@@ -73,6 +79,7 @@ pub fn build_server_app(config: &ServerConfig) -> App {
         LiquidPlugin,
         noumena_sim::ecology::EcologyPlugin,
     ))
+    .insert_resource(persistence::PackageRoots(config.mod_paths.clone()))
     .insert_resource(config.speed);
     app
 }

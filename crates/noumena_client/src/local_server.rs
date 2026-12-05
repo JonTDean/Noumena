@@ -6,8 +6,8 @@ use std::sync::mpsc::{self, Receiver, SendError, Sender};
 use std::thread::{self, JoinHandle};
 
 use noumena_server::{
-    ClientMessage, ServerConfig, ServerMessage, ServerStatus, add_protocol, build_fresh_server_app,
-    frame_duration, run_until_exit,
+    ClientMessage, ServerConfig, ServerMessage, ServerStatus, add_protocol,
+    build_configured_server_app, frame_duration, run_until_exit,
 };
 
 /// A server running on a background thread. Stopping it (by `shutdown` or by dropping it)
@@ -34,7 +34,7 @@ impl LocalServer {
         let thread = thread::Builder::new()
             .name("noumena-local-server".into())
             .spawn(move || {
-                let mut app = match build_fresh_server_app(&config) {
+                let mut app = match build_configured_server_app(&config) {
                     Ok(app) => app,
                     Err(error) => {
                         let _ = messages.send(ServerMessage::CommandRejected(error));

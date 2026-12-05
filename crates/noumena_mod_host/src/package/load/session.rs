@@ -114,6 +114,16 @@ impl PackageSet {
         self.restore_names(names).map_err(|e| e.to_string())
     }
 
+    /// Package-only identity for native presentation, independent of saved definition ID order.
+    pub fn content_identity(&self) -> u128 {
+        let mut hash = Xxh3::new();
+        hash.update(b"noumena:content:1\0");
+        for package in self.packages() {
+            hash.update(&package.fingerprint().to_le_bytes());
+        }
+        hash.digest128()
+    }
+
     /// Hash fixed package fingerprints and ID-ordered, length-framed stable names once per world.
     pub fn identity(&self) -> u128 {
         let mut hash = Xxh3::new();

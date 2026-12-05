@@ -6,9 +6,14 @@ mod camera;
 pub(crate) use camera::CameraAnchor;
 pub use camera::camera_tile;
 mod candidate;
+pub use candidate::{Reloaded, reload_packages};
 mod fresh;
+#[derive(bevy_ecs::prelude::Resource)]
+pub(crate) struct PackageRoots(pub Vec<std::path::PathBuf>);
 pub(crate) use fresh::new_world;
-pub use fresh::{build_fresh_server_app, build_fresh_server_app_with_packages};
+pub use fresh::{
+    build_configured_server_app, build_fresh_server_app, build_fresh_server_app_with_packages,
+};
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -92,7 +97,14 @@ pub(crate) fn load(
     path: &Path,
     progress: impl FnMut(u32, u32),
 ) -> Result<(IVec3, u32, u32), String> {
-    candidate::load(world, path, session::selected_packages(world)?, progress)
+    let set = if let Some(runtime) = world.get_resource::<noumena_sim::ModRuntime>() {
+        runtime.packages().clone()
+    } else if let Some(roots) = world.get_resource::<PackageRoots>() {
+        noumena_sim::base_packages(&roots.0).map_err(|e| e.to_string())?
+    } else {
+        session::selected_packages(world)?
+    };
+    candidate::load(world, path, set, progress)
 }
 
 /// Load against an explicitly selected, validated package graph, including newer migration targets.
