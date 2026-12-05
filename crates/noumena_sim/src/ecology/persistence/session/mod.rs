@@ -26,12 +26,21 @@ pub fn restore_session(
         animals_per_chunk: c.animals_per_chunk,
         ..Default::default()
     };
-    if let Some(grass) = grass {
-        config.plant_interval = grass.plant_interval;
-        config.growth_ticks = grass.growth_ticks;
-        config.mature_biomass = grass.mature_biomass;
-        config.lifespan = grass.lifespan;
-    }
+    let profile = registry
+        .species(base.grass)
+        .ok_or("missing base grass profile")?;
+    let profile = noumena_base_rules::profile::GrassProfile::read(&profile.profile)
+        .map_err(|e| e.to_string())?;
+    let grass = grass.unwrap_or(GrassSettings {
+        plant_interval: profile.plant_interval.get(),
+        growth_ticks: profile.growth_ticks.get(),
+        mature_biomass: profile.mature_biomass.get(),
+        lifespan: profile.lifespan.get(),
+    });
+    config.plant_interval = grass.plant_interval;
+    config.growth_ticks = grass.growth_ticks;
+    config.mature_biomass = grass.mature_biomass;
+    config.lifespan = grass.lifespan;
     let header = disk::EcologyData {
         config,
         habitat: data.habitat,

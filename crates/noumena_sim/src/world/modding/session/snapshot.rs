@@ -1,8 +1,10 @@
 use super::*;
 pub fn snapshot_mods(world: &mut World) -> Result<Envelope, String> {
-    if let Some(reason) = mods_halted(world)
-        && !world.contains_resource::<ModWatchdog>()
-    {
+    let grass = world
+        .get_resource::<WorldGrass>()
+        .ok_or("runtime without a reproducible package identity")?
+        .0;
+    if let Some(reason) = super::super::halt::clock_error(world) {
         return Err(reason);
     }
     let m = world
@@ -31,10 +33,6 @@ pub fn snapshot_mods(world: &mut World) -> Result<Envelope, String> {
         last_id: storage.components.last_entity_id(),
         records: storage.components.saved_rows(),
         events: storage.events.snapshot(),
-        grass_override: world
-            .get_resource::<WorldGrass>()
-            .copied()
-            .unwrap_or_default()
-            .0,
+        grass_override: grass,
     })
 }

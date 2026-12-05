@@ -31,6 +31,10 @@ pub fn mods_halted(world: &World) -> Option<String> {
     if let Some(ModWatchdog(fault)) = world.get_resource::<ModWatchdog>() {
         return Some(format!("a mod watchdog stopped the simulation: {fault}"));
     }
+    clock_error(world)
+}
+
+pub(super) fn clock_error(world: &World) -> Option<String> {
     let mods = world.get_resource::<ModRuntime>()?;
     if mods.epoch != world.resource::<SimDriver>().epoch() {
         return Some("the clock was reset since mods were installed; reinstall them".into());

@@ -131,8 +131,8 @@ pub fn restore_mods(
             _ => None,
         })
         .collect::<Vec<_>>();
-    world.insert_resource(WorldGrass(envelope.grass_override));
     mount(world, runtime, packages);
+    world.insert_resource(WorldGrass(envelope.grass_override));
     record(world, &watchdogs);
     Ok(())
 }
@@ -157,6 +157,7 @@ pub(super) fn mount(world: &mut World, runtime: Runtime<EngineAdapter>, packages
     let identity = packages.identity();
     let epoch = world.resource::<SimDriver>().epoch();
     let (next, planned) = (tick.saturating_add(1), None);
+    world.remove_resource::<WorldGrass>();
     world.remove_resource::<ModWatchdog>();
     world.insert_resource(ModDiagnostics::default());
     world.insert_resource(ModRuntime {
