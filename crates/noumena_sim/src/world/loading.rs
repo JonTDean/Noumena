@@ -1,11 +1,7 @@
 //! Resolve actual tick inputs before any simulation system can mutate the world.
 use std::collections::BTreeSet;
 
-use crate::{
-    SimSpeed, ViewChunks,
-    ecology::{EcologyConfig, EcologyState},
-    world::modding,
-};
+use crate::{SimSpeed, ViewChunks, world::modding};
 use bevy_ecs::prelude::*;
 use bevy_math::IVec3;
 use noumena_world::{ChunkCoord, ChunkStore, LifecyclePolicy, WorldGen, active_set};
@@ -91,11 +87,6 @@ pub(crate) fn prepare_tick(world: &mut World, next_tick: u64) -> Result<(), Stri
         return Ok(());
     }
     modding::session::ensure_base(world)?;
-    let domains = if world.contains_resource::<crate::ModRuntime>() {
-        Default::default()
-    } else {
-        crate::ecology::tiers::terrain::domains(world, next_tick)?
-    };
     // Mods plan read-only first; their admitted footprints are required chunks too, and their
     // plan faults commit only if the whole tick is admitted.
     let mut mods = modding::plan(world, next_tick);
@@ -105,11 +96,8 @@ pub(crate) fn prepare_tick(world: &mut World, next_tick: u64) -> Result<(), Stri
         .unwrap_or_default();
     let store = world.resource::<ChunkStore>();
     if store.pending_chunks() != 0 || !store.unchecked_compressed().is_empty() {
-        let ecology = domains.values().flat_map(|b| b.required_chunks());
-        let required = ecology.chain(footprints.iter().copied()).collect();
-        prepare_encoding(world, next_tick, required, &footprints)?;
+        prepare_encoding(world, &footprints)?;
     }
-    crate::ecology::tiers::terrain::prepare(world, domains)?;
     if let Some(pass) = mods {
         modding::commit(world, pass);
     }
@@ -118,17 +106,7 @@ pub(crate) fn prepare_tick(world: &mut World, next_tick: u64) -> Result<(), Stri
 
 /// Prepares `required` chunks, and those this tick's liquids may reach from the chunks awake now
 /// or woken by mod writes inside `footprints`, before anything mutates.
-fn prepare_encoding(
-    world: &mut World,
-    next_tick: u64,
-    mut required: BTreeSet<ChunkCoord>,
-    footprints: &BTreeSet<ChunkCoord>,
-) -> Result<(), String> {
-    if !world.contains_resource::<crate::ModRuntime>()
-        && let Some(state) = world.get_resource::<EcologyState>()
-    {
-        required.extend(state.plant_required_chunks(next_tick, world.resource::<EcologyConfig>()));
-    }
+fn prepare_encoding(world: &mut World, footprints: &BTreeSet<ChunkCoord>) -> Result<(), String> {
     world.resource_scope(|world, mut store: Mut<ChunkStore>| {
         let generator = world.resource::<WorldGen>();
         let extent = generator.config.chunk_extent();
@@ -138,7 +116,7 @@ fn prepare_encoding(
             // Established deferred admission halo. Lifecycle-only Deferred entries need metadata.
             let liquid = grown(&awake, 2, extent);
             store
-                .prepare_chunks(liquid.into_iter().chain(required.iter().copied()))
+                .prepare_chunks(liquid.into_iter().chain(footprints.iter().copied()))
                 .map_err(|e| e.to_string())?;
         }
         if !store.unchecked_compressed().is_empty() {
@@ -149,7 +127,7 @@ fn prepare_encoding(
                 world.resource::<LifecyclePolicy>(),
                 generator,
             );
-            active.extend(required);
+            active.extend(footprints.iter().copied());
             store
                 .validate_compressed(&active)
                 .map_err(|(c, e)| format!("chunk {c:?}: {e}"))?;

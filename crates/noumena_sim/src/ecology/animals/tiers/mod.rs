@@ -1,4 +1,3 @@
-pub(crate) mod terrain;
 use bevy_ecs::prelude::Resource;
 use bevy_math::IVec3;
 use noumena_core::StateHasher;

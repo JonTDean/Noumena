@@ -7,9 +7,6 @@ use noumena_navigation::SpatialIndex;
 use noumena_world::ChunkCoord;
 use std::collections::{BTreeMap, BTreeSet};
 
-/// The legacy navigation measurement's food halo.
-pub(super) const FOOD_RADIUS: u8 = 8;
-
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum AnimalActivity {
     #[default]

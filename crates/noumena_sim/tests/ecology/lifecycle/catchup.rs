@@ -1,5 +1,6 @@
 use super::super::plants::seed;
 use bevy_app::App;
+use bevy_ecs::schedule::IntoScheduleConfigs;
 use bevy_math::IVec3;
 use bevy_time::Time;
 use noumena_core::SimTick;
@@ -35,6 +36,7 @@ fn catchup_recomputes_the_next_ticks_cross_chunk_spread_footprint() {
             config: WorldConfig {
                 width: 64,
                 depth: 32,
+                levels: 160,
                 ..Default::default()
             },
         },
@@ -46,7 +48,8 @@ fn catchup_recomputes_the_next_ticks_cross_chunk_spread_footprint() {
     let p = IVec3::new(31, 10, generator.surface_level(31, 10));
     let root = ChunkCoord::of(p);
     let neighbor = ChunkCoord::of(p + IVec3::X);
-    let sentinel = ChunkCoord(IVec3::new(0, 0, 3));
+    let sentinel = ChunkCoord(IVec3::new(0, 0, 9));
+    assert!(sentinel.0.z.abs_diff(root.0.z) > 3);
     let grass = Tile::new(
         registry.index_of("noumena.base:grass").unwrap(),
         Shape::Floor,
@@ -74,7 +77,19 @@ fn catchup_recomputes_the_next_ticks_cross_chunk_spread_footprint() {
     write_save_indexed(&path, &data, &[], &hashes).unwrap();
     let loaded = from_save_indexed(SaveReader::open(&path).unwrap(), &base_materials()).unwrap();
     assert_eq!(loaded.store.payload_reads(), 0);
-    app.insert_resource(loaded.store);
+    // At the first completed tick the neighbor becomes cold. A public rule can
+    // write terrain anywhere in its footprint, so admission must also check the
+    // adjacent liquid wake halo if the neighbor is already deferred at tick one.
+    let mut deferred = Some(loaded.store);
+    let chill = move |world: &mut bevy_ecs::world::World| {
+        if let Some(store) = deferred.take() {
+            world.insert_resource(store);
+        }
+    };
+    app.add_systems(
+        noumena_sim::SimTickSchedule,
+        chill.after(noumena_sim::WorldSet::Lifecycle),
+    );
     let mut time = Time::<()>::default();
     time.advance_by(std::time::Duration::from_secs(1));
     app.insert_resource(time);
@@ -96,5 +111,8 @@ fn catchup_recomputes_the_next_ticks_cross_chunk_spread_footprint() {
     let store = w.resource::<ChunkStore>();
     assert_eq!(store.payload_reads(), 2);
     assert_eq!(store.pending_chunks(), 2);
+    let mut store = app.world_mut().resource_mut::<ChunkStore>();
+    store.prepare_chunks([sentinel]).unwrap();
+    assert_eq!((store.pending_chunks(), store.payload_reads()), (1, 3));
     assert!(!run_tick(app.world_mut()));
 }

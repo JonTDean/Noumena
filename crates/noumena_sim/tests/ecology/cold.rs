@@ -61,6 +61,7 @@ fn required_cold_soil_fails_before_ecology_clock_and_liquids() {
     assert!(app.world().resource::<ChunkStore>().unsettled().is_empty());
     assert_eq!(app.world().resource::<ChunkStore>().pending_chunks(), 2);
     assert_eq!(app.world().resource::<ChunkStore>().payload_reads(), 0);
+    noumena_sim::world::modding::session::ensure_base(app.world_mut()).unwrap();
     let initial = world_state_hash(app.world_mut());
     assert!(!run_tick(app.world_mut()));
     assert_eq!(world_state_hash(app.world_mut()), initial);
@@ -76,4 +77,7 @@ fn required_cold_soil_fails_before_ecology_clock_and_liquids() {
     let store = app.world().resource::<ChunkStore>();
     assert_eq!((store.pending_chunks(), store.payload_reads()), (2, 1));
     assert!(store.unsettled().is_empty());
+    let mut store = app.world_mut().resource_mut::<ChunkStore>();
+    store.prepare_chunks([sentinel]).unwrap();
+    assert_eq!((store.pending_chunks(), store.payload_reads()), (1, 2));
 }

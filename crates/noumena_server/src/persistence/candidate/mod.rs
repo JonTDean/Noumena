@@ -6,10 +6,7 @@ use noumena_mod_host::package::PackageSet;
 use noumena_save::SaveReader;
 use noumena_sim::{
     SimSpeed, ViewChunks,
-    ecology::{
-        AnimalNavigation,
-        persistence::{restore, restore_session},
-    },
+    ecology::persistence::{restore, restore_session},
     world::modding::session,
 };
 use noumena_world::{ChunkStore, MaterialDef, from_save_indexed_with_progress};
@@ -109,7 +106,6 @@ pub(super) fn load(
 pub(super) fn publish(world: &mut World, candidate: World, liquid: noumena_liquid::LiquidState) {
     session::publish_candidate(world, candidate);
     world.remove_resource::<noumena_sim::WorldReadError>();
-    world.insert_resource(AnimalNavigation::default());
     world.insert_resource(liquid);
     world.resource_mut::<ViewChunks>().0.clear();
 }

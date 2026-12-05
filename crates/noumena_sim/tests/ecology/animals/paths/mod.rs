@@ -5,7 +5,7 @@ use bevy_app::App;
 use bevy_ecs::prelude::*;
 use bevy_math::IVec3;
 use noumena_sim::{
-    ecology::{AnimalActivity, AnimalNavigation, EcologyConfig, EcologyState, RequestedView},
+    ecology::{AnimalActivity, EcologyConfig, EcologyState, RequestedView},
     run_tick, world_state_hash,
 };
 use noumena_world::{Chunk, ChunkCoord, ChunkStore, MaterialRegistry, Shape, Tile, WorldGen};
@@ -126,7 +126,7 @@ fn traverse(backend: Backend) {
     let first = warm.world().resource::<EcologyState>().animals()[&3].next_update;
     let mut visited = Vec::new();
     for t in 1..=first + 24 {
-        cold.insert_resource(AnimalNavigation::default());
+        cold.insert_resource(noumena_sim::PathCache::default());
         if backend != Backend::Legacy {
             cold.insert_resource(noumena_sim::PathCache::default());
         }

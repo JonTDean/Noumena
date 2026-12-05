@@ -4,7 +4,6 @@ mod config;
 pub(crate) use animals::tiers;
 pub use config::{BaseSpecies, EcologyConfig, MEADOW_GRASS, MEADOW_GRAZER};
 pub use tiers::RequestedView;
-pub use tiers::terrain::{AnimalNavigation, due_navigation};
 pub mod persistence;
 mod plants;
 pub use animals::{Animal, AnimalActivity};
@@ -30,7 +29,6 @@ impl Plugin for EcologyPlugin {
         app.init_resource::<EcologyConfig>()
             .init_resource::<EcologyState>()
             .init_resource::<RequestedView>()
-            .init_resource::<AnimalNavigation>()
             .add_systems(
                 crate::SimTickSchedule,
                 plants::update_plants
