@@ -1,19 +1,20 @@
-//! What the combined ecology would ask of the mod limits were its rules mods, tick by tick: the
-//! due animals' navigation domains, their tiles and their maps' logical and peak bytes; the
-//! terrain chunks the plants and the animals read; and the plant and animal records a tick
-//! changes, each a command at least. A run past any of the design's limits fails. The domains
-//! the run's maps cover, and their bytes, are reported beside the kept maps' caps, which bound
-//! a cache rather than refuse a rule.
+//! Actual rule footprints, navigation work and changed records across the combined workload.
 use super::super::{PerfResult, ScenarioError};
 use bevy_ecs::prelude::World;
 use noumena_mod_sdk::abi::{MAX_COMMANDS, MAX_FOOTPRINT_CHUNKS, MAX_TICK_FOOTPRINT_CHUNKS};
-use noumena_navigation::NavigationBounds;
-use noumena_sim::PathCaps;
-use noumena_sim::ecology::{
-    Animal, AnimalNavigation, EcologyConfig, EcologyState, LifeId, Plant, due_navigation,
+use noumena_sim::ecology::{Animal, EcologyState, LifeId, Plant};
+use noumena_sim::{
+    ModDiagnostics, ModProbe, PathCache, PathCaps, world::modding::session::planned_footprints,
 };
-use noumena_world::ChunkCoord;
-use std::collections::{BTreeMap, BTreeSet};
+use std::{
+    cell::Cell,
+    collections::{BTreeMap, BTreeSet},
+};
+
+// Measurements run on the same server thread as the exclusive mod phase.
+thread_local! {
+    static MAP_WORK: Cell<[u64; 3]> = const { Cell::new([0; 3]) };
+}
 
 /// What a tick asks, each the most of any tick, beside its limit.
 const ASKS: [&str; 7] = [
@@ -40,54 +41,66 @@ fn limit(ask: &str) -> u64 {
 
 #[derive(Default)]
 pub(super) struct Limits {
-    due: BTreeMap<ChunkCoord, NavigationBounds>,
-    plant_chunks: BTreeSet<ChunkCoord>,
+    footprints: [usize; 3],
     records: (BTreeMap<LifeId, Plant>, BTreeMap<LifeId, Animal>),
     /// Each domain's latest logical bytes, over the run.
-    domains: BTreeMap<ChunkCoord, usize>,
+    domains: BTreeMap<[[i32; 3]; 2], usize>,
     most: BTreeMap<&'static str, u64>,
 }
 
 impl Limits {
     /// Notes what tick `t` asks, before it runs.
-    pub fn before(&mut self, world: &World, t: u64) -> Result<(), ScenarioError> {
+    pub fn before(&mut self, world: &mut World, t: u64) -> Result<(), ScenarioError> {
+        if !world.contains_resource::<ModProbe>() {
+            world.insert_resource(ModProbe {
+                allocation_counters: || (0, 0),
+                observe: |_, _, w| {
+                    let [tiles, map, working] = MAP_WORK.get();
+                    MAP_WORK.set([
+                        tiles.max(w.domain_tiles),
+                        map.max(w.peak_map as u64),
+                        working.max(w.peak_working_set as u64),
+                    ]);
+                },
+            });
+        }
+        let pass = planned_footprints(world, t)?;
+        let planned = pass.footprints();
+        let count = |name: &str| {
+            planned
+                .iter()
+                .find(|(id, _)| id == name)
+                .map_or(0, |(_, v)| v.len())
+        };
+        let union: BTreeSet<_> = planned
+            .iter()
+            .flat_map(|(_, chunks)| chunks.iter().map(|c| (c.x, c.y, c.z)))
+            .collect();
+        self.footprints = [
+            count("noumena.base:animals"),
+            count("noumena.base:plants"),
+            union.len(),
+        ];
+        MAP_WORK.set([0; 3]);
         let state = world.resource::<EcologyState>();
-        self.due = due_navigation(world, t)?;
-        self.plant_chunks = state.plant_required_chunks(t, world.resource::<EcologyConfig>());
         self.records = (state.plants().clone(), state.animals().clone());
         Ok(())
     }
 
-    /// Measures the tick just run.
+    /// Measures actual public rule invocations and the maps retained by the engine.
     pub fn after(&mut self, world: &World) -> Result<(), ScenarioError> {
-        let navigation = world.resource::<AnimalNavigation>();
-        let (mut tiles, mut working, mut peak) = (0, 0, 0);
-        let mut chunks = BTreeSet::new();
-        for (&origin, &bounds) in &self.due {
-            let map = navigation
-                .map(origin)
-                .ok_or("a due animal's map is missing")?;
-            tiles += bounds.volume();
-            working += map.logical_bytes();
-            peak = peak.max(map.peak_bytes());
-            chunks.extend(bounds.required_chunks());
-            self.domains.insert(origin, map.logical_bytes());
+        if let Some(fault) = world.resource::<ModDiagnostics>().0.front() {
+            return Err(format!("public ecology rule failed: {fault}").into());
         }
-        let animal = chunks.len();
-        chunks.extend(self.plant_chunks.iter().copied());
+        let [tiles, peak, working] = MAP_WORK.get();
+        for (bounds, map) in world.resource::<PathCache>().maps() {
+            self.domains.insert(*bounds, map.logical_bytes());
+        }
         let state = world.resource::<EcologyState>();
         let (plants, animals) = &self.records;
         let changed = changes(plants, state.plants()) + changes(animals, state.animals());
-        let asked = [
-            tiles,
-            peak,
-            working,
-            animal,
-            self.plant_chunks.len(),
-            chunks.len(),
-            changed,
-        ];
-        self.ask(asked.map(|value| value as u64));
+        let [animal, plant, union] = self.footprints.map(|v| v as u64);
+        self.ask([tiles, peak, working, animal, plant, union, changed as u64]);
         Ok(())
     }
 

@@ -150,7 +150,7 @@ pub fn ensure_base(world: &mut World) -> Result<(), String> {
     initialize_session(world, Arc::new(set), grass)
 }
 mod world;
-pub use world::{admit_resume, candidate_world, publish_candidate};
+pub use world::{admit_resume, candidate_world, planned_footprints, publish_candidate};
 
 pub(super) fn mount(world: &mut World, runtime: Runtime<EngineAdapter>, packages: Arc<PackageSet>) {
     let tick = world.resource::<SimTick>().get();

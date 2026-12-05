@@ -78,3 +78,18 @@ pub fn admit_resume(world: &mut World) -> Result<(), String> {
         .prepare_chunks(chunks)
         .map_err(|e| e.to_string())
 }
+
+/// The next public systems' declared terrain sets for performance measurement. The normal
+/// admission barrier still decides whether these read-only plans may run.
+#[doc(hidden)]
+pub fn planned_footprints(
+    world: &mut World,
+    next: u64,
+) -> Result<noumena_mod_host::runtime::PlanPass, String> {
+    super::ensure_base(world)?;
+    let pass = super::super::plan(world, next).ok_or("no public rule runtime")?;
+    if let Some(error) = pass.faults().first() {
+        return Err(error.to_string());
+    }
+    Ok(pass)
+}

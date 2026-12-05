@@ -55,7 +55,7 @@ pub(super) fn run(scenario: &Scenario, seed: u64) -> Result<PerfResult, Scenario
             measured_start = state_counts(&app);
         }
         if let Some(limits) = &mut limits {
-            limits.before(app.world(), t)?;
+            limits.before(app.world_mut(), t)?;
         }
         app.update();
         if let Some(rx) = &messages {
@@ -140,10 +140,12 @@ pub(super) fn run(scenario: &Scenario, seed: u64) -> Result<PerfResult, Scenario
         limits.report(&mut r)?;
     }
     r.memory_bytes = Some(app.world().resource::<ChunkStore>().memory_bytes() as u64);
-    let (maps, bytes) = app
-        .world()
-        .resource::<noumena_sim::ecology::AnimalNavigation>()
-        .dense_storage();
+    let cache = app.world().resource::<noumena_sim::PathCache>();
+    let maps = cache.kept().0;
+    let bytes = cache
+        .maps()
+        .map(|(_, m)| m.dense_storage_bytes())
+        .sum::<usize>();
     r.details.insert("navigation_maps".into(), maps as u64);
     r.details
         .insert("navigation_dense_bytes".into(), bytes as u64);

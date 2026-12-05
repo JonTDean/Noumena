@@ -73,6 +73,10 @@ impl<K: Ord + Clone, V> Fifo<K, V> {
         Some(given_up)
     }
 
+    pub fn entries(&self) -> impl Iterator<Item = (&K, &V)> {
+        self.entries.iter().map(|(key, (_, _, value))| (key, value))
+    }
+
     pub fn bytes(&self) -> usize {
         self.bytes
     }

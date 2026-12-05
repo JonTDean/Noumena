@@ -126,6 +126,11 @@ impl PathCache {
         }
     }
 
+    /// Inspect retained maps by their exact half-open domain for performance accounting.
+    pub fn maps(&self) -> impl Iterator<Item = (&[[i32; 3]; 2], &NavigationMap)> {
+        self.maps.entries().map(|(key, map)| (key, map.as_ref()))
+    }
+
     /// The maps and searches kept.
     #[doc(hidden)]
     pub fn kept(&self) -> (usize, usize) {
