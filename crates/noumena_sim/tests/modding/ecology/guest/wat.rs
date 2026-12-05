@@ -57,6 +57,13 @@ pub fn writer(commands: &[u8], fern: u32, animal: u32, tile: IVec3) -> Vec<u8> {
     server_component(imports, &body)
 }
 
+/// A guest whose runs keep no state and do nothing else.
+pub fn idle() -> Vec<u8> {
+    let run = r#"(func (export "run-system") (param i32 i32 i32 i32) (result i32)
+    (call $pub_state (i32.const 0) (i32.const 0)))"#;
+    server_component("", run)
+}
+
 /// The component whose core module imports `imports` beside state and footprint publishing,
 /// allocates by bumping from 16 KiB and exports `body`'s `run-system`.
 fn server_component(imports: &str, body: &str) -> Vec<u8> {

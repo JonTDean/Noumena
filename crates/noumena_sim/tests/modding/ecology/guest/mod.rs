@@ -3,6 +3,7 @@
 //! animal of its own species and moves a base animal, its spawns taking the next IDs of the one
 //! space ecology records and mod entities share; then it reads back its own species' staged
 //! plants and the base animals on the tile it moved one to, and keeps what it found.
+mod engine;
 mod wat;
 
 use super::ecology_app;

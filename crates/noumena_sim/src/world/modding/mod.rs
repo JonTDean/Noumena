@@ -100,6 +100,12 @@ impl Plugin for ModPlugin {
 /// An ecology is first bound to the base species' IDs in `packages`' registry, which depend on
 /// every package installed, and its records join the shared ID space and quotas. Refused,
 /// changing nothing, if the base package is missing or the ecology holds another species.
+///
+/// # Panics
+///
+/// On the engine's own failure initializing a package, as a host panic would: by then the
+/// world holds the ecology's rebinding and earlier packages' initial records, so it is to be
+/// discarded, not saved or installed into again.
 pub fn install_mods(
     world: &mut World,
     mut runtime: Runtime<EngineAdapter>,
@@ -120,9 +126,8 @@ pub fn install_mods(
     let faults = {
         let grant = Arc::new(Grant::of(world, None));
         let mut lease = Lease::take(world, packages.clone(), tick, true, grant);
-        // The engine's own failure, as its allocation failing, refuses the install.
         let faults = runtime.initialize(&mut lease.slot, tick);
-        faults.map_err(|error| format!("engine error initializing mods: {error}"))?
+        faults.unwrap_or_else(|error| engine_failure("initializing", tick, &error))
     };
     let epoch = world.resource::<SimDriver>().epoch();
     let (next, planned) = (tick.saturating_add(1), None);
@@ -202,9 +207,9 @@ fn run_phase(world: &mut World, phase: Phase) {
     record(world, &faults);
 }
 
-/// The engine's own failure while mods ran: its allocation failing, or a broken invariant.
-/// It is no mod's fault and depends on the machine, so it fails the tick as a host panic does,
-/// and nothing of the tick is recorded.
+/// The engine's own failure while mods initialized or ran: its allocation failing, or a broken
+/// invariant. It is no mod's fault and depends on the machine, so it fails the install or the
+/// tick as a host panic does, and nothing of it is recorded.
 fn engine_failure(doing: &str, tick: u64, error: &HostError) -> ! {
     panic!("engine error {doing} mods for tick {tick}: {error}")
 }

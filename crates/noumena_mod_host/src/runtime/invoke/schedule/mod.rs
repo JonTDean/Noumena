@@ -133,7 +133,9 @@ impl<H: InvocationHost + 'static> Runtime<H> {
 
     /// Runs one phase of the planned tick: its enabled systems in schedule order, each
     /// committing atomically or not at all. Each phase of the latest committed plan runs once, in
-    /// [`Phase::ALL`] order; any other phase is a protocol error.
+    /// [`Phase::ALL`] order; any other phase is a protocol error. An engine error stops the
+    /// phase: systems run before it keep their commits and disables, but their faults are not
+    /// returned, so a caller must discard the world, as on a host panic.
     pub fn run_phase(
         &mut self,
         slot: &mut HostSlot<H>,
