@@ -8,7 +8,7 @@ use super::fixtures::{
     store::StoreHost,
 };
 use noumena_mod_host::runtime::{
-    CompiledMod, HostSlot, InvocationMeta, SandboxEngine, StoreOptions, SystemStatus,
+    CompiledMod, HostSlot, InvocationMeta, PhaseKind, SandboxEngine, StoreOptions, SystemStatus,
 };
 use noumena_mod_sdk::{FaultCode, Host};
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -51,7 +51,7 @@ fn recovers_host_slot_after_every_kind_of_failure() {
     let mut slot = HostSlot::new(host);
 
     let setup = ok_mod.clone().with_options(StoreOptions {
-        fail_setup: true,
+        fail_setup: Some(PhaseKind::RunSystem),
         ..StoreOptions::default()
     });
     let five_memories =

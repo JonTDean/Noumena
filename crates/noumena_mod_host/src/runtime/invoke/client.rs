@@ -4,7 +4,7 @@ use super::{
     compiled::new_store,
 };
 use crate::runtime::{
-    Diagnostic, SandboxEngine,
+    Diagnostic, SandboxEngine, SandboxLimiter,
     admit::{check_imports, compile_checked_component, verify_client_exports},
     bindings::{
         ClientInvocationData, ClientPhase, refuse_after,
@@ -75,12 +75,13 @@ impl CompiledClientMod {
         if instances.len() > MAX_RECORDS || input.len() > MAX_RECORDS {
             return Err(meta.fault(FaultCode::Limit, "client present list count exceeds 4096"));
         }
+        let unlimited = SandboxLimiter::default();
         let mut store = new_store(
             &self.engine.inner,
             ClientInvocationData::empty(),
             self.options,
         )
-        .map_err(|e| meta.host_fault(e))?;
+        .map_err(|err| classify_wasmtime_error(meta, &unlimited, None, err))?;
         let input_bytes: usize =
             8 + instances.iter().map(|i| 40 + i.state.len()).sum::<usize>() + input.len() * 24;
         store

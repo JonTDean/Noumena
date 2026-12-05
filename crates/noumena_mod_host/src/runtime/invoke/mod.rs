@@ -6,14 +6,14 @@ pub mod schedule;
 pub use compiled::StoreOptions;
 
 use super::{
-    Diagnostic, HostSlot, InvocationHost, PreparedMod,
+    Diagnostic, HostSlot, InvocationHost, PreparedMod, SandboxLimiter,
     bindings::{InvocationData, PhaseKind},
     slot::StoreGuard,
 };
 use classify::{check_input_state, classify_wasmtime_error, finalize_footprint, finalize_state};
 use compiled::new_store;
 use noumena_mod_sdk::Chunk;
-use wasmtime::{Store, component::Instance};
+use wasmtime::{OutOfMemory, Store, component::Instance};
 
 #[derive(Clone, Copy, Debug)]
 pub struct InvocationMeta<'a> {
@@ -124,8 +124,13 @@ impl<H: InvocationHost + 'static> PreparedMod<H> {
         input_bytes: usize,
         call: impl FnOnce(&mut Store<InvocationData<H>>, &Instance) -> wasmtime::Result<u32>,
     ) -> Result<(u32, InvocationData<H>), Diagnostic> {
-        let store = new_store(&self.engine.inner, InvocationData::empty(), self.options)
-            .map_err(|e| meta.host_fault(e))?;
+        let store = if self.options.fail_setup == Some(phase) {
+            Err(OutOfMemory::new(0).into())
+        } else {
+            new_store(&self.engine.inner, InvocationData::empty(), self.options)
+        };
+        let unlimited = SandboxLimiter::default();
+        let store = store.map_err(|err| classify_wasmtime_error(meta, &unlimited, None, err))?;
         let mut guard = StoreGuard::attach(slot, store).map_err(|e| meta.host_fault(e))?;
         let instance = match self.pre.instantiate(guard.store_mut()) {
             Ok(inst) => inst,

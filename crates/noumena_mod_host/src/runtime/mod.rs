@@ -6,7 +6,7 @@ mod limits;
 mod slot;
 
 pub use admit::MAX_COMPONENT_BYTES;
-pub use bindings::{InvocationData, server::build_server_linker};
+pub use bindings::{InvocationData, PhaseKind, server::build_server_linker};
 pub use engine::{CompiledMod, PreparedMod, SandboxEngine};
 pub use invoke::{
     InvocationMeta, StoreOptions,

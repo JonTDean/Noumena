@@ -66,13 +66,9 @@ impl InvocationMeta<'_> {
         Diagnostic::new(self.package, self.system, self.tick, code, message)
     }
 
-    /// A fault the host raised. Only the engine's own allocation failures carry `Memory` here
-    /// (a rule claiming it is a protocol error, and caps report `Limit`): those are the
-    /// engine's failures, never the rule's.
+    /// A fault the host raised, the rule's whatever its code. The engine's own failures never
+    /// arrive as one: they are wasmtime's errors, classified where they end the invocation.
     pub(crate) fn host_fault(&self, error: HostError) -> Diagnostic {
-        if error.code == FaultCode::Memory {
-            return self.engine_failure(error.message);
-        }
         Diagnostic::from_host_error(self.package, self.system, self.tick, error)
     }
 

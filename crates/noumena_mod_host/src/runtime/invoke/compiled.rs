@@ -2,17 +2,16 @@ use super::InvocationMeta;
 use crate::runtime::{
     CompiledMod, Diagnostic, HostSlot, INVOCATION_FUEL, InvocationHost, MAX_COMPONENT_HANDLES,
     PreparedMod, SandboxLimiter,
-    bindings::{ClientInvocationData, InvocationData, server::build_server_linker},
-    bounded_text,
+    bindings::{ClientInvocationData, InvocationData, PhaseKind, server::build_server_linker},
 };
 use noumena_mod_sdk::{
-    Batch, Chunk, Context, Coord, FaultCode, Host, HostError, HostResult, PathOutcome, PathRequest,
-    PlanHost, Query, Receipt, SpatialQuery, WorldInfo,
+    Batch, Chunk, Context, Coord, Host, HostResult, PathOutcome, PathRequest, PlanHost, Query,
+    Receipt, SpatialQuery, WorldInfo,
     abi::{Command, MAX_CALL_BYTES},
     guest::{Event, EventQuery},
     schema::{Definition, DefinitionKey},
 };
-use wasmtime::{Engine, OutOfMemory, Store};
+use wasmtime::{Engine, Store};
 
 #[derive(Clone, Copy, Debug)]
 pub struct StoreOptions {
@@ -20,11 +19,11 @@ pub struct StoreOptions {
     /// Epoch ticks after setup before the watchdog traps. The default of 2 guarantees at least
     /// one full tick period, however close to a tick boundary an invocation starts.
     pub epoch_deadline: u64,
-    /// Test-only fault injection: fail before the store exists, as the host running out of
-    /// memory would. It can only make an invocation fail, never relax a limit, so leaving it
-    /// reachable cannot weaken the sandbox.
+    /// Test-only fault injection: fail to set up the store of every invocation in this phase,
+    /// as the host running out of memory would. It can only make an invocation fail, never
+    /// relax a limit, so leaving it reachable cannot weaken the sandbox.
     #[doc(hidden)]
-    pub fail_setup: bool,
+    pub fail_setup: Option<PhaseKind>,
 }
 
 impl Default for StoreOptions {
@@ -32,7 +31,7 @@ impl Default for StoreOptions {
         Self {
             fuel: INVOCATION_FUEL,
             epoch_deadline: 2,
-            fail_setup: false,
+            fail_setup: None,
         }
     }
 }
@@ -55,30 +54,17 @@ impl Limited for ClientInvocationData {
 }
 
 /// A fresh store with every invocation limit applied. Hostcall fuel bounds the guest bytes
-/// lifted by any one host call to the call transfer cap.
+/// lifted by any one host call to the call transfer cap. Setup fails only for the engine's own
+/// reasons, such as its allocation failing; the caller classifies the error as it would a
+/// failed instantiation's.
 pub(crate) fn new_store<T: Limited>(
     engine: &Engine,
     data: T,
     options: StoreOptions,
-) -> HostResult<Store<T>> {
-    if options.fail_setup {
-        return Err(HostError::new(
-            FaultCode::Memory,
-            "simulated store setup failure",
-        ));
-    }
-    let mut store = Store::try_new(engine, data).map_err(|err| {
-        let code = if err.is::<OutOfMemory>() {
-            FaultCode::Memory
-        } else {
-            FaultCode::Trap
-        };
-        HostError::new(code, bounded_text(&err))
-    })?;
+) -> wasmtime::Result<Store<T>> {
+    let mut store = Store::try_new(engine, data)?;
     store.limiter(|data| data.sandbox());
-    store
-        .set_fuel(options.fuel)
-        .map_err(|err| HostError::new(FaultCode::Fuel, bounded_text(&err)))?;
+    store.set_fuel(options.fuel)?;
     store.epoch_deadline_trap();
     store.set_epoch_deadline(options.epoch_deadline);
     store.set_hostcall_fuel(MAX_CALL_BYTES);
