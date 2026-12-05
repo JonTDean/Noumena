@@ -31,6 +31,24 @@ pub fn register_reads<H: InvocationHost + 'static>(
     })
     .map_err(link_err)?;
 
+    inst.func_wrap("get-world-metadata", |mut cx, (): ()| {
+        use super::wit::WitWorldMetadata;
+        let res = (|| -> HostResult<WitWorldMetadata> {
+            let data = cx.data_mut();
+            data.begin_plan_read()?;
+            data.charge_bytes(sizes::WORLD_METADATA)?;
+            let m = data.host_ref()?.world_metadata()?;
+            Ok(WitWorldMetadata {
+                definitions: m.definitions,
+                plants_per_chunk: m.plants_per_chunk,
+                animals_per_chunk: m.animals_per_chunk,
+                last_entity: m.last_entity,
+            })
+        })();
+        Ok((cx.data_mut().map_read_result(res)?,))
+    })
+    .map_err(link_err)?;
+
     inst.func_wrap("get-world", |mut cx, (): ()| {
         let res = (|| -> HostResult<WitWorldInfo> {
             let data = cx.data_mut();

@@ -19,6 +19,14 @@ impl<H: InvocationHost> PlanHost for NativeHost<'_, H> {
         self.read(|| self.charge(sizes::WORLD_INFO), |h| h.world(), |_| 0)
     }
 
+    fn world_metadata(&self) -> HostResult<noumena_mod_sdk::WorldMetadata> {
+        self.read(
+            || self.charge(sizes::WORLD_METADATA),
+            |host| host.world_metadata(),
+            |_| 0,
+        )
+    }
+
     fn definitions(&self, keys: &[DefinitionKey]) -> HostResult<Vec<Option<Definition>>> {
         let names = (keys.iter()).filter_map(|key| match key {
             DefinitionKey::Name(name) => Some(name.len()),

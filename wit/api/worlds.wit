@@ -1,7 +1,8 @@
 interface server {
-    use types.{context, world-info, definition-key, definition, query, batch, host-error,
+    use types.{context, world-info, world-metadata, definition-key, definition, query, batch, host-error,
         event-query, event, coord, spatial-query, path-request, path-outcome, receipt};
     get-context: func() -> result<context, host-error>;
+    get-world-metadata: func() -> result<world-metadata, host-error>;
     get-world: func() -> result<world-info, host-error>;
     definitions: func(keys: list<definition-key>) -> result<list<option<definition>>, host-error>;
     query-components: func(request: query) -> result<batch, host-error>;

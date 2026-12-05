@@ -79,6 +79,18 @@ impl From<WorldInfo> for WitWorldInfo {
     }
 }
 
+#[derive(Clone, Copy, Debug, ComponentType, Lower)]
+#[component(record)]
+pub struct WitWorldMetadata {
+    pub definitions: u32,
+    #[component(name = "plants-per-chunk")]
+    pub plants_per_chunk: u16,
+    #[component(name = "animals-per-chunk")]
+    pub animals_per_chunk: u16,
+    #[component(name = "last-entity")]
+    pub last_entity: u64,
+}
+
 #[derive(Clone, Copy, Debug, ComponentType, Lift)]
 #[component(record)]
 pub struct WitQuery {

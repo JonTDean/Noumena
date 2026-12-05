@@ -4,6 +4,7 @@ interface types {
     record coord { x: s32, y: s32, z: s32 }
     record bounds { min: coord, max: coord }
     record context { seed: u64, tick: u64 }
+    record world-metadata { definitions: u32, plants-per-chunk: u16, animals-per-chunk: u16, last-entity: u64 }
     record world-info { extent: bounds, habitat: option<bounds>, active: option<bounds> }
     enum fault-code {
         malformed, invalid-id, limit, unavailable, read-only, invalid-transition,

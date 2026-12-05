@@ -11,6 +11,7 @@ use noumena_mod_sdk::{
 pub const CONTEXT: usize = 16;
 /// A `world-info` result.
 pub const WORLD_INFO: usize = 80;
+pub const WORLD_METADATA: usize = 16;
 /// A definition key, besides a name's bytes.
 pub const DEFINITION_KEY: usize = 12;
 /// A component query.

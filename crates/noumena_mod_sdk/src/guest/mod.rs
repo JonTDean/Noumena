@@ -15,6 +15,16 @@ pub struct WorldInfo {
     pub habitat: Option<Bounds>,
     pub active: Option<Bounds>,
 }
+/// Live world settings and shared allocation, visible while planning and executing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WorldMetadata {
+    /// Exclusive upper bound on definition IDs. Private and unmapped definitions return absent.
+    pub definitions: u32,
+    pub plants_per_chunk: u16,
+    pub animals_per_chunk: u16,
+    /// Most recently issued ID including staged spawns. Zero before any spawn.
+    pub last_entity: u64,
+}
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct EventQuery {
     pub tick: u64,
@@ -83,6 +93,12 @@ pub struct Receipt {
 pub trait PlanHost {
     fn context(&self) -> HostResult<Context>;
     fn world(&self) -> HostResult<WorldInfo>;
+    fn world_metadata(&self) -> HostResult<WorldMetadata> {
+        Err(HostError::new(
+            FaultCode::Unavailable,
+            "world metadata unavailable",
+        ))
+    }
     fn definitions(&self, keys: &[DefinitionKey]) -> HostResult<Vec<Option<Definition>>>;
     fn query(&self, query: Query) -> HostResult<Batch>;
 }
