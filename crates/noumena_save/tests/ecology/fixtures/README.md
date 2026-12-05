@@ -27,3 +27,15 @@ Generation used an isolated `git archive 8a23919` and separate Cargo target,
 with no shared build artifacts from the active v0.2 worktree. The save and server
 integration tests decode the frozen hex and exercise migration, quiet timing,
 and conversion to format 2.
+
+## Frozen format 2 ecology
+
+`founders-v2.hex` decodes to 6,694 bytes, SHA-256
+`19fa060e5e93ede9f78e5d28b99f7462a7176e2aa51d9a8a3f907ccb026aa25c`.
+The pre-cutover `noumena-server` executable (SHA-256
+`f21676fd28690f3aeaeae62885b5dbc457b390bd3d4a3bbe7ddade73108437b5`) loaded
+a small constructed format-2 case and emitted this file with its production
+save-on-exit writer. The terrain, material order and two modified chunks derive
+from the indexed format-1 fixture. At tick 42 a grass plant (ID 3) and a grazer
+(ID 4) occupy a two-by-two habitat. The allocator watermark is 8, the herd is
+founded, and the grass interval, growth, maturity and lifespan are 1, 3, 7 and 99.
