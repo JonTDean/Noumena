@@ -1,4 +1,5 @@
 mod cold;
+mod life;
 mod paths;
 mod time;
 use super::plants::{garden, seed};
