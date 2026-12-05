@@ -13,7 +13,7 @@ pub const MAX_STORE_MEMORIES: usize = 4;
 pub const MAX_STORE_TABLES: usize = 8;
 pub const MAX_STORE_INSTANCES: usize = 16;
 pub const MAX_COMPONENT_HANDLES: usize = 64;
-pub const INVOCATION_FUEL: u64 = 10_000_000;
+pub const INVOCATION_FUEL: u64 = 1 << 30;
 
 /// Store-wide aggregate guest linear-memory, table, and instance limiter.
 #[derive(Debug, Default)]
