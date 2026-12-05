@@ -112,13 +112,18 @@ fn native_call_budget_and_outputs_match_the_guest() {
         Some(FaultCode::Limit),
         "no call left to publish"
     );
-    let own = Some(FaultCode::InvalidId);
-    assert_eq!(
-        run_code(calls(256, true)),
-        own,
-        "a failing rule publishes nothing"
-    );
-    assert_eq!(run_code(calls(257, true)), Some(FaultCode::Limit));
+    // The explicit error detail needs one terminal publication call.
+    for (reads, expected) in [
+        (255, FaultCode::InvalidId),
+        (256, FaultCode::Limit),
+        (257, FaultCode::Limit),
+    ] {
+        assert_eq!(
+            run_code(calls(reads, true)),
+            Some(expected),
+            "{reads} reads"
+        );
+    }
     assert_eq!(
         run_code(|_| Ok(vec![0; MAX_STATE_BYTES + 1])),
         Some(FaultCode::Limit)
