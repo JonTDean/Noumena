@@ -21,14 +21,15 @@ where it matters.
 - Before 1.0, each **minor** version is a roadmap milestone (`0.1.0`, `0.2.0`, …), and **patch**
   versions are fixes within it.
 - Prepare a reviewable release commit with `moon run root:release -- X.Y.Z --no-tag`. It bumps
-  the workspace and lockfile versions and regenerates `CHANGELOG.md`, without creating a tag.
-  An incomplete exit checklist does not prevent preparing this commit; it still prevents tagging.
-- After the release commit is merged and its checks and exit checklist pass, run
+  the workspace and lockfile versions and regenerates `CHANGELOG.md` without creating a tag.
+  The exit checklist can remain incomplete during preparation.
+- After the release commit is merged and its checks pass, run
   `cargo run --locked -p noumena_release -- tag X.Y.Z --remote gitea` from the clean matching
-  Gitea `main` commit. It checks the committed package version and creates one annotated local tag.
-  Pushing that specific tag is the separate publication step.
-- The legacy `prepare` command without `--no-tag` also creates a local tag and therefore requires
-  the completed release checklist before changing files.
+  Gitea `main` commit. It verifies the committed version and, for a stable release, the completed
+  exit checklist. It creates one annotated local tag on the fetched commit. Push that specific
+  tag to publish the release.
+- Running `prepare` without `--no-tag` creates a local tag and requires a completed exit
+  checklist before changing files for a stable release.
 - The release gate requires `docs/versions/vX.Y.md` for every tag, and a fully ticked exit checklist
   for every tag that isn't a pre-release.
 

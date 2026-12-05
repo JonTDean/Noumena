@@ -8,7 +8,7 @@ labels:
 
 clone:
   - name: clone
-    image: woodpeckerci/plugin-git:2.11.0@sha256:9802cb7852dcf31f9c5c1d1ddeadfb9002d4fae85751f7b6a792eedb267bcc59
+    image: registry.internal.obaven.org/noumena/clone@sha256:16aab76eb98ac359839e004acbe9b33eb17862512e110fc6e0edef16d608693b
     backend_options:
       kubernetes: &rootless
         securityContext:
@@ -22,6 +22,7 @@ clone:
           seccompProfile:
             type: RuntimeDefault
     settings:
+      clone_token: {from_secret: gitea_clone_token}
       depth: 0
       partial: false
       home: /tmp

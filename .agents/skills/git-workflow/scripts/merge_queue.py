@@ -11,6 +11,7 @@ sys.dont_write_bytecode = True
 from mq_config import QueueError, RunnerActiveError, load_config, validate_delivery_profile
 from mq_context import QueueContext, digest, remote_identity
 from mq_engine import QueueEngine
+from mq_store import next_actionable_item
 
 
 def emit(value):
@@ -36,7 +37,9 @@ def run_bounded(engine, max_steps=100, poll_seconds=45, max_seconds=3600, throug
             if encoded != last:
                 emit(result)
             if result['outcome'] == 'blocked':
-                return 2
+                actionable, _ = next_actionable_item(engine.ctx.status(), engine.cfg['queue_policy'], through)
+                if actionable is None:
+                    return 2
             if result['outcome'] == 'idle':
                 return 0
             if through and result.get('item', {}) and result['item']['id'] == through and result['item']['state'] in ('merged', 'canceled'):

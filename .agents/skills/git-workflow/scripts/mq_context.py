@@ -143,9 +143,13 @@ class QueueContext:
                 elif item.get('native_owned'):
                     item['state'] = 'queued-native'
                 elif item.get('head_sha') and item.get('phase') == 'publish':
-                    item['state'] = 'waiting-ci' if item.get('pr_number') else 'preparing'
+                    # A supplied PR number proves nothing about publication. Older
+                    # blocked ledgers lack the interrupted state; rediscover the PR.
+                    inspected = item.get('blocked_from') in ('waiting-ci', 'ready-to-merge', 'queued-native')
+                    item['state'] = 'waiting-ci' if inspected else 'preparing'
                 else:
                     item['state'] = 'queued'
+                item.pop('blocked_from', None)
                 item['blocker'] = None
             self.store.save_ledger(ledger)
             return item

@@ -12,6 +12,32 @@ from mq_store import QueueError, make_blocker, read_secret  # noqa: E402
 from mq_woodpecker import JsonHttpsClient, WoodpeckerMonitor  # noqa: E402
 
 
+def _record_review_disposition(latest, review, possible_imports):
+    state = review["state"]
+    dismissed = review.get("dismissed")
+    if dismissed is True or state not in ("APPROVED", "REQUEST_CHANGES", "REQUEST_REVIEW"):
+        return
+    blocking = state != "APPROVED"
+    if not blocking and dismissed is not False:
+        return
+
+    kind = "team" if review.get("team") is not None else "user"
+    owner = review.get(kind)
+    owner_id = owner.get("id") if isinstance(owner, dict) else None
+    review_id = review.get("id")
+    # Gitea's importer leaves commit_id empty and can assign multiple external
+    # authors to one uploader. The API omits their original author IDs.
+    ambiguous_import = possible_imports and kind == "user" and not review.get("commit_id")
+    if (type(owner_id) is not int or owner_id <= 0 or type(review_id) is not int
+            or review_id <= 0 or ambiguous_import):
+        if blocking:
+            latest[None] = (0, True)  # No later attributed decision can clear this.
+        return
+    key = (kind, owner_id)
+    # Highest disposition ID wins. Contradictory copies of that ID still block.
+    latest[key] = max(latest.get(key, (0, False)), (review_id, blocking))
+
+
 class GiteaProvider:
     def __init__(self, config, gitea_http=None, wp_http=None):
         self.config = config
@@ -81,6 +107,27 @@ class GiteaProvider:
             raise QueueError("Gitea PR head/base does not match pushed revision")
         return pr
 
+    def _review_blocker(self, pr_number, possible_imports):
+        # Gitea counts before hiding private pending reviews. Even an empty page
+        # can precede a visible blocker. The server may also clamp limit below 50.
+        minimum_page_size = 1
+        previous_total = None
+        latest = {}
+        for page in range(1, 21):
+            reviews, total = self.gitea.request(
+                "GET", f"/pulls/{pr_number}/reviews?limit=50&page={page}", with_total=True)
+            if total is None or (previous_total is not None and total != previous_total):
+                return make_blocker("incomplete-history", "Gitea review count missing or changed during inspection")
+            previous_total = total
+            for review in reviews:
+                _record_review_disposition(latest, review, possible_imports)
+            minimum_page_size = max(minimum_page_size, len(reviews))
+            if page * minimum_page_size >= total:
+                if any(blocking for _, blocking in latest.values()):
+                    return make_blocker("review-blocked", "blocking review on PR")
+                return None
+        return make_blocker("incomplete-history", "Gitea review history exceeds search bound")
+
     def inspect_ci_and_gates(self, item, pr_number, head_sha, base_sha):
         try:
             validate_delivery_profile(self.config)
@@ -115,9 +162,9 @@ class GiteaProvider:
         if live_base != base_sha or pr["base_sha"] != base_sha:
             return {"outcome": "outdated", "blocker": None, "detail": {"live_base": live_base}}
 
-        reviews = self.gitea.request("GET", f"/pulls/{pr_number}/reviews")
-        if any(r.get("state") in ("REQUEST_CHANGES", "REQUEST_REVIEW") for r in reviews):
-            return {"outcome": "blocked", "blocker": make_blocker("review-blocked", "blocking review on PR")}
+        blocker = self._review_blocker(pr_number, possible_imports=repo_meta.get("original_url") != "")
+        if blocker:
+            return {"outcome": "blocked", "blocker": blocker}
 
         wp_run_num = None
         if self.wp.enabled:

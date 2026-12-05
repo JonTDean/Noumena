@@ -58,7 +58,8 @@ case "${1:?workflow action required}" in
         linux-aarch64-server) target=aarch64-unknown-linux-gnu ;;
       esac
       binaries=$(mktemp -d "target/ci/$platform.XXXXXX")
-      export NOUMENA_CI_RUN_ID="$run-$platform"
+      # Archive platform names can contain underscores, unlike workload run labels.
+      export NOUMENA_CI_RUN_ID="$run-${platform//_/-}"
       kube release-build --target "$target" --out "$binaries"
       python3 -B tools/ci/release_assets.py pack --tag "$tag" --platform "$platform" \
         --binaries "$binaries" --dist "$dist"

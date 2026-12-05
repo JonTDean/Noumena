@@ -241,12 +241,13 @@ def push_synced_head(worktree, remote, branch, head_sha, prior_remote_sha, allow
     if live != prior_remote_sha:
         return make_blocker("concurrent-modification", "remote branch moved unexpectedly",
                             expected=prior_remote_sha, actual=live)
-    push_args = ["push", f"--force-with-lease=refs/heads/{branch}:{prior_remote_sha or ''}", remote, f"{head_sha}:refs/heads/{branch}"]
     if live is not None and not is_ancestor(worktree, live, head_sha):
         if not allow_lease_rewrite:
             return make_blocker("concurrent-modification", "non-fast-forward push forbidden for sync_mode")
-        push_args = ["push", f"--force-with-lease=refs/heads/{branch}:{live}", remote, f"{head_sha}:refs/heads/{branch}"]
 
+    push_args = ["push", "--no-follow-tags",
+                 f"--force-with-lease=refs/heads/{branch}:{prior_remote_sha or ''}",
+                 remote, f"{head_sha}:refs/heads/{branch}"]
     proc = run_git(worktree, *push_args, check=False)
     confirmed = remote_branch_head(worktree, remote, branch)
     if confirmed == head_sha:

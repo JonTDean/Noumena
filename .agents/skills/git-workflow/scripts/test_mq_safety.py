@@ -79,3 +79,35 @@ class GitSafetyTests(GitFixture, unittest.TestCase):
                                     self.git('rev-parse', 'HEAD'), None)
         for target in (self.remote, other):
             self.assertEqual(self.git('for-each-ref', '--format=%(refname)', 'refs/heads/feat/', cwd=target), '')
+
+    def test_branch_push_never_follows_local_annotated_tags(self):
+        import os
+        isolated = {'GIT_CONFIG_NOSYSTEM': '1', 'GIT_CONFIG_GLOBAL': os.devnull,
+                    'GIT_ALLOW_PROTOCOL': 'file'}
+        with mock.patch.dict(os.environ, isolated):
+            base = self.git('rev-parse', 'HEAD')
+            self.git('tag', '-a', 'v0.0.2-alpha.fixture', '-m', 'local-only tag', base)
+            self.git('config', 'push.followTags', 'true')
+            self.git('switch', '-qc', 'feat/fixture')
+            (self.repo / 'feature.txt').write_text('feature\n')
+            self.git('add', 'feature.txt')
+            self.git('commit', '-s', '-qm', 'feat: fixture')
+            head = self.git('rev-parse', 'HEAD')
+            rewritten = self.git('commit-tree', self.git('rev-parse', 'HEAD^{tree}'),
+                                 '-p', base, '-m', 'feat: rewritten fixture')
+            for mode, prior, candidate, rewrite in [('new', None, head, False),
+                    ('fast-forward', base, head, False), ('rewrite', head, rewritten, True)]:
+                with self.subTest(mode=mode):
+                    target = self.root / f'{mode}.git'
+                    self.git('init', '--bare', '-q', str(target))
+                    if prior:
+                        self.git('push', '-q', '--no-follow-tags', str(target),
+                                 f'{prior}:refs/heads/feat/fixture')
+                    if rewrite:
+                        self.assertFalse(mq_git.is_ancestor(self.repo, prior, candidate))
+                    blocker = mq_git.push_synced_head(self.repo, str(target), 'feat/fixture',
+                                                      candidate, prior, rewrite)
+                    self.assertIsNone(blocker)
+                    self.assertEqual(self.git('for-each-ref', '--format=%(refname) %(objectname)', cwd=target),
+                                     f'refs/heads/feat/fixture {candidate}')
+            self.assertEqual(self.git('cat-file', '-t', 'refs/tags/v0.0.2-alpha.fixture'), 'tag')

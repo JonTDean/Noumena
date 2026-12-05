@@ -18,7 +18,7 @@ class QueueEngine:
         self.store.save_ledger(self.ledger)
 
     def block(self, item, blocker):
-        item.update(state='blocked', blocker=blocker)
+        item.update(blocked_from=item['state'], state='blocked', blocker=blocker)
 
     def identity_ok(self, item, pr):
         return (pr and pr['head_sha'] == item['head_sha'] and pr['head_ref'] == item['branch']

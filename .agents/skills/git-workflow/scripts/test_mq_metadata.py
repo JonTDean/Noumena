@@ -16,6 +16,39 @@ class MetadataTests(EngineFixture, unittest.TestCase):
             title='feat: authored review title', body='Review instructions\nCloses #7')
         return ctx
 
+    def resume_failed_discovery(self, ctx):
+        with mock.patch.object(self.forge, 'find_pr', side_effect=QueueError('GET failed')):
+            self.assertEqual(self.engine().step()['outcome'], 'blocked')
+        row = ctx.status()['items'][0]
+        self.assertNotIn('pending', row)
+        ctx.manage(row['id'], 'unblock')
+        self.advance('merged')
+        self.assertEqual(self.forge.prs['feat/one']['body'], 'requested body')
+
+    def test_numbered_pr_resumes_publication_after_discovery_failure(self):
+        ctx = self.existing(pr_number=9, body='requested body')
+        self.engine().step()
+        self.engine().step()
+        self.resume_failed_discovery(ctx)
+        self.assertEqual(self.forge.creates, 1)
+
+    def test_newly_synchronized_head_resumes_its_own_publication(self):
+        ctx = self.existing(pr_number=9, body='requested body')
+        old_head = self.advance('waiting-ci')['head_sha']
+        self.git('switch', '-q', 'main')
+        (self.repo / 'base2').write_text('new base')
+        self.git('add', 'base2')
+        self.git('commit', '-s', '-qm', 'feat: concurrent base')
+        self.git('push', '-q', 'origin', 'main')
+        self.engine().step()  # Invalidate the old base.
+        self.engine().step()
+        self.engine().step()
+        new_head = self.git('rev-parse', 'feat/one', cwd=self.remote)
+        self.assertNotEqual(old_head, new_head)
+        self.forge.prs['feat/one'].update(head_sha=new_head, body='changed during sync')
+        self.resume_failed_discovery(ctx)
+        self.assertEqual(self.forge.creates, 2)
+
     def test_omitted_existing_metadata_is_preserved(self):
         ctx = self.existing()
         self.advance('waiting-ci')
@@ -34,6 +67,9 @@ class MetadataTests(EngineFixture, unittest.TestCase):
         row = ctx.status()['items'][0]
         self.assertEqual(row['state'], 'blocked')
         self.assertEqual(row['pending']['action'], 'publish')
+        ctx.manage(row['id'], 'unblock')
+        self.assertEqual(self.engine().step()['outcome'], 'blocked')
+        self.assertEqual(self.forge.creates, 0)
         self.assertEqual(self.forge.prs['feat/one']['body'], 'Review instructions\nCloses #7')
 
     def test_applied_metadata_edit_lost_response_reconciles_exact_fields(self):

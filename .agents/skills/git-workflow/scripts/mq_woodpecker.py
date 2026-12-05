@@ -7,13 +7,15 @@ import json
 import os
 import ssl
 import sys
-from urllib.parse import urlsplit
+from urllib.parse import urlencode, urlsplit
 
 sys.dont_write_bytecode = True
 
 from mq_store import QueueError, make_blocker, read_secret, sanitize_url  # noqa: E402
 
 MAX_JSON = 2 * 1024 * 1024
+PIPELINE_PAGE_SIZE = 50
+MAX_PIPELINE_PAGES = 20
 TERMINAL_BAD = ("failure", "error", "killed", "canceled", "declined")
 
 
@@ -28,7 +30,7 @@ class JsonHttpsClient:
         cafile = os.environ.get("SSL_CERT_FILE") or os.environ.get("REQUESTS_CA_BUNDLE")
         self._ssl = ssl.create_default_context(cafile=cafile if cafile else None)
 
-    def request(self, method, path, data=None, expected=(200, 201)):
+    def request(self, method, path, data=None, expected=(200, 201), with_total=False):
         headers = {"Accept": "application/json", "Authorization": self._auth}
         body = None
         if data is not None:
@@ -47,7 +49,11 @@ class JsonHttpsClient:
             raise QueueError(f"{self.host} JSON response exceeded {MAX_JSON} bytes")
         if resp.status not in expected:
             raise QueueError(f"{self.host} {method} {path} returned HTTP {resp.status}")
-        return json.loads(raw.decode("utf-8")) if raw else {}
+        payload = json.loads(raw.decode("utf-8")) if raw else {}
+        if with_total:
+            total = resp.getheader("X-Total-Count", "")
+            return payload, int(total) if total.isdecimal() else None
+        return payload
 
 
 def cancellation_allowed(detail, branch, head_sha, allowlist):
@@ -154,21 +160,36 @@ class WoodpeckerMonitor:
                                 self.wcfg.get("cancel_duplicate_push_workflows") or {}):
             self.http.request("POST", f"/repos/{self.repo_id}/pipelines/{number}/cancel", expected=(200, 204))
 
+    def _latest_pipeline(self, event, ref, sha):
+        identity = {"event": event, "branch": self.base_branch, "ref": ref, "commit": sha}
+        path = f"/repos/{self.repo_id}/pipelines"
+        # Woodpecker 3.15 orders by descending pipeline number and matches ref by substring.
+        for page in range(1, MAX_PIPELINE_PAGES + 2):
+            query = urlencode(dict(event=event, branch=self.base_branch, ref=ref,
+                                   perPage=PIPELINE_PAGE_SIZE, page=page))
+            runs = self.http.request("GET", f"{path}?{query}")
+            if not runs:
+                break
+            if page > MAX_PIPELINE_PAGES:
+                return None, make_blocker("incomplete-history", "Woodpecker pipeline history exceeds search bound")
+            for run in runs:
+                if all(run.get(key) == value for key, value in identity.items()):
+                    number = run["number"]
+                    detail = self.http.request("GET", f"{path}/{number}")
+                    if detail.get("number") != number or any(detail.get(k) != v for k, v in identity.items()):
+                        return None, make_blocker("provenance", "pipeline details differ from requested identity")
+                    return detail, None
+            if len(runs) < PIPELINE_PAGE_SIZE:
+                break
+        return None, None
+
     def inspect_pr_pipeline(self, branch, pr_number, head_sha):
-        matches = [
-            p for p in self.http.request("GET", f"/repos/{self.repo_id}/pipelines")
-            if p.get("event") == "pull_request" and p.get("commit") == head_sha
-            and p.get("ref") == f"refs/pull/{pr_number}/head" and p.get("branch") == self.base_branch
-        ]
-        if not matches:
+        detail, blocker = self._latest_pipeline("pull_request", f"refs/pull/{pr_number}/head", head_sha)
+        if blocker:
+            return {"outcome": "blocked", "blocker": blocker}
+        if detail is None:
             return {"outcome": "waiting", "pipeline": None}
-        latest = max(matches, key=lambda p: p["number"])
-        detail = self.http.request("GET", f"/repos/{self.repo_id}/pipelines/{latest['number']}")
         num = detail["number"]
-        if (detail.get("event") != "pull_request" or detail.get("commit") != head_sha
-                or detail.get("ref") != f"refs/pull/{pr_number}/head"
-                or detail.get("branch") != self.base_branch):
-            return {"outcome": "blocked", "blocker": make_blocker("provenance", "pipeline details do not match PR")}
         if self._restart_candidate(detail):
             return {"outcome": "restart", "pipeline": num}
         if detail.get("status") in TERMINAL_BAD:
@@ -184,18 +205,12 @@ class WoodpeckerMonitor:
             return {"outcome": "blocked", "blocker": make_blocker("configuration", "base qualification requires Woodpecker")}
         if not req_steps:
             return {"outcome": "blocked", "blocker": make_blocker("configuration", "base qualification steps are required")}
-        runs = [
-            p for p in self.http.request("GET", f"/repos/{self.repo_id}/pipelines")
-            if p.get("event") == "push" and p.get("ref") == f"refs/heads/{self.base_branch}"
-            and p.get("commit") == merge_commit_sha
-        ]
-        if not runs:
+        detail, blocker = self._latest_pipeline("push", f"refs/heads/{self.base_branch}", merge_commit_sha)
+        if blocker:
+            return {"outcome": "blocked", "blocker": blocker}
+        if detail is None:
             return {"outcome": "waiting", "blocker": None, "detail": {"reason": "waiting-for-base-push-pipeline"}}
-        detail = self.http.request("GET", f"/repos/{self.repo_id}/pipelines/{max(runs, key=lambda p: p['number'])['number']}")
         num = detail["number"]
-        if (detail.get("event") != "push" or detail.get("commit") != merge_commit_sha
-                or detail.get("ref") != f"refs/heads/{self.base_branch}"):
-            return {"outcome": "blocked", "blocker": make_blocker("provenance", "base pipeline identity changed")}
         if detail.get("status") in TERMINAL_BAD:
             return {"outcome": "blocked", "blocker": make_blocker(
                 "ci-failure", f"post-merge {self.base_branch} pipeline {num} failed", pipeline=num)}

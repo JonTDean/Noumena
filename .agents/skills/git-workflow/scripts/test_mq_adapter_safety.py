@@ -18,7 +18,7 @@ class AdapterSafetyTests(unittest.TestCase):
         for field, bad in [('event', 'push'), ('commit', BASE), ('ref', 'refs/pull/4/head'), ('branch', 'other')]:
             with self.subTest(field=field):
                 detail = dict(listing, status='success', **{field: bad})
-                http = FakeHttp(lambda m, p, d: [listing] if p.endswith('/pipelines') else detail)
+                http = FakeHttp(lambda m, p, d: [listing] if p.partition('?')[0].endswith('/pipelines') else detail)
                 monitor = WoodpeckerMonitor({'repo_id': 1}, 'main', 'git.invalid', http)
                 self.assertEqual(monitor.inspect_pr_pipeline('feat/x', 3, HEAD)['outcome'], 'blocked')
                 self.assertTrue(all(m == 'GET' for m, _, _ in http.calls))

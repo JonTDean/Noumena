@@ -52,6 +52,9 @@ migration records. Deduplicate; exclude completed work and gameplay. Record sour
 reason, prerequisites, outcome, acceptance and status per item. Link originating
 instructions to canonical entries. Documentation completion is not implementation.
 
+Use the [Ver. 0.15 infrastructure backlog](ver-0.15-backlog.md) for deferred work, including
+[atomic ARM64 evidence publication](ver-0.15-backlog.md#b06--atomic-publication-of-arm64-smoke-evidence) and the [clone extension's pull credential](ver-0.15-backlog.md#b07--dedicated-pull-only-harbor-credential-for-the-clone-extension).
+
 ## Verification and delivery
 
 Run skill/backend/release tests, applicable full CI, lint and licensing. Record

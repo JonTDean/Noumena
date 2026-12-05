@@ -7,7 +7,7 @@ import json
 import os
 from pathlib import Path
 import re
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote
 
 HOST = "git.obaven.org"
 REPO = "jdean/Noumena"
@@ -86,17 +86,20 @@ class Gitea:
         with path.open("rb") as stream:
             self.api("POST", endpoint, upload=stream)
 
-    def asset_digest(self, asset, size):
+    def asset_digest(self, asset, size, *, tag):
         location = asset.get("browser_download_url")
         if not isinstance(location, str):
             raise ValueError("missing Gitea asset download URL")
-        url = urlsplit(location)
-        if (url.scheme != "https" or url.netloc != HOST or url.query or url.fragment
-                or not re.fullmatch(r"/attachments/[A-Za-z0-9-]+", url.path)):
-            raise ValueError("unexpected Gitea asset download URL")
+        name = quote(asset["name"], safe="")
+        path = f"/{REPO}/releases/download/{quote(tag, safe='')}/{name}"
+        if location != f"https://{HOST}{path}":
+            attachment = re.fullmatch(rf"https://{re.escape(HOST)}(/attachments/[A-Za-z0-9-]+)", location)
+            if attachment is None:
+                raise ValueError("unexpected Gitea asset download URL")
+            path = attachment[1]
         basic = base64.b64encode(f"{self._credential}:x-oauth-basic".encode()).decode()
         headers = {"Authorization": f"Basic {basic}", "Accept-Encoding": "identity"}
-        with self.response("GET", url.path, headers) as response:
+        with self.response("GET", path, headers) as response:
             if response.status != 200:
                 raise ValueError(f"Gitea asset download returned HTTP {response.status}")
             result = hashlib.sha256()
