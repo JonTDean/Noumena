@@ -1,4 +1,5 @@
 //! The live server is touched only after the complete candidate has passed admission.
+mod saved;
 use super::{CameraAnchor, read_sleep};
 use bevy_ecs::prelude::*;
 use bevy_math::IVec3;
@@ -37,7 +38,8 @@ pub(super) fn load(
     let legacy = reader.take_ecology();
     let speed = SimSpeed::from_u8(reader.header().speed).ok_or("invalid saved speed")?;
     let sleep = reader.liquid_sleep().to_vec();
-    if let Some((_, mods)) = &session {
+    if let Some((ecology, mods)) = &session {
+        saved::validate_provenance(ecology, mods)?;
         if !mods.packages.iter().any(|p| p.id == "noumena.base") {
             return Err("save is missing the base package identity".into());
         }

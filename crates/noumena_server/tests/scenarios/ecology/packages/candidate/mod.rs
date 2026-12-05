@@ -3,10 +3,19 @@ use std::fs;
 
 const ECOLOGY: &str = include_str!("../../../../../../../content/base/data/ecology.toml");
 
-fn extra(dir: &Path, data: &str) -> PackageSet {
-    let manifest = String::from(
+fn extra(dir: &Path, data: &str, code: bool) -> PackageSet {
+    let mut manifest = String::from(
         "id='aaa.extra'\nversion='1.0.0'\napi={major=0,minor=1}\ndata=['data.toml']\ndependencies={'noumena.base'='*'}\n",
     );
+    if code {
+        manifest.push_str(
+            "server='rules.wasm'\n[[systems]]\nid='aaa.extra:check'\nphase='lifecycle'\n",
+        );
+        let run = r#"(func (export "run-system") (param i32 i32 i32 i32) (result i32)
+            (call $pub_state (i32.const 0) (i32.const 0)))"#;
+        let body = format!("{} {run}", wat::CORE_STUB_ENTRYPOINTS);
+        fs::write(dir.join("rules.wasm"), wat::core_server_wat("", &body)).unwrap();
+    }
     fs::write(dir.join("package.toml"), manifest).unwrap();
     fs::write(dir.join("data.toml"), data).unwrap();
     base_packages(&[dir.into()]).unwrap()
@@ -43,7 +52,7 @@ fn base_founders_and_legacy_records_require_corresponding_backing_kinds() {
         let defs = format!(
             "[[definitions]]\nid='aaa.extra:opaque'\nkind='component'\nschema={{kind='opaque',version=1,max_bytes=8}}\n[[definitions]]{replacement}"
         );
-        let set = extra(dir.path(), &defs);
+        let set = extra(dir.path(), &defs, false);
         let fresh =
             noumena_server::build_fresh_server_app_with_packages(&Default::default(), set.clone())
                 .map(drop)
@@ -55,3 +64,5 @@ fn base_founders_and_legacy_records_require_corresponding_backing_kinds() {
         assert_eq!(world_state_hash(live.app.world_mut()), before);
     }
 }
+
+mod saved;
