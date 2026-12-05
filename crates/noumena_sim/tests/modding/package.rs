@@ -52,3 +52,21 @@ pub fn write_test_mod(dir: &Path) -> PathBuf {
     fs::write(root.join("package.toml"), manifest).expect("manifest");
     root
 }
+
+#[test]
+fn the_embedded_base_is_identical_to_its_disk_package_and_accepts_addons() {
+    use noumena_mod_host::package::PackageSet;
+    let dir = tempfile::tempdir().unwrap();
+    let addon = write_test_mod(dir.path());
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content/base");
+    let disk = PackageSet::load(&[root, addon.clone()]).unwrap();
+    let embedded = noumena_sim::base_packages(&[addon]).unwrap();
+    for id in disk.package_order() {
+        assert_eq!(
+            disk.package(id).unwrap().fingerprint(),
+            embedded.package(id).unwrap().fingerprint()
+        );
+    }
+    assert_eq!(disk.systems(), embedded.systems());
+    assert!(disk.registry().names().eq(embedded.registry().names()));
+}

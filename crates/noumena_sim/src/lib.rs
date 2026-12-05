@@ -20,7 +20,7 @@ pub use tick::{
 };
 pub use world::modding::{
     EngineAdapter, MAX_MOD_DIAGNOSTICS, ModDiagnostics, ModPlugin, ModRuntime, ModSet, ModStorage,
-    ModWatchdog, PathCache, PathCaps, SpatialCaps, install_mods, mods_halted,
+    ModWatchdog, PathCache, PathCaps, SpatialCaps, base_packages, install_mods, mods_halted,
 };
 pub use world::{ViewChunks, WorldPlugin, WorldReadError, WorldSet, record_read_error};
 

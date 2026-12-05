@@ -4,6 +4,8 @@
 //! then run in one exclusive system in its [`ModSet`], ordered just before the matching
 //! [`WorldSet`], with the engine containers leased to the runtime for that phase.
 mod adapter;
+mod base;
+pub use base::base_packages;
 mod halt;
 mod preflight;
 

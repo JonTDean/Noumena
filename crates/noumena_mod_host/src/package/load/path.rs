@@ -12,6 +12,16 @@ use std::{
     path::{Component, Path, PathBuf},
 };
 
+pub(super) fn relative_path(relative: &str) -> Result<(), PackageError> {
+    if relative
+        .split('/')
+        .any(|part| matches!(part, "" | "." | "..") || part.contains(['\\', ':', '\0']))
+    {
+        return Err(PackageError::Path(relative.to_owned()));
+    }
+    Ok(())
+}
+
 pub(super) struct PackageRoot {
     path: PathBuf,
     #[cfg(unix)]
@@ -79,12 +89,6 @@ impl PackageRoot {
     }
 
     pub(super) fn read(&self, relative: &str, limit: usize) -> Result<Vec<u8>, PackageError> {
-        if relative
-            .split('/')
-            .any(|part| matches!(part, "" | "." | "..") || part.contains(['\\', ':', '\0']))
-        {
-            return Err(PackageError::Path(relative.to_owned()));
-        }
         let path = self.path.join(relative);
         let file = self.open_file(relative)?;
         let metadata = file.metadata().map_err(|source| io_error(&path, source))?;

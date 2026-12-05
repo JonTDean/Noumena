@@ -1,5 +1,7 @@
 #[path = "admission/data.rs"]
 mod data;
+#[path = "admission/embedded.rs"]
+mod embedded;
 
 use noumena_mod_host::package::{PackageError, PackageSet};
 use std::{fs, path::PathBuf};
