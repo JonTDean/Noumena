@@ -69,7 +69,7 @@ fn startup_subscribes_to_fresh_focus_and_resends_it_on_reset() {
         hud.0
             .lines()
             .nth(1)
-            .is_some_and(|line| line.contains(" plants | ") && line.ends_with(" grazers")),
+            .is_some_and(|line| line.contains(" plants | ") && line.ends_with(" animals")),
         "{}",
         hud.0
     );

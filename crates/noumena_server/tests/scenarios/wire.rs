@@ -154,6 +154,7 @@ fn mismatched_client_reload_keeps_the_paused_server_hash() {
     command
         .send(ClientMessage::ReloadMods {
             expected_content: content ^ 1,
+            refresh_view: false,
         })
         .unwrap();
     app.update();

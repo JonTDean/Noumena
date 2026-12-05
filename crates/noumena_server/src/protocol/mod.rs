@@ -41,6 +41,8 @@ pub enum ClientMessage {
     DebugBreach(IVec3),
     ReloadMods {
         expected_content: u128,
+        /// A client recovering from content mismatch needs a fresh view baseline.
+        refresh_view: bool,
     },
 }
 

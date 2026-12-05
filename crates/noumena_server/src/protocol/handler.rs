@@ -41,12 +41,20 @@ pub(super) fn handle(world: &mut World, tx: &Sender<ServerMessage>, message: Cli
                 let _ = tx.send(ServerMessage::CommandRejected(error));
             }
         },
-        ClientMessage::ReloadMods { expected_content } => {
+        ClientMessage::ReloadMods {
+            expected_content,
+            refresh_view,
+        } => {
             let result = crate::reload_packages(world, Some(expected_content));
-            if result.is_ok() {
-                world.resource_mut::<Stream>().reset_status = true;
-            }
+            let accepted = result.is_ok();
             let _ = tx.send(ServerMessage::ReloadResult(result));
+            if accepted {
+                world.resource_mut::<Stream>().reset_status = true;
+                if refresh_view {
+                    super::reset_stream(world);
+                    announce_world(world, tx);
+                }
+            }
         }
         ClientMessage::DebugBreach(pos) => match breach(world, pos) {
             Ok(()) => world.resource_mut::<Stream>().reset_status = true,

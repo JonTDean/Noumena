@@ -133,35 +133,43 @@ fn life_obeys_level_exit_and_palette_acceptance() {
 
 #[test]
 fn package_mismatch_rejects_the_announcement_and_following_ecology() {
-    let mut app = view_app(5, [0, 0], [32, 32]);
-    let terrain = full(coord(0, 5), 5, open());
-    deliver(
-        &mut app,
-        vec![
-            terrain.clone(),
-            ServerMessage::EcologyPage(page(0, 5, 1, &[19])),
-        ],
-    );
-    assert!(!layers(&mut app).is_empty());
-    deliver(
-        &mut app,
-        vec![
-            ServerMessage::WorldReset {
-                content: 0,
-                seed: 2,
-                config: default(),
-                materials: vec!["noumena.base:air".into()],
-                view: None,
-            },
-            terrain,
-            ServerMessage::EcologyPage(page(0, 5, 2, &[19])),
-        ],
-    );
-    assert!(layers(&mut app).is_empty());
-    assert!(
-        app.world()
-            .resource::<noumena_client::ClientModStatus>()
-            .0
-            .contains("package mismatch")
-    );
+    for announcement in [
+        ServerMessage::WorldReset {
+            content: 0,
+            seed: 2,
+            config: default(),
+            materials: vec!["noumena.base:air".into()],
+            view: None,
+        },
+        ServerMessage::ReloadResult(Ok(noumena_server::Reloaded {
+            tick: 42,
+            content: 0,
+        })),
+    ] {
+        let mut app = view_app(5, [0, 0], [32, 32]);
+        let terrain = full(coord(0, 5), 5, open());
+        deliver(
+            &mut app,
+            vec![
+                terrain.clone(),
+                ServerMessage::EcologyPage(page(0, 5, 1, &[19])),
+            ],
+        );
+        assert!(!layers(&mut app).is_empty());
+        deliver(
+            &mut app,
+            vec![
+                announcement,
+                terrain,
+                ServerMessage::EcologyPage(page(0, 5, 2, &[19])),
+            ],
+        );
+        assert!(layers(&mut app).is_empty());
+        assert!(
+            app.world()
+                .resource::<noumena_client::ClientModStatus>()
+                .0
+                .contains("package mismatch")
+        );
+    }
 }

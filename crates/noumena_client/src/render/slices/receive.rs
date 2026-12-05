@@ -6,27 +6,34 @@ pub(in crate::render) fn receive_slices(
     mut store: ResMut<SliceStore>,
     mut accepted: ResMut<AcceptedWorld>,
     mut life: ResMut<LifeStore>,
-    mods: Res<crate::render::life::presentation::ClientMods>,
+    mut mods: ResMut<crate::render::life::presentation::ClientMods>,
     mut status: ResMut<crate::ClientModStatus>,
 ) {
     for message in &messages.0 {
+        let content = match message {
+            ServerMessage::WorldReset { content, .. } => Some(*content),
+            ServerMessage::ReloadResult(Ok(done)) => Some(done.content),
+            _ => None,
+        };
+        if let Some(content) = content
+            && let Err(error) = mods.accept_content(content)
+        {
+            status.0 = error;
+            life.reset();
+            store.slices.clear();
+            store.generation = store.generation.wrapping_add(1);
+            store.accept_slices = false;
+            accepted.0 = None;
+            continue;
+        }
         match message {
             ServerMessage::WorldReset {
                 seed,
                 config,
                 materials,
                 view,
-                content,
+                ..
             } => {
-                if let Err(error) = mods.match_content(*content) {
-                    status.0 = error;
-                    life.reset();
-                    store.slices.clear();
-                    store.generation = store.generation.wrapping_add(1);
-                    store.accept_slices = false;
-                    accepted.0 = None;
-                    continue;
-                }
                 if let Some(catalog) = mods.current()
                     && store.reset(materials, &catalog.materials)
                 {

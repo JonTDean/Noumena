@@ -95,13 +95,15 @@ impl ClientMods {
         self.matched.then(|| self.active.as_ref().ok()).flatten()
     }
 
-    pub(crate) fn match_content(&self, server: u128) -> Result<(), String> {
+    pub(crate) fn accept_content(&mut self, server: u128) -> Result<(), String> {
+        self.matched = false;
         let client = self.active.as_ref().map_err(Clone::clone)?.content;
         if server != client {
             return Err(format!(
                 "package mismatch: client {client:032x}, server {server:032x}; check the selected mod paths"
             ));
         }
+        self.matched = true;
         Ok(())
     }
 
@@ -116,6 +118,7 @@ impl ClientMods {
         server
             .send(ClientMessage::ReloadMods {
                 expected_content: candidate.content,
+                refresh_view: !self.matched,
             })
             .map_err(|_| "server disconnected")?;
         self.staged = Some(candidate);
@@ -131,8 +134,7 @@ impl ClientMods {
         for message in messages {
             match &message {
                 ServerMessage::WorldReset { content, .. } => {
-                    let accepted = self.match_content(*content);
-                    self.matched = accepted.is_ok();
+                    let accepted = self.accept_content(*content);
                     if let Err(error) = accepted {
                         status.0.clone_from(&error);
                         out.push(ServerMessage::CommandRejected(error));
@@ -145,8 +147,7 @@ impl ClientMods {
                             if let Some(candidate) = staged.filter(|c| c.content == done.content) {
                                 self.active = Ok(candidate);
                             }
-                            let accepted = self.match_content(done.content);
-                            self.matched = accepted.is_ok();
+                            let accepted = self.accept_content(done.content);
                             status.0 = accepted.map_or_else(
                                 |e| e,
                                 |()| format!("Reloaded packages at tick {}", done.tick),

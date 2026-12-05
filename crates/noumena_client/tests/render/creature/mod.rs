@@ -143,6 +143,23 @@ fn external_creature_runs_displays_and_restores_with_its_package_geometry() {
             let wasm = dir.path().join("client.wasm");
             std::fs::write(&wasm, b"invalid component").unwrap();
             assert!(noumena_client::request_mod_reload(client.world_mut()).is_err());
+            assert!(
+                client
+                    .world()
+                    .resource::<noumena_client::ClientModStatus>()
+                    .0
+                    .contains("Reload rejected")
+            );
+            let mut buttons = client
+                .world_mut()
+                .resource_mut::<ButtonInput<MouseButton>>();
+            buttons.reset_all();
+            buttons.press(MouseButton::Left);
+            client.update();
+            assert!(
+                has_quad(&mut client, position, [0., 0., 1., 1.]),
+                "rejected client admission must retain the original guest"
+            );
             package::change_client(dir.path(), id);
             noumena_client::request_mod_reload(client.world_mut()).unwrap();
             until(&mut client, |msgs| {
@@ -161,6 +178,8 @@ fn external_creature_runs_displays_and_restores_with_its_package_geometry() {
                 has_quad(&mut client, position, [1., 0., 0., 1.]),
                 "the running client component was not replaced"
             );
+            assertions::recover_mismatched_reply(&mut client, &config.mod_paths, view.clone(), id);
+            assert!(has_quad(&mut client, position, [1., 0., 0., 1.]));
             send(&client, ClientMessage::Save(path.clone()));
             until(&mut client, |msgs| {
                 msgs.iter()

@@ -63,3 +63,57 @@ pub(super) fn has_quad(client: &mut App, position: IVec3, color: [f32; 4]) -> bo
         actual == expected
     })
 }
+
+/// Simulate a successful out-of-band reload with identical code behavior and a new fingerprint.
+pub(super) fn recover_mismatched_reply(
+    app: &mut App,
+    roots: &[std::path::PathBuf],
+    view: ClientMessage,
+    id: u64,
+) {
+    let wasm = roots[0].join("client.wasm");
+    let mut code = std::fs::read(&wasm).unwrap();
+    code.extend([0, 1, 0]); // valid empty custom section
+    std::fs::write(wasm, code).unwrap();
+    let content = noumena_sim::base_packages(roots)
+        .unwrap()
+        .content_identity();
+    send(
+        app,
+        ClientMessage::ReloadMods {
+            expected_content: content,
+            refresh_view: false,
+        },
+    );
+    until(app, |messages| {
+        messages
+            .iter()
+            .any(|m| matches!(m, ServerMessage::ReloadResult(Ok(_))))
+    });
+    assert!(
+        app.world()
+            .resource::<noumena_client::ClientModStatus>()
+            .0
+            .contains("package mismatch")
+    );
+    let world = app.world_mut();
+    assert_eq!(world.query::<&LifeBatch>().iter(world).count(), 0);
+    let ClientMessage::ViewRegion { min, .. } = &view else {
+        panic!("expected the saved fox view")
+    };
+    assert!(
+        world
+            .resource::<noumena_client::render::slices::SliceStore>()
+            .tiles(noumena_world::ChunkCoord::of(*min), min.z)
+            .is_none(),
+        "mismatch left stale terrain visible"
+    );
+    noumena_client::request_mod_reload(app.world_mut()).unwrap();
+    until(app, |messages| {
+        messages.iter().any(|m| matches!(m, ServerMessage::WorldReset { content: actual, .. } if content == *actual))
+    });
+    send(app, view);
+    until(app, |messages| {
+        messages.iter().any(|m| matches!(m, ServerMessage::EcologyPage(page) if page.occupants.iter().any(|e| e.id == id)))
+    });
+}

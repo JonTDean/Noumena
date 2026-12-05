@@ -51,17 +51,19 @@ can import this JSON with `noumena-perf run --include /tmp/view.json`.
 
 Pass `--mod DIRECTORY` once per external package. Each directory contains its own
 `package.toml`. The dedicated server and native client accept the same options for
-a fresh game or a save.
+a fresh game or a save. Substitute the path to your package for `./mods/fox`.
 
 ```sh
-cargo run -p noumena_client -- --mod ./content/fox --seed noumena
-cargo run -p noumena_client -- --mod ./content/fox --load colony.nsave
-cargo run -p noumena_server -- --mod ./content/fox --load colony.nsave --dev-console
+cargo run -p noumena_client -- --mod ./mods/fox --seed noumena
+cargo run -p noumena_client -- --mod ./mods/fox --load colony.nsave
+cargo run -p noumena_server -- --mod ./mods/fox --load colony.nsave --dev-console
 ```
 
 In a development build, rebuild a package component and press **F5** in the client,
 or type `reload` followed by Enter in the dedicated server console. The HUD or console
-reports the result and completed tick. Reload preserves the timeline and disabled
+shows the completed tick on success and the reason for a rejection. A package
+mismatch clears the view. After correcting the package files, press **F5** to
+request a fresh view from the server. Reload preserves the timeline and disabled
 systems. A package can migrate its own opaque state. Changing a manifest, definition,
 asset, schema, dependency or schedule requires starting or loading a compatible
 session. Save after a successful reload to persist the new code fingerprint.
