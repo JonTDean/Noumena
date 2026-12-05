@@ -1,3 +1,4 @@
+mod animals;
 mod plants;
 mod records;
 use crate::profile::Catalog;
@@ -25,6 +26,7 @@ impl Rule for BaseRules {
         let catalog = Catalog::read(state)?;
         match system {
             "noumena.base:plants" => plants::plan(host, &catalog),
+            "noumena.base:animals" => animals::plan(host, &catalog),
             _ => Err(HostError::new(FaultCode::InvalidId, system)),
         }
     }
