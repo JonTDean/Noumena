@@ -138,7 +138,7 @@ fn format_three_reads_wide_species_and_mod_state_before_any_terrain() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("v3.nsave");
     let hashes: Vec<_> = terrain.chunks.iter().map(|(c, _)| (*c, 1)).collect();
-    write_session(&path, &terrain, &[], &hashes, &ecology, &envelope).unwrap();
+    write_session(&path, &terrain, &[], Some(&hashes), &ecology, &envelope).unwrap();
     let mut reader = SaveReader::open(&path).unwrap();
     assert_eq!(reader.take_session().unwrap(), (ecology, envelope));
     assert_eq!(reader.payload_reads(), 0);

@@ -11,7 +11,7 @@ fn format_three_refuses_excess_counts_before_reading_missing_elements() {
         &path,
         &terrain,
         &[],
-        &hashes,
+        Some(&hashes),
         &v3::EcologyData::default(),
         &mods::Envelope::default(),
     )

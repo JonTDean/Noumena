@@ -117,7 +117,7 @@ pub fn write_session(
     path: &Path,
     data: &SaveData,
     sleep: &[([i32; 3], u16)],
-    hashes: &[([i32; 3], u64)],
+    hashes: Option<&[([i32; 3], u64)]>,
     ecology: &crate::ecology::v3::EcologyData,
     mods: &crate::mods::Envelope,
 ) -> Result<(), SaveError> {
@@ -125,13 +125,7 @@ pub fn write_session(
     if bytes.len() > crate::mods::MAX_ENVELOPE_BYTES as usize {
         return Err(SaveError::Corrupt("mod state exceeds block limit".into()));
     }
-    let bytes = encode(
-        data,
-        sleep,
-        Some(hashes),
-        &to_postcard(ecology)?,
-        Some(&bytes),
-    )?;
+    let bytes = encode(data, sleep, hashes, &to_postcard(ecology)?, Some(&bytes))?;
     persist(path, &bytes)
 }
 
