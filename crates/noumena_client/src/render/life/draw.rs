@@ -71,6 +71,7 @@ fn geometry(population: &Population) -> (Geometry, LifeBatch) {
     for animals in [false, true] {
         for record in population
             .values()
+            .map(|occupant| &occupant.record)
             .filter(|e| matches!(e.kind, LifeState::Animal { .. }) == animals)
         {
             let x = f32::from(record.tile % CHUNK_SIZE_XY as u16);

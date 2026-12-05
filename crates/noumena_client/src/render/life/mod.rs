@@ -10,7 +10,12 @@ use noumena_world::{CHUNK_SIZE_XY, ChunkCoord};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 type Key = (ChunkCoord, i32);
-type Population = BTreeMap<u64, Inhabitant>;
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Occupant {
+    record: Inhabitant,
+    page: u32,
+}
+type Population = BTreeMap<u64, Occupant>;
 
 #[derive(Resource, Default)]
 pub(super) struct LifeStore {
@@ -18,13 +23,19 @@ pub(super) struct LifeStore {
     owners: HashMap<u64, Key>,
     dirty: HashSet<Key>,
     serial: u64,
-    partial: Option<(Key, Population)>,
+    ticks: HashMap<Key, u64>,
+    partial: Option<(Key, u64, Population)>,
 }
 
 impl LifeStore {
+    pub(super) fn partial_reset(&mut self) {
+        self.partial = None;
+    }
+
     pub(super) fn reset(&mut self) {
         self.dirty.extend(self.slices.keys().copied());
         self.slices.clear();
+        self.ticks.clear();
         self.owners.clear();
         self.partial = None;
         self.serial = 0;
@@ -36,7 +47,7 @@ impl LifeStore {
         if self
             .partial
             .as_ref()
-            .is_some_and(|(source, _)| *source == key)
+            .is_some_and(|(source, _, _)| *source == key)
         {
             self.partial = None;
         }
@@ -47,15 +58,16 @@ impl LifeStore {
         // The protocol finishes or cancels each snapshot before beginning the next.
         if page.offset == 0 && page.serial > self.serial {
             self.serial = page.serial;
-            self.partial = Some((key, Population::new()));
+            self.partial = Some((key, page.tick, Population::new()));
         }
         if page.serial != self.serial {
             return;
         }
-        let Some((source, pending)) = &mut self.partial else {
+        let Some((source, tick, pending)) = &mut self.partial else {
             return;
         };
         if *source != key
+            || *tick != page.tick
             || pending.len() != page.offset as usize
             || page.occupants.len() > LIFE_PAGE_SIZE
             || (!page.last && page.occupants.len() != LIFE_PAGE_SIZE)
@@ -67,20 +79,28 @@ impl LifeStore {
         for &record in &page.occupants {
             if record.id == 0
                 || i32::from(record.tile) >= CHUNK_SIZE_XY * CHUNK_SIZE_XY
-                || pending.insert(record.id, record).is_some()
+                || pending
+                    .insert(
+                        record.id,
+                        Occupant {
+                            record,
+                            page: page.offset / LIFE_PAGE_SIZE as u32,
+                        },
+                    )
+                    .is_some()
             {
                 self.partial = None;
                 return;
             }
         }
         if page.last {
-            let (_, next) = self.partial.take().unwrap();
-            self.replace(key, next);
+            let (_, tick, next) = self.partial.take().unwrap();
+            self.replace(key, tick, next);
         }
     }
 
-    fn replace(&mut self, key: Key, next: Population) {
-        if self.slices.get(&key) == Some(&next) {
+    fn replace(&mut self, key: Key, tick: u64, next: Population) {
+        if self.slices.get(&key) == Some(&next) && self.ticks.get(&key) == Some(&tick) {
             return;
         }
         self.remove(key);
@@ -90,23 +110,30 @@ impl LifeStore {
                 origin.remove(&id);
                 if origin.is_empty() {
                     self.slices.remove(&old);
+                    self.ticks.remove(&old);
                 }
                 self.dirty.insert(old);
             }
         }
         if !next.is_empty() {
+            self.ticks.insert(key, tick);
             self.slices.insert(key, next);
             self.dirty.insert(key);
         }
     }
 
     fn remove(&mut self, key: Key) {
+        self.ticks.remove(&key);
         if let Some(old) = self.slices.remove(&key) {
             for id in old.keys() {
                 self.owners.remove(id);
             }
             self.dirty.insert(key);
         }
+    }
+
+    pub(super) fn redraw(&mut self) {
+        self.dirty.extend(self.slices.keys().copied());
     }
 
     fn evict(&mut self, view: RenderView) {
@@ -122,7 +149,7 @@ impl LifeStore {
         if self
             .partial
             .as_ref()
-            .is_some_and(|((c, z), _)| !view.contains(*c, *z))
+            .is_some_and(|((c, z), _, _)| !view.contains(*c, *z))
         {
             self.partial = None;
         }

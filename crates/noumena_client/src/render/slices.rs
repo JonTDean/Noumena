@@ -3,6 +3,8 @@
 mod dirty;
 mod entities;
 mod mesh;
+mod receive;
+pub(super) use receive::receive_slices;
 
 use std::collections::HashMap;
 
@@ -61,10 +63,10 @@ impl SliceStore {
         (usize::from(tile.material().0) < self.colors.len()).then_some(tile)
     }
 
-    fn reset(&mut self, materials: &[String]) -> bool {
+    fn reset(&mut self, materials: &[String], definitions: &[noumena_world::MaterialDef]) -> bool {
         // Material indices after this reset belong to its palette, even if we reject it.
         self.accept_slices = false;
-        let registry = match MaterialRegistry::rebuild(materials, &base_materials()) {
+        let registry = match MaterialRegistry::rebuild(materials, definitions) {
             Ok(registry) if registry.ids().len() == materials.len() => registry,
             Ok(_) => {
                 warn!("world reset contained duplicate material IDs");
@@ -136,60 +138,6 @@ impl SliceStack<'_> {
         self.store
             .tiles(coord, position.z)
             .map(|tiles| tiles[xy_index])
-    }
-}
-
-pub(super) fn receive_slices(
-    messages: Res<ServerMessages>,
-    view: Res<RenderView>,
-    mut store: ResMut<SliceStore>,
-    mut accepted: ResMut<AcceptedWorld>,
-    mut life: ResMut<LifeStore>,
-) {
-    for message in &messages.0 {
-        match message {
-            ServerMessage::WorldReset {
-                seed,
-                config,
-                materials,
-                view,
-                ..
-            } => {
-                if store.reset(materials) {
-                    life.reset();
-                    accepted.0 = Some(WorldAnnouncement {
-                        seed: *seed,
-                        config: config.clone(),
-                        saved_view: *view,
-                    });
-                }
-            }
-            ServerMessage::EcologyPage(page)
-                if store.accept_slices
-                    && view.contains(page.coord, page.level)
-                    && store.tiles(page.coord, page.level).is_some() =>
-            {
-                life.receive(page)
-            }
-            ServerMessage::ChunkSlice {
-                coord,
-                level,
-                tiles,
-            } if store.accept_slices && view.contains(*coord, *level) => {
-                let key = (*coord, *level);
-                if store.replace(key, tiles) {
-                    life.begin_subscription(key);
-                }
-            }
-            ServerMessage::SliceDelta {
-                coord,
-                level,
-                changes,
-            } if store.accept_slices && view.contains(*coord, *level) => {
-                store.patch((*coord, *level), changes);
-            }
-            _ => {}
-        }
     }
 }
 
