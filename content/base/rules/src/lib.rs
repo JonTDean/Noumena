@@ -6,3 +6,5 @@ mod grazer;
 mod location;
 pub mod profile;
 pub use location::{chunk, wander};
+mod rules;
+pub use rules::BaseRules;

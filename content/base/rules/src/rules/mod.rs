@@ -1,0 +1,39 @@
+mod plants;
+mod records;
+use crate::profile::Catalog;
+use noumena_mod_sdk::{
+    Chunk, FaultCode, Host, HostError, HostResult, MigrationHost, PlanHost, Rule,
+};
+
+/// Base ecology over the public host. The package state caches registry-derived rule profiles.
+pub struct BaseRules;
+
+impl Rule for BaseRules {
+    fn initialize(&self, host: &mut dyn Host) -> HostResult<Vec<u8>> {
+        Catalog::discover(host)?.state()
+    }
+    fn migrate(
+        &self,
+        host: &mut dyn MigrationHost,
+        _: u32,
+        _: u32,
+        _: &[u8],
+    ) -> HostResult<Vec<u8>> {
+        Catalog::discover(host)?.state()
+    }
+    fn plan(&self, host: &dyn PlanHost, system: &str, state: &[u8]) -> HostResult<Vec<Chunk>> {
+        let catalog = Catalog::read(state)?;
+        match system {
+            "noumena.base:plants" => plants::plan(host, &catalog),
+            _ => Err(HostError::new(FaultCode::InvalidId, system)),
+        }
+    }
+    fn run(&self, host: &mut dyn Host, system: &str, state: &[u8]) -> HostResult<Vec<u8>> {
+        let catalog = Catalog::read(state)?;
+        match system {
+            "noumena.base:plants" => plants::run(host, &catalog)?,
+            _ => return Err(HostError::new(FaultCode::InvalidId, system)),
+        }
+        Ok(state.to_vec())
+    }
+}
