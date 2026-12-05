@@ -21,10 +21,16 @@ impl Rule for SubmitContract {
             component,
             payload: &[7],
         }])?;
-        if system.ends_with(":full") || system.ends_with(":detail_full") {
+        if system.ends_with("full") {
             for _ in 2..MAX_HOST_CALLS {
                 host.context()?;
             }
+        }
+        if system.ends_with(":panic_full") {
+            panic!("fixture unwind with all calls spent");
+        }
+        if system.ends_with(":detail") {
+            return Err(HostError::new(FaultCode::Malformed, "€".repeat(500)));
         }
         if system.ends_with(":detail_full") {
             return Err(HostError::new(FaultCode::Malformed, "fixture detail"));

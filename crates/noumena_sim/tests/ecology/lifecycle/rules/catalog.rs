@@ -141,13 +141,11 @@ fn foreign_grazer_path_budget_is_validated_before_its_first_tick() {
                 assert_eq!(faults.len(), 1);
                 let fault = &faults[0];
                 assert_eq!(fault.code, noumena_mod_sdk::FaultCode::Malformed);
-                if !guest {
-                    assert!(
-                        fault.message.contains("z.garden:deer")
-                            && fault.message.contains("path_node_budget"),
-                        "{fault:?}"
-                    );
-                }
+                assert!(
+                    fault.message.contains("z.garden:deer")
+                        && fault.message.contains("path_node_budget"),
+                    "{fault:?}"
+                );
             }
         }
     }
