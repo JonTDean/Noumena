@@ -191,3 +191,6 @@ fn fingerprint_covers_exact_contents_and_paths_independently_of_root_and_creatio
     fs::write(b.join("package.toml"), manifest).unwrap();
     assert_ne!(fp(&a), fp(&b));
 }
+
+#[path = "registry/restore.rs"]
+mod restore;

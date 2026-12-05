@@ -153,13 +153,25 @@ impl PackageSet {
         }
         let package_order = order::packages(&packages)?;
         let systems = SystemOrder::build(&packages)?;
-        let registry = Registry::build(&packages, records)?;
+        let registry = Registry::build(&packages, records, &[])?;
         Ok(Self {
             packages,
             package_order,
             systems,
             registry,
         })
+    }
+
+    /// Bind saved names to their original IDs before resolving species and appearance references.
+    /// Additional names take the next available IDs in stable name order.
+    pub fn restore_names(&mut self, names: &[String]) -> Result<(), PackageError> {
+        let records = self
+            .packages
+            .iter()
+            .map(|(id, pkg)| Ok((id.clone(), registry::parse(pkg)?)))
+            .collect::<Result<_, PackageError>>()?;
+        self.registry = Registry::build(&self.packages, records, names)?;
+        Ok(())
     }
 
     /// Dependency-first order with ties broken by package ID.

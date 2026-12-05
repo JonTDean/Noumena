@@ -20,6 +20,7 @@ impl Registry {
     pub(in crate::package) fn build(
         packages: &BTreeMap<String, Package>,
         records: BTreeMap<String, BTreeMap<String, Record>>,
+        saved_names: &[String],
     ) -> Result<Self, PackageError> {
         let mut all = BTreeMap::new();
         for (owner, records) in records {
@@ -33,10 +34,19 @@ impl Registry {
         let replacements = replacements(&all)?;
         let mut bindings = BTreeMap::new();
         let mut roots = Vec::new();
-        for (name, decl) in &all {
-            if decl.record.replaces.is_some() {
-                continue;
-            }
+        let mut roots_by_name: BTreeMap<_, _> = all
+            .iter()
+            .filter(|(_, decl)| decl.record.replaces.is_none())
+            .collect();
+        let mut ordered = Vec::with_capacity(roots_by_name.len());
+        for name in saved_names {
+            let entry = roots_by_name
+                .remove_entry(name)
+                .ok_or_else(|| invalid(name, "missing or duplicate saved definition"))?;
+            ordered.push(entry);
+        }
+        ordered.extend(roots_by_name);
+        for (name, decl) in ordered {
             let id = u32::try_from(roots.len())
                 .map_err(|_| PackageError::Limit("registry definition IDs".into()))?;
             let mut chain = vec![name.as_str()];
