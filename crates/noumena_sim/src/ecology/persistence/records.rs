@@ -81,8 +81,7 @@ pub(super) fn animal(
     let resting = matches!(a.activity, disk::Activity::Resting);
     if (resting && a.fatigue == 0)
         || (!resting && a.fatigue >= 384)
-        || (matches!(a.activity, disk::Activity::Seeking(_))
-            && a.hunger < crate::ecology::animals::FORAGE_HUNGER)
+        || (matches!(a.activity, disk::Activity::Seeking(_)) && a.hunger < 128)
         || a.species != 0
         || a.age_ticks >= 4608
         || a.hunger >= 1536
@@ -120,8 +119,8 @@ pub(super) fn animal(
     // The current tier may have changed since the decision. Only an untouched founder
     // can have an initial phase different from both tier deadlines.
     let t = animal.last_accounted;
-    if animal.next_update != Animal::tier_deadline(t, true)
-        && animal.next_update != Animal::tier_deadline(t, false)
+    if animal.next_update != t.saturating_add(4)
+        && animal.next_update != t.saturating_add(64)
         && !legacy_founder(&animal, generator.seed, pos, t)
     {
         return Err("impossible grazer decision deadline");

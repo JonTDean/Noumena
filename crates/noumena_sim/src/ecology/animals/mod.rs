@@ -1,7 +1,5 @@
 pub(crate) mod tiers;
-use super::{EcologyConfig, EcologyState, LifeId, seed::rank};
-mod forage;
-pub(super) mod schedule;
+use super::{EcologyState, LifeId, seed::rank};
 use bevy_math::IVec3;
 use noumena_core::StateHasher;
 use noumena_mod_sdk::SpeciesId;
@@ -9,9 +7,8 @@ use noumena_navigation::SpatialIndex;
 use noumena_world::ChunkCoord;
 use std::collections::{BTreeMap, BTreeSet};
 
-/// Food candidate radius in tiles; navigation snapshots cover it on every axis.
+/// The legacy navigation measurement's food halo.
 pub(super) const FOOD_RADIUS: u8 = 8;
-pub(super) const FORAGE_HUNGER: u32 = 128;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum AnimalActivity {
@@ -73,10 +70,6 @@ impl Animal {
             next_update: a.next_update,
         }
     }
-
-    pub(super) fn tier_deadline(t: u64, active: bool) -> u64 {
-        t.saturating_add(if active { 4 } else { 64 })
-    }
 }
 
 #[derive(Debug, Default)]
@@ -86,6 +79,16 @@ pub(super) struct Herd {
     pub(super) due: BTreeSet<(u64, LifeId)>,
     pub(super) index: SpatialIndex<LifeId>,
     pub(super) density: BTreeMap<ChunkCoord, usize>,
+}
+
+impl Herd {
+    pub(super) fn leave(&mut self, c: ChunkCoord) {
+        let count = self.density.get_mut(&c).expect("inhabited chunk");
+        *count -= 1;
+        if *count == 0 {
+            self.density.remove(&c);
+        }
+    }
 }
 
 impl Herd {

@@ -37,12 +37,6 @@ impl Plugin for EcologyPlugin {
                     .in_set(crate::WorldSet::Plants)
                     .run_if(not(resource_exists::<crate::ModRuntime>)),
             )
-            .add_systems(
-                crate::SimTickSchedule,
-                animals::schedule::update
-                    .in_set(crate::WorldSet::Animals)
-                    .run_if(not(resource_exists::<crate::ModRuntime>)),
-            )
             .add_state_hash_contributor("ecology", hash_ecology);
     }
 }
