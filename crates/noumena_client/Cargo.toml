@@ -17,6 +17,8 @@ path = "src/main.rs"
 dev = ["bevy/dynamic_linking", "noumena_server/dev"]
 
 [dependencies]
+noumena_mod_host = { path = "../noumena_mod_host" }
+noumena_mod_sdk = { path = "../noumena_mod_sdk" }
 noumena_core = { path = "../noumena_core" }
 noumena_server = { path = "../noumena_server" }
 noumena_sim = { path = "../noumena_sim" }
@@ -28,6 +30,9 @@ serde_json.workspace = true
 xxhash-rust.workspace = true
 
 [dev-dependencies]
+wat.workspace = true
+wit-component.workspace = true
+wit-parser.workspace = true
 tempfile.workspace = true
 
 [lints]

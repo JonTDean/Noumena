@@ -6,7 +6,7 @@ mod camera;
 pub(crate) use camera::CameraAnchor;
 pub use camera::camera_tile;
 mod candidate;
-pub use candidate::{Reloaded, reload_packages};
+pub use candidate::{Reloaded, materials as package_materials, reload_packages};
 mod fresh;
 #[derive(bevy_ecs::prelude::Resource)]
 pub(crate) struct PackageRoots(pub Vec<std::path::PathBuf>);

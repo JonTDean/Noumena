@@ -15,6 +15,12 @@ use noumena_server::{ClientMessage, ServerConfig, ServerMessage, ServerStatus};
 
 pub use hud::HudPlugin;
 pub use local_server::LocalServer;
+pub use render::life::presentation::request_mod_reload;
+use render::life::presentation::{ClientMods, reload_shortcut};
+
+/// Latest native package diagnostic or reload outcome, also displayed in the HUD.
+#[derive(Resource, Default)]
+pub struct ClientModStatus(pub String);
 
 /// The most recent status the local server reported.
 #[derive(Resource, Default)]
@@ -85,9 +91,9 @@ pub fn build_windowed_app(server: ServerConfig, options: WindowedOptions) -> App
             ..default()
         }),
         HudPlugin,
-        render::RenderPlugin,
-        camera::CameraPlugin,
     ));
+    connect_local_server(&mut app, server);
+    app.add_plugins((render::RenderPlugin, camera::CameraPlugin));
     if let Some(benchmark) = options.benchmark {
         camera::benchmark::install(&mut app, benchmark);
     } else {
@@ -97,12 +103,14 @@ pub fn build_windowed_app(server: ServerConfig, options: WindowedOptions) -> App
     if let Some(tile) = options.breach {
         app.insert_resource(camera::StartupBreach(tile));
     }
-    connect_local_server(&mut app, server);
     app
 }
 
 fn connect_local_server(app: &mut App, server: ServerConfig) {
-    app.insert_resource(LocalServerHandle(Mutex::new(LocalServer::spawn(server))))
+    app.insert_resource(ClientMods::configured(server.mod_paths.clone()))
+        .init_resource::<ClientModStatus>()
+        .add_systems(Update, reload_shortcut.before(LocalServerPoll))
+        .insert_resource(LocalServerHandle(Mutex::new(LocalServer::spawn(server))))
         .init_resource::<LatestServerStatus>()
         .init_resource::<ServerMessages>()
         .add_systems(Update, poll_local_server.in_set(LocalServerPoll));
@@ -112,11 +120,14 @@ fn poll_local_server(
     handle: Res<LocalServerHandle>,
     mut latest: ResMut<LatestServerStatus>,
     mut messages: ResMut<ServerMessages>,
+    mut mods: ResMut<ClientMods>,
+    mut status: ResMut<ClientModStatus>,
 ) {
-    messages.0 = handle
+    let received = handle
         .0
         .lock()
         .map_or_else(|_| Vec::new(), |mut server| server.drain());
+    messages.0 = mods.receive(received, status.reborrow());
     if let Some(status) = messages.0.iter().rev().find_map(|m| match m {
         ServerMessage::Status(status) => Some(*status),
         _ => None,

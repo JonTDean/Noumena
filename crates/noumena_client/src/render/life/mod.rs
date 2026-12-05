@@ -1,5 +1,6 @@
 //! Completed snapshots own the visible IDs. Pages remain private until the final one arrives.
 mod draw;
+pub(crate) mod presentation;
 use super::RenderView;
 use bevy::prelude::*;
 pub use draw::LifeBatch;

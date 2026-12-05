@@ -15,7 +15,7 @@ use noumena_sim::{
 use noumena_world::{ChunkStore, MaterialDef, from_save_indexed_with_progress};
 use std::{path::Path, sync::Arc};
 
-pub(super) fn materials(set: &PackageSet) -> Vec<MaterialDef> {
+pub fn materials(set: &PackageSet) -> Vec<MaterialDef> {
     set.registry()
         .materials()
         .map(|(id, m)| MaterialDef {

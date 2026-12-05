@@ -48,11 +48,12 @@ fn setup_hud(mut commands: Commands) {
 
 fn update_hud(
     latest: Res<LatestServerStatus>,
+    mods: Res<crate::ClientModStatus>,
     camera: Res<CameraState>,
     view: Res<RenderView>,
     mut texts: Query<&mut Text, With<HudText>>,
 ) {
-    if !latest.is_changed() && !camera.is_changed() && !view.is_changed() {
+    if !mods.is_changed() && !latest.is_changed() && !camera.is_changed() && !view.is_changed() {
         return;
     }
     let status = latest.0.zip(camera.seed).map(|(status, seed)| {
@@ -61,11 +62,15 @@ fn update_hud(
             n => format!("{n}x"),
         };
         format!(
-            "Tick {} | {speed} | level {} | seed {seed}\n{} plants | {} grazers",
+            "Tick {} | {speed} | level {} | seed {seed}\n{} plants | {} animals",
             status.tick, view.level, status.plants, status.grazers
         )
     });
-    let line = hud_line(status);
+    let mut line = hud_line(status);
+    if !mods.0.is_empty() {
+        line.push('\n');
+        line.push_str(&mods.0);
+    }
     for mut text in &mut texts {
         if text.0 != line {
             text.0.clone_from(&line);

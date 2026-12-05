@@ -1,7 +1,7 @@
 //! View-scoped terrain and liquid rendering.
 
 pub mod fade;
-mod life;
+pub(crate) mod life;
 pub use life::LifeBatch;
 pub mod shade;
 pub mod slices;
@@ -58,6 +58,8 @@ pub struct RenderPlugin;
 impl Plugin for RenderPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<ServerMessages>()
+            .init_resource::<crate::ClientModStatus>()
+            .init_resource::<life::presentation::ClientMods>()
             .init_resource::<RenderView>()
             .init_resource::<AcceptedWorld>()
             .init_resource::<life::LifeStore>()

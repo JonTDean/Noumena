@@ -4502,11 +4502,16 @@ dependencies = [
  "clap",
  "directories",
  "noumena_core",
+ "noumena_mod_host",
+ "noumena_mod_sdk",
  "noumena_server",
  "noumena_sim",
  "noumena_world",
  "serde_json",
  "tempfile",
+ "wat",
+ "wit-component 0.263.0",
+ "wit-parser 0.263.0",
  "xxhash-rust",
 ]
 

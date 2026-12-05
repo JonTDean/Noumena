@@ -21,7 +21,7 @@ pub use persistence::debug_breach;
 pub use persistence::{
     Reloaded, build_configured_server_app, build_fresh_server_app,
     build_fresh_server_app_with_packages, camera_tile, load_world, load_world_with_packages,
-    reload_packages, save_world,
+    package_materials, reload_packages, save_world,
 };
 pub use protocol::{
     ClientMessage, EcologyPage, Inhabitant, LIFE_PAGE_SIZE, LifeState, MAX_LIFE_PAGE_BYTES,
