@@ -41,3 +41,14 @@ fn native_schema_payloads_retain_full_species_and_absolute_deadlines() {
     raw[36] = 3;
     assert!(Animal::decode(&raw).is_err());
 }
+
+#[cfg(feature = "guest")]
+#[test]
+fn an_ignored_guest_command_encoding_error_still_faults_the_invocation() {
+    use noumena_mod_sdk::{EntityId, FaultCode, Host, abi::Command, guest::bridge::GuestHost};
+    let mut host = GuestHost::default();
+    let _ = host.submit(&[Command::Despawn {
+        entity: EntityId::START,
+    }]);
+    assert_eq!(host.finish(Ok(())).unwrap_err().code, FaultCode::InvalidId);
+}

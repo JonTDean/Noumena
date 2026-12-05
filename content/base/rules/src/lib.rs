@@ -8,3 +8,6 @@ pub mod profile;
 pub use location::{chunk, wander};
 mod rules;
 pub use rules::BaseRules;
+
+#[cfg(target_arch = "wasm32")]
+noumena_mod_sdk::export_rule!(BaseRules);

@@ -1,5 +1,7 @@
 #[cfg(feature = "guest")]
 pub mod bindings;
+#[cfg(feature = "guest")]
+pub mod bridge;
 pub mod checks;
 use crate::{
     abi::Command,

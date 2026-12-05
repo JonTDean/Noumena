@@ -19,3 +19,9 @@ noumena_mod_sdk = { path = "../../../crates/noumena_mod_sdk" }
 
 [dev-dependencies]
 toml.workspace = true
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+noumena_mod_sdk = { path = "../../../crates/noumena_mod_sdk", features = ["guest"] }
