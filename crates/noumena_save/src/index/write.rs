@@ -20,15 +20,14 @@ fn encode(
     ecology: &[u8],
     mods: Option<&[u8]>,
 ) -> Result<Vec<u8>, SaveError> {
-    if data.header.format_version
-        != if mods.is_some() {
-            3
-        } else {
-            SAVE_FORMAT_VERSION
-        }
-    {
+    let version = if mods.is_some() {
+        SAVE_FORMAT_VERSION
+    } else {
+        2
+    };
+    if data.header.format_version != SAVE_FORMAT_VERSION && data.header.format_version != version {
         return Err(SaveError::Corrupt(
-            "writer requires a current header".into(),
+            "writer requires a current or matching legacy header".into(),
         ));
     }
     let mut index = Vec::with_capacity(data.chunks.len());
@@ -46,8 +45,10 @@ fn encode(
     }
     let mut out = Vec::new();
     out.extend_from_slice(&MAGIC);
-    out.extend_from_slice(&data.header.format_version.to_le_bytes());
-    let mut header = to_postcard(&data.header)?;
+    out.extend_from_slice(&version.to_le_bytes());
+    let mut disk_header = data.header.clone();
+    disk_header.format_version = version;
+    let mut header = to_postcard(&disk_header)?;
     if !sleep.is_empty() {
         header.extend_from_slice(SLEEP_TAG);
         header.extend_from_slice(&to_postcard(sleep)?);
@@ -89,7 +90,7 @@ pub fn write_save_indexed(
     write_save_ecology(path, data, sleep, hashes, &EcologyData::default())
 }
 
-/// Writes the complete server state, including all ecology records and tier context.
+/// Explicit legacy-format writer for callers holding frozen v2 ecology records.
 pub fn write_save_ecology(
     path: &Path,
     data: &SaveData,

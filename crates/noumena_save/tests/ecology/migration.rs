@@ -9,7 +9,7 @@ fn actual_v1_headers_preserve_extensions() {
         let path = dir.path().join("legacy.nsave");
         std::fs::write(&path, bytes).unwrap();
         let mut reader = SaveReader::open(&path).unwrap();
-        assert_eq!(reader.header().format_version, 2);
+        assert_eq!(reader.header().format_version, 3);
         assert_eq!(reader.take_ecology(), Default::default());
         assert_eq!(reader.header().tick, 42);
         assert_eq!(reader.header().awake, [[0, 0, 1]]);

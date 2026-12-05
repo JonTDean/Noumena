@@ -77,11 +77,7 @@ impl SaveReader {
                 "the header's version doesn't match the file's".into(),
             ));
         }
-        let header = if version == 3 {
-            header
-        } else {
-            migrate::upgrade(header)?
-        };
+        let header = migrate::upgrade(header)?;
         let (entries, hashes) = metadata::decode(&read_block(&mut file, file_len, "index")?)?;
         let mut session = None;
         let ecology = if version == 3 {

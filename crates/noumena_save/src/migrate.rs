@@ -5,7 +5,7 @@ use crate::{SAVE_FORMAT_VERSION, SaveError, SaveHeader};
 /// Brings a header read from an older save up to [`SAVE_FORMAT_VERSION`].
 pub fn upgrade(mut header: SaveHeader) -> Result<SaveHeader, SaveError> {
     match header.format_version {
-        1 | SAVE_FORMAT_VERSION => {
+        1..=SAVE_FORMAT_VERSION => {
             header.format_version = SAVE_FORMAT_VERSION;
             Ok(header)
         }
