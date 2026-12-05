@@ -115,7 +115,10 @@ impl<H: InvocationHost + 'static> Runtime<H> {
                         .expect("admitted package")
                         .manifest()
                         .state_schema;
-                    let next = invoke(slot, meta, true, |slot| match rule {
+                    // An unchanged derived catalog can republish bytes after reading effective
+                    // definitions. Only an actual versioned migration can commit owned deltas.
+                    let commit = migrations.contains(package);
+                    let next = invoke(slot, meta, commit, |slot| match rule {
                         PackageRule::Native(rule) => {
                             native::migrate(slot, meta, &**rule, from, to, state)
                         }
