@@ -4666,6 +4666,7 @@ dependencies = [
  "noumena_world",
  "serde",
  "serde_json",
+ "stats_alloc",
  "tempfile",
  "wat",
  "wit-component 0.263.0",

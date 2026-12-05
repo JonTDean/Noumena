@@ -5,7 +5,7 @@ use std::{path::Path, process::Command, sync::OnceLock};
 
 /// Compile the same Rust rule for wasm32, wrap its WIT metadata, and instantiate it through
 /// the production sandbox. Cargo's JSON reports the actual artifact under any target directory.
-pub(in crate::lifecycle) fn rule() -> PackageRule<EngineAdapter> {
+pub(crate) fn rule() -> PackageRule<EngineAdapter> {
     static COMPONENT: OnceLock<CompiledMod> = OnceLock::new();
     let compiled = COMPONENT.get_or_init(|| {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");

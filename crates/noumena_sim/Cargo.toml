@@ -26,6 +26,7 @@ serde.workspace = true
 workspace = true
 
 [dev-dependencies]
+stats_alloc.workspace = true
 serde_json.workspace = true
 tempfile.workspace = true
 bevy_math.workspace = true
@@ -45,3 +46,7 @@ path = "tests/ecology/main.rs"
 [[test]]
 name = "modding"
 path = "tests/modding/main.rs"
+
+[[test]]
+name = "budgets"
+path = "tests/budgets/main.rs"
