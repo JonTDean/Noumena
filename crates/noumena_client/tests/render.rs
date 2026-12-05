@@ -101,5 +101,7 @@ mod geometry;
 #[path = "render/draw/life.rs"]
 mod life;
 
+#[path = "render/creature/mod.rs"]
+mod creature;
 #[path = "render/draw/returning.rs"]
 mod returning;
