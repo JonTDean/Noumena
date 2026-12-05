@@ -138,3 +138,12 @@ fn catalog_state_keeps_full_registry_ids_and_rejects_trailing_bytes() {
         FaultCode::Malformed
     );
 }
+
+#[test]
+fn grazer_rejects_path_budgets_above_the_public_search_limit() {
+    let cap = noumena_mod_sdk::abi::MAX_PATH_NODES as i64;
+    let profile = |nodes| set(shipped(GRAZER), "path_node_budget", Some(nodes));
+    assert!(GrazerProfile::read(&profile(cap)).is_ok());
+    let message = malformed(GrazerProfile::read(&profile(cap + 1)));
+    assert!(message.contains("path_node_budget") && message.contains(&cap.to_string()));
+}

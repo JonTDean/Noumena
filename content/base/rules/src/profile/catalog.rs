@@ -43,9 +43,15 @@ impl Catalog {
                         catalog.animals.insert(s.component.0);
                         if s.profile.name == GRAZER {
                             catalog.grazer_components.insert(s.component.0);
-                            catalog
-                                .grazers
-                                .insert(s.species.0, GrazerProfile::read(&s.profile)?);
+                            catalog.grazers.insert(
+                                s.species.0,
+                                GrazerProfile::read(&s.profile).map_err(|e| {
+                                    HostError::new(
+                                        e.code,
+                                        format!("{}: {}", definition.name, e.message),
+                                    )
+                                })?,
+                            );
                         }
                     }
                     SchemaKind::Opaque => {}

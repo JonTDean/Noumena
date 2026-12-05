@@ -106,3 +106,46 @@ fn unused_components_do_not_change_garden_queries_or_growth() {
         assert_eq!(outcomes[0], outcomes[1]);
     }
 }
+
+#[test]
+fn foreign_grazer_path_budget_is_validated_before_its_first_tick() {
+    let source = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../content/base/data/ecology.toml"
+    ));
+    let (_, spec) = source
+        .split_once("id = \"noumena.base:meadow_grazer\"\nkind = \"species\"")
+        .unwrap();
+    let limit = noumena_mod_sdk::abi::MAX_PATH_NODES;
+    for guest in [false, true] {
+        for nodes in [limit, limit + 1] {
+            let data = format!(
+                "[[definitions]]\nid='z.garden:deer'\nkind='species'\n{}",
+                spec.replace(
+                    "path_node_budget = 2048",
+                    &format!("path_node_budget = {nodes}")
+                )
+            );
+            let dir = addon(&data);
+            let set = Arc::new(base_packages(&[dir.path().into()]).unwrap());
+            let mut app = garden(EcologyConfig::default());
+            app.add_plugins(ModPlugin);
+            let faults = install_mods(app.world_mut(), base(guest), set).unwrap();
+            assert_eq!(app.world().resource::<noumena_core::SimTick>().get(), 0);
+            if nodes == limit {
+                assert!(faults.is_empty(), "{faults:?}");
+            } else {
+                assert_eq!(faults.len(), 1);
+                let fault = &faults[0];
+                assert_eq!(fault.code, noumena_mod_sdk::FaultCode::Malformed);
+                if !guest {
+                    assert!(
+                        fault.message.contains("z.garden:deer")
+                            && fault.message.contains("path_node_budget"),
+                        "{fault:?}"
+                    );
+                }
+            }
+        }
+    }
+}

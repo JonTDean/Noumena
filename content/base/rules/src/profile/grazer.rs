@@ -74,6 +74,13 @@ impl GrazerProfile {
     /// Reads `profile`, which must be [`GRAZER`].
     pub fn read(profile: &Profile) -> HostResult<Self> {
         let p = Parameters::of(profile, GRAZER, Self::NAMES)?;
+        let path_node_budget: u32 = p.get("path_node_budget")?;
+        if path_node_budget as usize > noumena_mod_sdk::abi::MAX_PATH_NODES {
+            return Err(p.error(
+                "path_node_budget",
+                &format!("exceeds {}", noumena_mod_sdk::abi::MAX_PATH_NODES),
+            ));
+        }
         Ok(Self {
             founder_hunger: p.get("founder_hunger")?,
             founder_age_period: p.positive::<u32, _>("founder_age_period")?,
@@ -85,7 +92,7 @@ impl GrazerProfile {
             starvation_hunger: p.positive::<u32, _>("starvation_hunger")?,
             forage_hunger: p.get("forage_hunger")?,
             food_radius: p.get("food_radius")?,
-            path_node_budget: p.get("path_node_budget")?,
+            path_node_budget,
             hunger_per_biomass: p.positive::<u32, _>("hunger_per_biomass")?,
             meal_maximum: p.positive::<u16, _>("meal_maximum")?,
             rest_fatigue: p.positive::<u32, _>("rest_fatigue")?,
