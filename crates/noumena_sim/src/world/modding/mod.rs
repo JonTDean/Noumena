@@ -8,6 +8,7 @@ mod base;
 pub use base::base_packages;
 mod halt;
 mod preflight;
+pub mod session;
 
 pub use adapter::{EngineAdapter, ModProbe, ModStorage, ModWork, PathCache, PathCaps, SpatialCaps};
 pub use halt::{MAX_MOD_DIAGNOSTICS, ModDiagnostics, ModWatchdog, mods_halted};
@@ -47,6 +48,7 @@ pub struct ModRuntime {
     epoch: u64,
     next: u64,
     planned: Option<PlannedTick>,
+    identity: u128,
     /// What the committed plan grants its tick's systems.
     grant: Arc<Grant>,
 }
@@ -131,18 +133,7 @@ pub fn install_mods(
         let faults = runtime.initialize(&mut lease.slot, tick);
         faults.unwrap_or_else(|error| engine_failure("initializing", tick, &error))
     };
-    let epoch = world.resource::<SimDriver>().epoch();
-    let (next, planned) = (tick.saturating_add(1), None);
-    world.remove_resource::<ModWatchdog>();
-    world.insert_resource(ModDiagnostics::default());
-    world.insert_resource(ModRuntime {
-        runtime,
-        packages,
-        epoch,
-        next,
-        planned,
-        grant: Arc::default(),
-    });
+    session::mount(world, runtime, packages);
     record(world, &faults);
     Ok(faults)
 }
@@ -233,7 +224,23 @@ fn hash_mods(world: &mut World, hash: &mut StateHasher) {
     let Some(mods) = world.get_resource::<ModRuntime>() else {
         return;
     };
+    hash.write_bytes(&mods.identity.to_le_bytes());
     hash.write_bytes(&mods.state().fingerprint().to_le_bytes());
     let storage = world.resource::<ModStorage>();
+    hash.write_bytes(&storage.events.fingerprint().to_le_bytes());
+    let grass = world
+        .get_resource::<session::WorldGrass>()
+        .and_then(|g| g.0);
+    hash.write_u64(u64::from(grass.is_some()));
+    if let Some(g) = grass {
+        for n in [
+            u64::from(g.plant_interval),
+            g.growth_ticks.into(),
+            g.mature_biomass.into(),
+            g.lifespan.into(),
+        ] {
+            hash.write_u64(n);
+        }
+    }
     hash.write_bytes(&storage.components.fingerprint().to_le_bytes());
 }
