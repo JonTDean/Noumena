@@ -180,3 +180,29 @@ fn deadlines_and_bounds_filter_plants_and_animals_alike() {
         }
     }
 }
+
+#[test]
+fn active_bounds_include_the_requested_chunk_margin_on_all_axes() {
+    use noumena_sim::ecology::RequestedView;
+    let reader = Reader::default();
+    let mut app = ecology_app();
+    let config = &app.world().resource::<WorldGen>().config;
+    let tile = IVec3::new(33, 65, 17);
+    let requested = RequestedView::clipped(tile, tile + 1, config);
+    let levels = (config.levels as i32).min(48);
+    app.insert_resource(requested);
+    install(&mut app, true, Some(Box::new(reader.clone()))).unwrap();
+    ticks(&mut app, READ_AT);
+    let world = reader.world.lock().unwrap().unwrap();
+    assert_eq!(
+        world.active,
+        Some(Bounds {
+            min: Coord { x: 0, y: 32, z: 0 },
+            max: Coord {
+                x: 96,
+                y: 128,
+                z: levels
+            }
+        })
+    );
+}

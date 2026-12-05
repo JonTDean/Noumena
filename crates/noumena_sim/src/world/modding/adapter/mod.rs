@@ -79,6 +79,7 @@ pub struct EngineAdapter {
     seed: u64,
     tick: u64,
     world: WorldInfo,
+    capacities: (u16, u16),
     /// The open invocation's package and system, for its random streams.
     invocation: Option<(String, String)>,
     staged: Option<Transaction>,
@@ -105,6 +106,10 @@ impl PlanHost for EngineAdapter {
 
     fn world(&self) -> HostResult<WorldInfo> {
         Ok(self.world)
+    }
+
+    fn world_metadata(&self) -> HostResult<noumena_mod_sdk::WorldMetadata> {
+        Ok(self.metadata())
     }
 
     fn definitions(&self, keys: &[DefinitionKey]) -> HostResult<Vec<Option<Definition>>> {

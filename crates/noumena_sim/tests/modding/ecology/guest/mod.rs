@@ -5,6 +5,7 @@
 //! species' staged plants and the base animals on that tile, committed and staged, and keeps
 //! what it found.
 mod engine;
+mod metadata;
 mod wat;
 
 use super::ecology_app;

@@ -66,7 +66,7 @@ pub fn idle() -> Vec<u8> {
 
 /// The component whose core module imports `imports` beside state and footprint publishing,
 /// allocates by bumping from 16 KiB and exports `body`'s `run-system`.
-fn server_component(imports: &str, body: &str) -> Vec<u8> {
+pub(super) fn server_component(imports: &str, body: &str) -> Vec<u8> {
     let core = format!(
         r#"(module
   (import "noumena:api/server@0.1.0" "publish-footprint"

@@ -87,6 +87,11 @@ impl Transaction {
         }
     }
 
+    /// Shared allocator as this invocation leaves it, even after staged spawns.
+    pub fn last_entity_id(&self, store: &ComponentStore) -> u64 {
+        self.next_last_id.unwrap_or_else(|| store.last_entity_id())
+    }
+
     pub fn tick(&self) -> u64 {
         self.tick
     }

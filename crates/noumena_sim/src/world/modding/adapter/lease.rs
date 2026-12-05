@@ -7,12 +7,13 @@ use crate::ecology::EcologyState;
 use bevy_ecs::prelude::World;
 use noumena_core::SimSeed;
 use noumena_mod_host::{package::PackageSet, runtime::HostSlot};
-use noumena_mod_sdk::{Bounds, Coord, WorldInfo};
+mod world;
 use noumena_world::{ChunkStore, MaterialRegistry, WorldGen};
 use std::{
     cell::RefCell,
     sync::{Arc, atomic::AtomicU64},
 };
+use world::world_info;
 
 pub(crate) struct Lease<'w> {
     world: &'w mut World,
@@ -31,6 +32,9 @@ impl<'w> Lease<'w> {
         grant: Arc<Grant>,
     ) -> Self {
         let info = world_info(world);
+        let capacities = world
+            .get_resource::<crate::ecology::EcologyConfig>()
+            .map_or((0, 0), |cfg| (cfg.plants_per_chunk, cfg.animals_per_chunk));
         let seed = world.resource::<SimSeed>().0;
         // Check both before taking either, so a missing one never strands the other.
         let materials = world.contains_resource::<MaterialRegistry>();
@@ -64,6 +68,7 @@ impl<'w> Lease<'w> {
             seed,
             tick,
             world: info,
+            capacities,
             invocation: None,
             staged: None,
             validated: None,
@@ -102,42 +107,6 @@ impl Drop for Lease<'_> {
             None if !std::thread::panicking() => panic!("a pass kept the leased containers"),
             None => {}
         }
-    }
-}
-
-/// The world's tile extent and, once established, its habitat over every level, half-open as
-/// all bounds are.
-fn world_info(world: &World) -> WorldInfo {
-    let config = &world.resource::<WorldGen>().config;
-    let levels = config.levels as i32;
-    let max = Coord {
-        x: config.width as i32,
-        y: config.depth as i32,
-        z: levels,
-    };
-    let extent = Bounds {
-        min: Coord { x: 0, y: 0, z: 0 },
-        max,
-    };
-    let habitat = (world.get_resource::<EcologyState>())
-        .and_then(EcologyState::habitat)
-        .map(|h| Bounds {
-            min: Coord {
-                x: h.min.x,
-                y: h.min.y,
-                z: 0,
-            },
-            // The habitat includes its maximum tile.
-            max: Coord {
-                x: h.max.x + 1,
-                y: h.max.y + 1,
-                z: levels,
-            },
-        });
-    WorldInfo {
-        extent,
-        habitat,
-        active: None,
     }
 }
 
