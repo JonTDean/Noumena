@@ -7,7 +7,15 @@ use std::{path::Path, process::Command, sync::OnceLock};
 /// the production sandbox. Cargo's JSON reports the actual artifact under any target directory.
 pub(crate) fn rule() -> PackageRule<EngineAdapter> {
     static COMPONENT: OnceLock<CompiledMod> = OnceLock::new();
-    let compiled = COMPONENT.get_or_init(|| {
+    guest(&COMPONENT, "noumena_base_rules", &[])
+}
+
+pub(super) fn guest(
+    cache: &OnceLock<CompiledMod>,
+    artifact: &str,
+    args: &[&str],
+) -> PackageRule<EngineAdapter> {
+    let compiled = cache.get_or_init(|| {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let built = Command::new(env!("CARGO"))
             .current_dir(root)
@@ -18,10 +26,13 @@ pub(crate) fn rule() -> PackageRule<EngineAdapter> {
                 "--release",
                 "--target",
                 "wasm32-unknown-unknown",
-                "-p",
-                "noumena_base_rules",
                 "--message-format=json-render-diagnostics",
             ])
+            .args(if args.is_empty() {
+                &["-p", "noumena_base_rules"][..]
+            } else {
+                args
+            })
             .output()
             .expect("cargo for the workspace toolchain");
         assert!(
@@ -33,7 +44,7 @@ pub(crate) fn rule() -> PackageRule<EngineAdapter> {
         let mut path = None;
         for item in stream {
             let item = item.unwrap();
-            if item["target"]["name"] == "noumena_base_rules"
+            if item["target"]["name"] == artifact
                 && let Some(files) = item["filenames"].as_array()
             {
                 path = files

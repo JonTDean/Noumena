@@ -23,3 +23,9 @@ wit-bindgen = { workspace = true, optional = true }
 
 [dev-dependencies]
 wit-parser.workspace = true
+
+[[example]]
+name = "submit_contract"
+path = "tests/contract/submit_fixture.rs"
+crate-type = ["cdylib"]
+required-features = ["guest"]

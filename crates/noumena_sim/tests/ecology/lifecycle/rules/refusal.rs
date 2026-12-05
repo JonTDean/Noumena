@@ -1,0 +1,77 @@
+use super::{garden, wasm};
+#[path = "../../../../../noumena_mod_sdk/tests/contract/submit_fixture.rs"]
+mod fixture;
+use noumena_mod_host::{
+    package::Phase,
+    runtime::{CompiledMod, PackageRule, Runtime, SystemStatus},
+};
+use noumena_mod_sdk::FaultCode;
+use noumena_sim::{
+    ModDiagnostics, ModPlugin, ModRuntime, base_packages,
+    ecology::{EcologyConfig, EcologyState},
+    install_mods, run_tick,
+};
+use std::{
+    fs,
+    sync::{Arc, OnceLock},
+};
+
+#[test]
+fn native_and_exported_sdk_rules_save_the_same_submission_fault_and_rollback() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(dir.path().join("package.toml"),"id='test.submit'\nversion='1.0.0'\napi={major=0,minor=1}\ndependencies={'noumena.base'='*'}\ndata=['data.toml']\n").unwrap();
+    fs::write(dir.path().join("data.toml"),"[[definitions]]\nid='test.submit:marker'\nkind='component'\nschema={kind='opaque',version=1,max_bytes=1}\n").unwrap();
+    let set = Arc::new(base_packages(&[dir.path().into()]).unwrap());
+    for (suffix, expected) in [("full", FaultCode::Limit), ("panic", FaultCode::InvalidId)] {
+        let system = format!("test.submit:{suffix}");
+        let mut results = Vec::new();
+        for guest in [false, true] {
+            static COMPILED: OnceLock<CompiledMod> = OnceLock::new();
+            let rule = if guest {
+                wasm::guest(
+                    &COMPILED,
+                    "submit_contract",
+                    &[
+                        "-p",
+                        "noumena_mod_sdk",
+                        "--example",
+                        "submit_contract",
+                        "--features",
+                        "guest",
+                    ],
+                )
+            } else {
+                PackageRule::Native(Box::new(fixture::SubmitContract))
+            };
+            let mut app = garden(EcologyConfig::default());
+            app.add_plugins(ModPlugin);
+            let runtime = Runtime::new(
+                vec![("test.submit".into(), rule)],
+                vec![(system.clone(), Phase::Animals)],
+            )
+            .unwrap();
+            assert!(
+                install_mods(app.world_mut(), runtime, set.clone())
+                    .unwrap()
+                    .is_empty()
+            );
+            let before = app.world().resource::<EcologyState>().last_id();
+            assert!(run_tick(app.world_mut()));
+            let state = app.world().resource::<ModRuntime>().state();
+            let faults = &app.world().resource::<ModDiagnostics>().0;
+            assert_eq!(faults.len(), 1);
+            assert_eq!(faults[0].code, expected, "{guest}: {faults:?}");
+            assert_eq!(
+                state.system(&system),
+                Some(SystemStatus::Disabled {
+                    code: expected,
+                    tick: 1
+                })
+            );
+            assert_eq!(state.package("test.submit"), Some(&[7][..]));
+            assert_eq!(app.world().resource::<EcologyState>().last_id(), before);
+            results.push(state.clone());
+        }
+        assert_eq!(results[0], results[1]);
+    }
+}
