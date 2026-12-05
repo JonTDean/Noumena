@@ -1,3 +1,5 @@
+#[path = "scenarios/command/catalog.rs"]
+mod catalog;
 mod support;
 #[path = "scenarios/life/transport.rs"]
 mod transport;

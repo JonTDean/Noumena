@@ -11,7 +11,10 @@ pub(in crate::protocol) fn prepare(world: &mut World) -> Result<(), String> {
         let roots = world
             .get_resource::<crate::persistence::PackageRoots>()
             .map_or(&[][..], |roots| roots.0.as_slice());
-        let set = noumena_sim::base_packages(roots).map_err(|e| e.to_string())?;
+        if !roots.is_empty() {
+            return Err("external packages must be mounted before connecting the protocol: load a save or use build_fresh_server_app".into());
+        }
+        let set = noumena_sim::base_packages(&[]).map_err(|e| e.to_string())?;
         world.insert_resource(UnmountedPackages(set));
     }
     Ok(())
