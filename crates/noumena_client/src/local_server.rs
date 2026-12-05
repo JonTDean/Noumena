@@ -34,6 +34,9 @@ impl LocalServer {
         let thread = thread::Builder::new()
             .name("noumena-local-server".into())
             .spawn(move || {
+                if thread_stop.load(Ordering::Relaxed) {
+                    return;
+                }
                 let mut app = match build_configured_server_app(&config) {
                     Ok(app) => app,
                     Err(error) => {
@@ -41,6 +44,9 @@ impl LocalServer {
                         return;
                     }
                 };
+                if thread_stop.load(Ordering::Relaxed) {
+                    return;
+                }
                 add_protocol(&mut app, commands, messages);
                 run_until_exit(&mut app, frame_duration(config.pacing), &thread_stop);
             })

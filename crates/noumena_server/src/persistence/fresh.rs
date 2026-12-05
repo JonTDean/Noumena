@@ -9,14 +9,12 @@ use noumena_world::{ChunkStore, MaterialRegistry, WorldConfig, WorldGen};
 use std::sync::Arc;
 
 fn fresh(
-    seed: u64,
-    world_config: WorldConfig,
+    generator: WorldGen,
+    mut materials: MaterialRegistry,
     speed: SimSpeed,
     mut set: PackageSet,
 ) -> Result<World, String> {
     set.restore_names(&[]).map_err(|e| e.to_string())?;
-    let mut materials = MaterialRegistry::default();
-    let generator = WorldGen::new(seed, world_config, &mut materials).map_err(|e| e.to_string())?;
     let defs = candidate::materials(&set);
     materials = MaterialRegistry::rebuild(&materials.ids(), &defs).map_err(|e| e.to_string())?;
     for def in defs {
@@ -53,8 +51,18 @@ pub fn build_fresh_server_app_with_packages(
     config: &ServerConfig,
     set: PackageSet,
 ) -> Result<App, String> {
-    let candidate = fresh(config.seed, config.world.clone(), config.speed, set)?;
+    config.world.validate().map_err(|e| e.to_string())?;
     let mut app = build_server_app(config);
+    // The unpublished App already generated this continent. Move its resources into
+    // the candidate so startup needs only one terrain generation before admission.
+    let world = app.world_mut();
+    let generator = world
+        .remove_resource::<WorldGen>()
+        .expect("installed world generator");
+    let materials = world
+        .remove_resource::<MaterialRegistry>()
+        .expect("installed materials");
+    let candidate = fresh(generator, materials, config.speed, set)?;
     candidate::publish(app.world_mut(), candidate, LiquidState::default());
     app.insert_resource(super::CameraAnchor::fresh(app.world()));
     Ok(app)
@@ -62,7 +70,9 @@ pub fn build_fresh_server_app_with_packages(
 
 pub(crate) fn new_world(world: &mut World, seed: u64, config: WorldConfig) -> Result<(), String> {
     let set = session::selected_packages(world)?;
-    let candidate = fresh(seed, config, *world.resource::<SimSpeed>(), set)?;
+    let mut materials = MaterialRegistry::default();
+    let generator = WorldGen::new(seed, config, &mut materials).map_err(|e| e.to_string())?;
+    let candidate = fresh(generator, materials, *world.resource::<SimSpeed>(), set)?;
     candidate::publish(world, candidate, LiquidState::default());
     world.insert_resource(super::CameraAnchor::fresh(world));
     crate::protocol::reset_stream(world);
