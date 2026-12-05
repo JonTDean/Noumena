@@ -26,6 +26,14 @@ pub fn definition_count(len: usize) -> HostResult<()> {
     Ok(())
 }
 
+/// Each request returns one fixed four-byte mask, independent of the traversable edge count.
+pub fn neighbor_count(len: usize) -> HostResult<()> {
+    if len > MAX_RECORDS {
+        return Err(limit("navigation neighbors count"));
+    }
+    Ok(())
+}
+
 /// One call reads at most [`MAX_RECORDS`] terrain positions.
 pub fn terrain_count(len: usize) -> HostResult<()> {
     if len > MAX_RECORDS {

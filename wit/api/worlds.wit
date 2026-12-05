@@ -1,6 +1,6 @@
 interface server {
     use types.{context, world-info, world-metadata, definition-key, definition, query, batch, host-error,
-        event-query, event, coord, spatial-query, path-request, path-outcome, receipt};
+        event-query, event, coord, spatial-query, neighbor-request, path-request, path-outcome, receipt};
     get-context: func() -> result<context, host-error>;
     get-world-metadata: func() -> result<world-metadata, host-error>;
     get-world: func() -> result<world-info, host-error>;
@@ -9,6 +9,8 @@ interface server {
     events: func(request: event-query) -> result<list<event>, host-error>;
     terrain: func(positions: list<coord>) -> result<list<u32>, host-error>;
     spatial: func(requests: list<spatial-query>) -> result<list<batch>, host-error>;
+    /// At most 4096 requests, one 30-bit edge mask per request. See WIRE.md.
+    neighbors: func(requests: list<neighbor-request>) -> result<list<u32>, host-error>;
     paths: func(requests: list<path-request>) -> result<list<path-outcome>, host-error>;
     random: func(stream-id: u64, counter: u64) -> result<u64, host-error>;
     submit: func(commands: list<u8>) -> result<receipt, host-error>;

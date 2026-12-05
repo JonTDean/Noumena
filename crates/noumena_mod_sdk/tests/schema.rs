@@ -42,6 +42,31 @@ fn native_schema_payloads_retain_full_species_and_absolute_deadlines() {
     assert!(Animal::decode(&raw).is_err());
 }
 
+#[test]
+fn directed_edge_masks_distinguish_drops_stairs_and_stationary_tiles() {
+    use noumena_mod_sdk::{Coord, EdgeMask};
+    let at = Coord {
+        x: 100,
+        y: 15,
+        z: 78,
+    };
+    let drop = Coord {
+        x: 101,
+        z: 74,
+        ..at
+    };
+    let stair = Coord { z: 79, ..at };
+    let mut edges = EdgeMask::default();
+    assert!(edges.insert(at, drop));
+    assert!(edges.insert(at, stair));
+    assert!(!edges.insert(at, at));
+    assert_eq!(edges.bits(), (1 << 5) | (1 << 25));
+    assert!(edges.contains(at, drop));
+    assert!(edges.contains(at, stair));
+    assert!(!edges.contains(drop, at));
+    assert!(EdgeMask::from_bits(1 << 31).is_err());
+}
+
 #[cfg(feature = "guest")]
 #[test]
 fn an_ignored_guest_command_encoding_error_still_faults_the_invocation() {

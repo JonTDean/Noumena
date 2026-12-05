@@ -94,6 +94,20 @@ impl<H: InvocationHost> Host for NativeHost<'_, H> {
         )
     }
 
+    fn neighbors(
+        &self,
+        requests: &[noumena_mod_sdk::NeighborRequest],
+    ) -> HostResult<Vec<noumena_mod_sdk::EdgeMask>> {
+        self.read(
+            || {
+                checks::neighbor_count(requests.len())?;
+                self.charge(requests.len() * sizes::NEIGHBOR_REQUEST)
+            },
+            |h| h.neighbors(requests),
+            |masks| masks.len() * sizes::EDGE_MASK,
+        )
+    }
+
     fn paths(&self, requests: &[PathRequest]) -> HostResult<Vec<PathOutcome>> {
         self.read(
             || {

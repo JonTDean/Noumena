@@ -26,6 +26,8 @@ pub const TILE: usize = 4;
 pub const SPATIAL_QUERY: usize = 72;
 /// One path request.
 pub const PATH_REQUEST: usize = 56;
+pub const NEIGHBOR_REQUEST: usize = 36;
+pub const EDGE_MASK: usize = 4;
 /// A random draw: stream and counter, then the value.
 pub const RANDOM: usize = 24;
 /// One spawned entity identity in a receipt.

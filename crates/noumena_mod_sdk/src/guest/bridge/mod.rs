@@ -132,6 +132,20 @@ impl Host for GuestHost {
             .collect::<Vec<_>>();
         server::spatial(&requests)?.into_iter().map(batch).collect()
     }
+    fn neighbors(&self, requests: &[NeighborRequest]) -> HostResult<Vec<EdgeMask>> {
+        let requests = requests
+            .iter()
+            .map(|r| w::NeighborRequest {
+                bounds: r.bounds.into(),
+                start: r.start.into(),
+            })
+            .collect::<Vec<_>>();
+        server::neighbors(&requests)?
+            .into_iter()
+            .map(EdgeMask::from_bits)
+            .collect()
+    }
+
     fn paths(&self, requests: &[PathRequest]) -> HostResult<Vec<PathOutcome>> {
         self.finish(Ok(()))?;
         let requests = requests

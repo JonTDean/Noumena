@@ -34,6 +34,8 @@ interface types {
         component: u32, bounds: bounds, center: coord, radius: u32,
         membership: membership, after: option<u64>, limit: u32,
     }
+    /// Direct legal edges from start, in the same admitted domain used for paths.
+    record neighbor-request { bounds: bounds, start: coord }
     record path-request { bounds: bounds, start: coord, goal: coord, max-nodes: u32, max-steps: u32 }
     variant path-outcome { found(list<coord>), unreachable, budget }
     record receipt { spawned: list<u64> }

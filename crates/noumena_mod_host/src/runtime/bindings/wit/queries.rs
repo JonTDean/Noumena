@@ -160,6 +160,13 @@ pub struct WitSpatialQuery {
 
 #[derive(Clone, Copy, Debug, ComponentType, Lift)]
 #[component(record)]
+pub struct WitNeighborRequest {
+    pub bounds: WitBounds,
+    pub start: WitCoord,
+}
+
+#[derive(Clone, Copy, Debug, ComponentType, Lift)]
+#[component(record)]
 pub struct WitPathRequest {
     pub bounds: WitBounds,
     pub start: WitCoord,

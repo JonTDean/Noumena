@@ -1,3 +1,5 @@
+mod edges;
+pub use edges::{EdgeMask, NeighborRequest};
 #[cfg(feature = "guest")]
 pub mod bindings;
 #[cfg(feature = "guest")]
@@ -143,6 +145,14 @@ pub trait Host: PlanHost {
     /// the engine cannot build for another reason refuses the call as `Unavailable`. As a
     /// package initializes, paths are `Unavailable`.
     fn paths(&self, requests: &[PathRequest]) -> HostResult<Vec<PathOutcome>>;
+    /// Direct legal edges from each position. At most 4,096 fixed-width masks per call.
+    /// Uses the same admitted domains, terrain overlay and logical map budget as paths.
+    fn neighbors(&self, _: &[NeighborRequest]) -> HostResult<Vec<EdgeMask>> {
+        Err(HostError::new(
+            FaultCode::Unavailable,
+            "navigation neighbors unavailable",
+        ))
+    }
     fn random(&self, stream: u64, counter: u64) -> HostResult<u64>;
     fn submit(&mut self, commands: &[Command<'_>]) -> HostResult<Receipt>;
 }

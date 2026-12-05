@@ -102,6 +102,31 @@ pub fn register_services<H: InvocationHost + 'static>(
     .map_err(link_err)?;
 
     inst.func_wrap(
+        "neighbors",
+        |mut cx, (requests,): (WasmList<super::wit::WitNeighborRequest>,)| {
+            let res = (|| -> Result<Vec<u32>, Refusal> {
+                cx.data_mut().begin_full_read()?;
+                checks::neighbor_count(requests.len())?;
+                cx.data_mut()
+                    .charge_bytes(requests.len() * sizes::NEIGHBOR_REQUEST)?;
+                let mut decoded = Vec::with_capacity(requests.len());
+                for item in requests.iter(&mut cx).map_err(lift_err)? {
+                    let r = item.map_err(lift_err)?;
+                    decoded.push(noumena_mod_sdk::NeighborRequest {
+                        bounds: r.bounds.into(),
+                        start: r.start.into(),
+                    });
+                }
+                let masks = cx.data_mut().host_ref()?.neighbors(&decoded)?;
+                cx.data_mut().charge_bytes(masks.len() * sizes::EDGE_MASK)?;
+                Ok(masks.into_iter().map(|m| m.bits()).collect())
+            })();
+            Ok((cx.data_mut().map_read_result(res)?,))
+        },
+    )
+    .map_err(link_err)?;
+
+    inst.func_wrap(
         "paths",
         |mut cx, (requests,): (WasmList<WitPathRequest>,)| {
             let res = (|| -> Result<Vec<WitPathOutcome>, Refusal> {
