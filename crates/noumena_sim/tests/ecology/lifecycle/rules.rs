@@ -1,4 +1,5 @@
 //! A package can replace either ecology phase. The other base rule continues to run.
+mod catalog;
 mod species;
 pub(super) mod wasm;
 use super::{garden, seed};

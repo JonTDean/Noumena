@@ -52,28 +52,33 @@ pub(super) fn run(host: &mut dyn Host, c: &Catalog) -> HostResult<()> {
     };
     let ctx = host.context()?;
     let mut due = BTreeMap::new();
-    scan(host, &c.animals, Some(ctx.tick), |component, id, bytes| {
-        let mut a = Animal::decode(bytes)?;
-        if let Some(&profile) = c.grazers.get(&a.species.0) {
-            profile.account(&mut a, ctx.tick);
-            let active = !profile.dead(&a) && !profile.resting(&mut a);
-            let bounds = domain(a.position, profile.food_radius, habitat);
-            due.insert(
-                id,
-                Due {
-                    component,
-                    a,
-                    profile,
-                    bounds,
-                    active,
-                    edges: EdgeMask::default(),
-                    candidates: vec![],
-                    full_radius: false,
-                },
-            );
-        }
-        Ok(())
-    })?;
+    scan(
+        host,
+        &c.grazer_components,
+        Some(ctx.tick),
+        |component, id, bytes| {
+            let mut a = Animal::decode(bytes)?;
+            if let Some(&profile) = c.grazers.get(&a.species.0) {
+                profile.account(&mut a, ctx.tick);
+                let active = !profile.dead(&a) && !profile.resting(&mut a);
+                let bounds = domain(a.position, profile.food_radius, habitat);
+                due.insert(
+                    id,
+                    Due {
+                        component,
+                        a,
+                        profile,
+                        bounds,
+                        active,
+                        edges: EdgeMask::default(),
+                        candidates: vec![],
+                        full_radius: false,
+                    },
+                );
+            }
+            Ok(())
+        },
+    )?;
     if due.is_empty() {
         return Ok(());
     }

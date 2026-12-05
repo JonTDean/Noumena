@@ -51,7 +51,7 @@ pub(in super::super) fn plan(host: &dyn PlanHost, c: &Catalog) -> HostResult<Vec
     };
     let tick = host.context()?.tick;
     let mut domains = BTreeMap::new();
-    scan(host, &c.animals, Some(tick), |_, _, bytes| {
+    scan(host, &c.grazer_components, Some(tick), |_, _, bytes| {
         let a = Animal::decode(bytes)?;
         if let Some(p) = c.grazers.get(&a.species.0) {
             let key = (chunk(a.position), p.food_radius);

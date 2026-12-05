@@ -17,7 +17,7 @@ pub(super) struct Food {
 impl Food {
     pub fn read(host: &dyn Host, c: &Catalog, tick: u64) -> HostResult<Self> {
         let mut food = Self::default();
-        scan(host, &c.plants, None, |component, id, bytes| {
+        scan(host, &c.grass_components, None, |component, id, bytes| {
             let p = Plant::decode(bytes)?;
             if p.biomass > 0
                 && (p.next_update > tick || p.next_update == u64::MAX)

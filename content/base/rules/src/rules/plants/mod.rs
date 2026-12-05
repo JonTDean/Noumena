@@ -33,14 +33,19 @@ fn due(
     t: u64,
     mut visit: impl FnMut(ComponentId, EntityId, Plant, crate::profile::GrassProfile),
 ) -> HostResult<()> {
-    scan(host, &c.plants, Some(t), |component, id, bytes| {
-        let mut p = Plant::decode(bytes)?;
-        if let Some(&profile) = c.grass.get(&p.species.0) {
-            profile.account(&mut p, t);
-            visit(component, id, p, profile);
-        }
-        Ok(())
-    })
+    scan(
+        host,
+        &c.grass_components,
+        Some(t),
+        |component, id, bytes| {
+            let mut p = Plant::decode(bytes)?;
+            if let Some(&profile) = c.grass.get(&p.species.0) {
+                profile.account(&mut p, t);
+                visit(component, id, p, profile);
+            }
+            Ok(())
+        },
+    )
 }
 pub(super) fn plan(host: &dyn PlanHost, c: &Catalog) -> HostResult<Vec<Chunk>> {
     let Some(bounds) = host.world()?.habitat else {
@@ -117,7 +122,7 @@ pub(super) fn run(host: &mut dyn Host, c: &Catalog) -> HostResult<()> {
     if records.is_empty() {
         return Ok(());
     }
-    if c.plants.len() > 1 {
+    if c.grass_components.len() > 1 {
         records.sort_unstable_by_key(|r| r.0);
     }
     let soil = terrain(host, positions)?;
