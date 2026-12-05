@@ -8,7 +8,7 @@ use noumena_mod_host::{
     package::{Appearance, PackageSet},
     runtime::{CompiledClientMod, SandboxEngine},
 };
-use noumena_server::{ClientMessage, ServerMessage};
+use noumena_server::{ClientMessage, ReloadRequestId, ServerMessage};
 use std::{collections::BTreeMap, path::PathBuf};
 
 pub(crate) struct Presentation {
@@ -66,7 +66,7 @@ impl Presentation {
 pub(crate) struct ClientMods {
     paths: Vec<PathBuf>,
     active: Result<Presentation, String>,
-    staged: Option<Presentation>,
+    staged: Option<(ReloadRequestId, Presentation)>,
     matched: bool,
 }
 
@@ -115,13 +115,15 @@ impl ClientMods {
             return Err("package reload already pending".into());
         }
         let candidate = Presentation::open(&self.paths)?;
+        let request = ReloadRequestId::allocate();
         server
             .send(ClientMessage::ReloadMods {
+                request,
                 expected_content: candidate.content,
                 refresh_view: !self.matched,
             })
             .map_err(|_| "server disconnected")?;
-        self.staged = Some(candidate);
+        self.staged = Some((request, candidate));
         Ok(())
     }
 
@@ -140,8 +142,11 @@ impl ClientMods {
                         out.push(ServerMessage::CommandRejected(error));
                     }
                 }
-                ServerMessage::ReloadResult(result) => {
-                    let staged = self.staged.take();
+                ServerMessage::ReloadResult { request, result } => {
+                    let staged = self
+                        .staged
+                        .take_if(|(id, _)| id == request)
+                        .map(|(_, candidate)| candidate);
                     match result {
                         Ok(done) => {
                             if let Some(candidate) = staged.filter(|c| c.content == done.content) {

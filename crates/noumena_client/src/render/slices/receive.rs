@@ -12,7 +12,9 @@ pub(in crate::render) fn receive_slices(
     for message in &messages.0 {
         let content = match message {
             ServerMessage::WorldReset { content, .. } => Some(*content),
-            ServerMessage::ReloadResult(Ok(done)) => Some(done.content),
+            ServerMessage::ReloadResult {
+                result: Ok(done), ..
+            } => Some(done.content),
             _ => None,
         };
         if let Some(content) = content
@@ -45,7 +47,7 @@ pub(in crate::render) fn receive_slices(
                     });
                 }
             }
-            ServerMessage::ReloadResult(Ok(_)) => life.redraw(),
+            ServerMessage::ReloadResult { result: Ok(_), .. } => life.redraw(),
             ServerMessage::EcologyPage(page)
                 if store.accept_slices
                     && view.contains(page.coord, page.level)

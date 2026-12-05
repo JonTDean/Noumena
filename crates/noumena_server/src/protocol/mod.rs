@@ -24,6 +24,19 @@ use self::stream::Stream;
 use crate::ServerStatus;
 use crate::status::status_of;
 
+/// Identifies one reload operation, including a rejected one. Allocate a fresh ID per request.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReloadRequestId(u64);
+
+impl ReloadRequestId {
+    #[must_use]
+    pub fn allocate() -> Self {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static NEXT: AtomicU64 = AtomicU64::new(1);
+        Self(NEXT.fetch_add(1, Ordering::Relaxed))
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ClientMessage {
     /// Tile coordinates with an inclusive minimum and an exclusive maximum.
@@ -40,6 +53,7 @@ pub enum ClientMessage {
     },
     DebugBreach(IVec3),
     ReloadMods {
+        request: ReloadRequestId,
         expected_content: u128,
         /// A client recovering from content mismatch needs a fresh view baseline.
         refresh_view: bool,
@@ -79,7 +93,10 @@ pub enum ServerMessage {
     },
     CommandRejected(String),
     EcologyPage(EcologyPage),
-    ReloadResult(Result<crate::Reloaded, String>),
+    ReloadResult {
+        request: ReloadRequestId,
+        result: Result<crate::Reloaded, String>,
+    },
 }
 
 pub(crate) fn reset_stream(world: &mut World) {

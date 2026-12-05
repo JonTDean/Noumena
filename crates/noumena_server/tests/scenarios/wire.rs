@@ -9,7 +9,13 @@ use noumena_world::{ChunkCoord, WorldConfig};
 fn protocol_round_trips_all_messages() {
     let config = WorldConfig::default();
     let coord = ChunkCoord(IVec3::new(1, 2, 0));
+    let request = noumena_server::ReloadRequestId::allocate();
     let client = [
+        ClientMessage::ReloadMods {
+            request,
+            expected_content: u128::MAX,
+            refresh_view: false,
+        },
         ClientMessage::ViewRegion {
             min: IVec3::NEG_ONE,
             max: IVec3::ONE,
@@ -31,6 +37,10 @@ fn protocol_round_trips_all_messages() {
         );
     }
     let server = [
+        ServerMessage::ReloadResult {
+            request,
+            result: Err("stale".into()),
+        },
         ServerMessage::ChunkSlice {
             coord,
             level: 0,
@@ -151,8 +161,10 @@ fn mismatched_client_reload_keeps_the_paused_server_hash() {
         panic!("no package announcement")
     };
     let before = noumena_sim::world_state_hash(app.world_mut());
+    let request = noumena_server::ReloadRequestId::allocate();
     command
         .send(ClientMessage::ReloadMods {
+            request,
             expected_content: content ^ 1,
             refresh_view: false,
         })
@@ -161,7 +173,10 @@ fn mismatched_client_reload_keeps_the_paused_server_hash() {
     let error = replies
         .try_iter()
         .find_map(|m| match m {
-            ServerMessage::ReloadResult(Err(e)) => Some(e),
+            ServerMessage::ReloadResult {
+                request: id,
+                result: Err(e),
+            } if id == request => Some(e),
             _ => None,
         })
         .unwrap();

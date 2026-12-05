@@ -141,10 +141,13 @@ fn package_mismatch_rejects_the_announcement_and_following_ecology() {
             materials: vec!["noumena.base:air".into()],
             view: None,
         },
-        ServerMessage::ReloadResult(Ok(noumena_server::Reloaded {
-            tick: 42,
-            content: 0,
-        })),
+        ServerMessage::ReloadResult {
+            request: noumena_server::ReloadRequestId::allocate(),
+            result: Ok(noumena_server::Reloaded {
+                tick: 42,
+                content: 0,
+            }),
+        },
     ] {
         let mut app = view_app(5, [0, 0], [32, 32]);
         let terrain = full(coord(0, 5), 5, open());

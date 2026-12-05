@@ -42,12 +42,13 @@ pub(super) fn handle(world: &mut World, tx: &Sender<ServerMessage>, message: Cli
             }
         },
         ClientMessage::ReloadMods {
+            request,
             expected_content,
             refresh_view,
         } => {
             let result = crate::reload_packages(world, Some(expected_content));
             let accepted = result.is_ok();
-            let _ = tx.send(ServerMessage::ReloadResult(result));
+            let _ = tx.send(ServerMessage::ReloadResult { request, result });
             if accepted {
                 world.resource_mut::<Stream>().reset_status = true;
                 if refresh_view {

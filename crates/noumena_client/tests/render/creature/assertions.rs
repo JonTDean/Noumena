@@ -81,6 +81,7 @@ pub(super) fn recover_mismatched_reply(
     send(
         app,
         ClientMessage::ReloadMods {
+            request: noumena_server::ReloadRequestId::allocate(),
             expected_content: content,
             refresh_view: false,
         },
@@ -88,7 +89,7 @@ pub(super) fn recover_mismatched_reply(
     until(app, |messages| {
         messages
             .iter()
-            .any(|m| matches!(m, ServerMessage::ReloadResult(Ok(_))))
+            .any(|m| matches!(m, ServerMessage::ReloadResult { result: Ok(_), .. }))
     });
     assert!(
         app.world()

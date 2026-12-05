@@ -1,4 +1,6 @@
 mod assertions;
+#[cfg(debug_assertions)]
+mod ordering;
 use assertions::*;
 mod package;
 use bevy::prelude::*;
@@ -164,7 +166,7 @@ fn external_creature_runs_displays_and_restores_with_its_package_geometry() {
             noumena_client::request_mod_reload(client.world_mut()).unwrap();
             until(&mut client, |msgs| {
                 msgs.iter()
-                    .any(|m| matches!(m, ServerMessage::ReloadResult(Ok(_))))
+                    .any(|m| matches!(m, ServerMessage::ReloadResult { result: Ok(_), .. }))
             });
             {
                 let mut buttons = client
