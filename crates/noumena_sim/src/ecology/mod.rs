@@ -29,12 +29,6 @@ impl Plugin for EcologyPlugin {
         app.init_resource::<EcologyConfig>()
             .init_resource::<EcologyState>()
             .init_resource::<RequestedView>()
-            .add_systems(
-                crate::SimTickSchedule,
-                plants::update_plants
-                    .in_set(crate::WorldSet::Plants)
-                    .run_if(not(resource_exists::<crate::ModRuntime>)),
-            )
             .add_state_hash_contributor("ecology", hash_ecology);
     }
 }

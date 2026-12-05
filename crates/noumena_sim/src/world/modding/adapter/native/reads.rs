@@ -122,16 +122,7 @@ fn merge<P>(
 }
 
 pub(super) fn plant_record(p: &crate::ecology::Plant) -> [u8; 40] {
-    Plant {
-        species: p.species,
-        position: coord(p.position),
-        biomass: p.biomass,
-        age_ticks: p.age_ticks,
-        growth_remainder: p.growth_remainder,
-        last_accounted: p.last_accounted,
-        next_update: p.next_update,
-    }
-    .encode()
+    Plant::from(*p).encode()
 }
 
 pub(super) fn animal_record(a: &crate::ecology::Animal) -> HostResult<[u8; 61]> {

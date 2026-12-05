@@ -6,7 +6,7 @@ use noumena_sim::ecology::{
 use noumena_world::WorldGen;
 
 #[test]
-fn restore_rebuilds_food_and_batch_indexes_and_rejects_duplicate_roots() {
+fn restore_rebuilds_food_and_root_indexes_and_rejects_duplicate_roots() {
     let config = EcologyConfig {
         initial_plants: 2,
         ..Default::default()
@@ -20,9 +20,11 @@ fn restore_rebuilds_food_and_batch_indexes_and_rejects_duplicate_roots() {
     assert_eq!(snapshot(&state, &cfg, view).unwrap(), data);
     for (&id, p) in state.plants() {
         assert_eq!(state.nearby_edible(p.position, 0), [id]);
-        assert_eq!(
-            state.plant_required_chunks(p.next_update, &cfg),
-            original.plant_required_chunks(p.next_update, &config)
+        let c = noumena_world::ChunkCoord::of(p.position);
+        assert!(
+            state
+                .plants_on(c, p.position.z)
+                .any(|(found, _)| found == id)
         );
     }
     data.plants[1].position = data.plants[0].position;
