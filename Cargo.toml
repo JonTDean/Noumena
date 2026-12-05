@@ -13,7 +13,7 @@ publish = false
 
 [workspace.dependencies]
 # Component ABI toolchain verified together. Runtime features are selected by the host.
-wasmtime = { version = "=51.0.0", default-features = false }
+wasmtime = { version = "=51.0.1", default-features = false }
 # Pinned with Wasmtime 51, which uses this release; move both together.
 wasmparser = { version = "=0.263.0", default-features = false }
 wit-parser = "=0.263.0"
