@@ -27,3 +27,40 @@ fn saved_ids_remap_all_species_references_and_append_sorted_names() {
     );
     assert!(set.restore_names(&["gone.mod:name".into()]).is_err());
 }
+
+#[test]
+fn content_changes_require_both_version_precedence_and_a_schema_migration() {
+    let f = Fixtures::new();
+    let path = base(&f);
+    let set = PackageSet::load(std::slice::from_ref(&path)).unwrap();
+    let package = set.packages().next().unwrap();
+    let saved = noumena_save::mods::Package {
+        id: "test.base".into(),
+        version: "1.0.0".into(),
+        content: package.fingerprint(),
+        state_schema: 1,
+        state: Some(vec![1, 2, 3]),
+    };
+    let admit = |set: &PackageSet| set.admit_saved_packages(std::slice::from_ref(&saved));
+    assert!(admit(&set).unwrap().is_empty());
+    let manifest = path.join("package.toml");
+    let original = fs::read_to_string(&manifest).unwrap();
+    for (version, schema, accepted) in [
+        ("1.0.0", 1, false),
+        ("1.0.1", 1, false),
+        ("1.0.0+patch", 2, false),
+        ("1.0.1", 2, true),
+    ] {
+        fs::write(
+            &manifest,
+            format!(
+                "state_schema = {schema}\n{}",
+                original.replace("1.0.0", version)
+            ),
+        )
+        .unwrap();
+        let changed = PackageSet::load(std::slice::from_ref(&path)).unwrap();
+        assert_eq!(admit(&changed).is_ok(), accepted, "{version}/{schema}");
+    }
+    assert!(admit(&PackageSet::load(&[]).unwrap()).is_err());
+}

@@ -1,5 +1,6 @@
 mod path;
 mod platform;
+mod session;
 
 use super::order::{self, SystemOrder};
 
@@ -19,10 +20,10 @@ const MAX_FILES: usize = 256;
 const MAX_PACKAGE_BYTES: usize = 64 << 20;
 
 /// The exact validated bytes of a package, indexed by canonical manifest path.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Package {
     manifest: Manifest,
-    files: BTreeMap<String, Vec<u8>>,
+    files: std::sync::Arc<BTreeMap<String, Vec<u8>>>,
     fingerprint: u128,
 }
 
@@ -82,14 +83,14 @@ impl Package {
         }
         Ok(Self {
             manifest,
-            files,
+            files: files.into(),
             fingerprint: hash.digest128(),
         })
     }
 }
 
 /// An immutable package set sorted by stable package ID.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct PackageSet {
     packages: BTreeMap<String, Package>,
     package_order: Vec<String>,

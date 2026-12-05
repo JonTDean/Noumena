@@ -39,7 +39,7 @@ pub struct System {
 }
 
 type Key<'a> = (Phase, &'a str, &'a str);
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub(in crate::package) struct SystemOrder {
     pub ids: Vec<String>,
     pub replacements: BTreeMap<String, String>,

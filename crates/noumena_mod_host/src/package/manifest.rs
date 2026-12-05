@@ -24,6 +24,9 @@ impl ApiVersion {
 pub struct Manifest {
     pub id: String,
     pub version: Version,
+    /// Version of the opaque package state and owned component migration contract.
+    #[serde(default = "initial_schema")]
+    pub state_schema: u32,
     pub api: ApiVersion,
     pub name: Option<String>,
     pub license: Option<String>,
@@ -39,11 +42,20 @@ pub struct Manifest {
     pub systems: Vec<System>,
 }
 
+const fn initial_schema() -> u32 {
+    1
+}
+
 impl Manifest {
     /// Parse manifest metadata and enforce identity, SemVer and the public API version.
     pub fn parse(bytes: &[u8]) -> Result<Self, PackageError> {
         let manifest: Self =
             toml::from_slice(bytes).map_err(|e| PackageError::Manifest(e.to_string()))?;
+        if manifest.state_schema == 0 {
+            return Err(PackageError::Manifest(
+                "state_schema must be positive".into(),
+            ));
+        }
         if !package_id(&manifest.id) {
             return Err(PackageError::Manifest(format!(
                 "invalid package ID {}",

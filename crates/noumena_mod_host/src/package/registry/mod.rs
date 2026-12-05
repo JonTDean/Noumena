@@ -11,20 +11,20 @@ use noumena_mod_sdk::{
 use std::collections::BTreeMap;
 
 /// The immutable definition table for one candidate package set.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Registry {
     by_name: BTreeMap<String, u32>,
     entries: Vec<Entry>,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 struct Entry {
     name: String,
     provider: String,
     value: Value,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 enum Value {
     Public(DefinitionKind),
     Appearance(String),
@@ -101,6 +101,31 @@ impl Registry {
             return None;
         };
         Some(species)
+    }
+
+    pub(in crate::package) fn profile_parameters(
+        &mut self,
+        name: &str,
+        values: &[(&str, i64)],
+    ) -> Result<(), super::PackageError> {
+        let id = self
+            .id(name)
+            .ok_or_else(|| data::invalid(name, "missing species"))?;
+        let Value::Public(DefinitionKind::Species(species)) = &mut self.entries[id as usize].value
+        else {
+            return Err(data::invalid(name, "not a species"));
+        };
+        let mut profile = species.profile.clone();
+        for &(key, value) in values {
+            let parameter = profile
+                .parameters
+                .iter_mut()
+                .find(|(k, _)| k == key)
+                .ok_or_else(|| data::invalid(name, &format!("unknown profile parameter {key}")))?;
+            parameter.1 = value;
+        }
+        species.profile = profile;
+        Ok(())
     }
 
     /// Whether `id` names a declared event topic.
