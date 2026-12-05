@@ -4,7 +4,6 @@ use noumena_mod_sdk::{
 };
 use std::fmt;
 use wasmtime::ResourceLimiter;
-use xxhash_rust::xxh3::Xxh3;
 
 pub const MAX_GUEST_MEMORY_BYTES: usize = 64 << 20;
 /// Diagnostic text kept from any error a guest can influence (names, paths, messages).
@@ -159,28 +158,6 @@ impl CallBudget {
     pub fn bytes(&self) -> usize {
         self.bytes
     }
-}
-
-/// Deterministic host RNG derived from seed, package, system, tick, stream, and counter.
-pub fn deterministic_random(
-    seed: u64,
-    package: &str,
-    system: &str,
-    tick: u64,
-    stream: u64,
-    counter: u64,
-) -> u64 {
-    let mut hash = Xxh3::new();
-    hash.update(b"noumena:rng:1\0");
-    hash.update(&seed.to_le_bytes());
-    for text in [package, system] {
-        hash.update(&(text.len() as u64).to_le_bytes());
-        hash.update(text.as_bytes());
-    }
-    for n in [tick, stream, counter] {
-        hash.update(&n.to_le_bytes());
-    }
-    hash.digest()
 }
 
 /// Formats `value` (with its cause chain) into at most [`MAX_DIAGNOSTIC_BYTES`], cut on a

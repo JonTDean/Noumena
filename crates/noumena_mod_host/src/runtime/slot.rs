@@ -1,6 +1,29 @@
 use super::{InvocationMeta, bindings::InvocationData};
 use noumena_mod_sdk::{FaultCode, HostError, HostResult, abi::Command, guest::Host};
 use wasmtime::Store;
+use xxhash_rust::xxh3::Xxh3;
+
+/// Deterministic host RNG derived from seed, package, system, tick, stream, and counter.
+pub fn deterministic_random(
+    seed: u64,
+    package: &str,
+    system: &str,
+    tick: u64,
+    stream: u64,
+    counter: u64,
+) -> u64 {
+    let mut hash = Xxh3::new();
+    hash.update(b"noumena:rng:1\0");
+    hash.update(&seed.to_le_bytes());
+    for text in [package, system] {
+        hash.update(&(text.len() as u64).to_le_bytes());
+        hash.update(text.as_bytes());
+    }
+    for n in [tick, stream, counter] {
+        hash.update(&n.to_le_bytes());
+    }
+    hash.digest()
+}
 
 /// Trusted host-side adapter: the SDK `Host` plus candidate migration submission and one
 /// transaction per invocation. The scheduler calls `begin` before each invocation; reads then see
