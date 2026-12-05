@@ -34,6 +34,7 @@ impl Rule for BaseRules {
         let catalog = Catalog::read(state)?;
         match system {
             "noumena.base:plants" => plants::run(host, &catalog)?,
+            "noumena.base:animals" => animals::run(host, &catalog)?,
             _ => return Err(HostError::new(FaultCode::InvalidId, system)),
         }
         Ok(state.to_vec())
