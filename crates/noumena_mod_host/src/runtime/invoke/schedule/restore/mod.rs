@@ -43,7 +43,7 @@ impl RuntimeState {
             let status = self
                 .systems
                 .get_mut(id)
-                .ok_or_else(|| format!("missing saved system {id}"))?;
+                .ok_or_else(|| format!("missing saved system {id}; start a fresh world with this replacement configuration"))?;
             seen.insert(id);
             *status = match fault {
                 None => SystemStatus::Enabled,

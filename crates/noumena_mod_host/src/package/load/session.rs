@@ -87,6 +87,33 @@ impl PackageSet {
         Ok(migrate)
     }
 
+    /// Restore the saved name table. Every root from an unchanged package must already
+    /// have an ID, even when appending it would coincidentally produce the previous ID.
+    pub fn restore_saved_registry(
+        &mut self,
+        saved: &[mods::Package],
+        names: &[String],
+    ) -> Result<(), String> {
+        let migrating = self.admit_saved_packages(saved)?;
+        let owners: BTreeSet<_> = saved.iter().map(|p| p.id.as_str()).collect();
+        let present: BTreeSet<_> = names.iter().map(String::as_str).collect();
+        for name in &present {
+            if !name
+                .split_once(':')
+                .is_some_and(|(owner, _)| owners.contains(owner))
+            {
+                return Err(format!("saved definition {name} has no saved package"));
+            }
+        }
+        for name in self.registry().names() {
+            let (owner, _) = name.split_once(':').expect("validated stable name");
+            if owners.contains(owner) && !migrating.contains(owner) && !present.contains(name) {
+                return Err(format!("missing saved definition ID for {name}"));
+            }
+        }
+        self.restore_names(names).map_err(|e| e.to_string())
+    }
+
     /// Hash fixed package fingerprints and ID-ordered, length-framed stable names once per world.
     pub fn identity(&self) -> u128 {
         let mut hash = Xxh3::new();

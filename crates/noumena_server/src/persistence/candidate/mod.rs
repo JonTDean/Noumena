@@ -41,11 +41,10 @@ pub(super) fn load(
     let speed = SimSpeed::from_u8(reader.header().speed).ok_or("invalid saved speed")?;
     let sleep = reader.liquid_sleep().to_vec();
     if let Some((_, mods)) = &session {
-        set.admit_saved_packages(&mods.packages)?;
         if !mods.packages.iter().any(|p| p.id == "noumena.base") {
             return Err("save is missing the base package identity".into());
         }
-        set.restore_names(&mods.names).map_err(|e| e.to_string())?;
+        set.restore_saved_registry(&mods.packages, &mods.names)?;
     } else {
         set.restore_names(&[]).map_err(|e| e.to_string())?;
     }

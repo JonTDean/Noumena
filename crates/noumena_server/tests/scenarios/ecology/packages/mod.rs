@@ -4,6 +4,7 @@ use noumena_server::load_world_with_packages;
 use noumena_sim::{ModRuntime, base_packages, run_tick, world_state_hash};
 use std::path::Path;
 
+mod admission;
 mod guest;
 mod resume;
 #[allow(dead_code)]
