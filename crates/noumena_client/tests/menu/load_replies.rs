@@ -17,7 +17,7 @@ fn setup() -> App {
     let config = ServerConfig { world, ..default() };
     let mut app = build_client_app(ClientMode::Headless, config);
     // Deliver one protocol batch per update, with the standard renderer, camera and menu systems.
-    app.configure_sets(Update, LocalServerPoll.run_if(|| false))
+    app.configure_sets(Update, crate::LocalServerDrain.run_if(|| false))
         .add_plugins((InputPlugin, RenderPlugin, CameraPlugin, MenuPlugin));
     app.world_mut().spawn((
         Window {

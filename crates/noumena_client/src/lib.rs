@@ -55,6 +55,9 @@ pub struct ServerMessages(pub Vec<ServerMessage>);
 #[derive(SystemSet, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct LocalServerPoll;
 
+#[derive(SystemSet, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+struct LocalServerDrain;
+
 /// Builds the client and starts its local server.
 pub fn build_client_app(mode: ClientMode, server: ServerConfig) -> App {
     match mode {
@@ -108,26 +111,27 @@ pub fn build_windowed_app(server: ServerConfig, options: WindowedOptions) -> App
 
 fn connect_local_server(app: &mut App, server: ServerConfig) {
     app.insert_resource(ClientMods::configured(server.mod_paths.clone()))
-        .init_resource::<ClientModStatus>()
         .add_systems(Update, reload_shortcut.before(LocalServerPoll))
         .insert_resource(LocalServerHandle(Mutex::new(LocalServer::spawn(server))))
         .init_resource::<LatestServerStatus>()
-        .init_resource::<ServerMessages>()
-        .add_systems(Update, poll_local_server.in_set(LocalServerPoll));
+        .add_systems(
+            Update,
+            poll_local_server
+                .in_set(LocalServerDrain)
+                .in_set(LocalServerPoll),
+        );
+    render::install_receipt(app);
 }
 
 fn poll_local_server(
     handle: Res<LocalServerHandle>,
     mut latest: ResMut<LatestServerStatus>,
     mut messages: ResMut<ServerMessages>,
-    mut mods: ResMut<ClientMods>,
-    mut status: ResMut<ClientModStatus>,
 ) {
-    let received = handle
+    messages.0 = handle
         .0
         .lock()
         .map_or_else(|_| Vec::new(), |mut server| server.drain());
-    messages.0 = mods.receive(received, status.reborrow());
     if let Some(status) = messages.0.iter().rev().find_map(|m| match m {
         ServerMessage::Status(status) => Some(*status),
         _ => None,

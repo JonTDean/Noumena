@@ -16,6 +16,7 @@ pub(super) fn handle(world: &mut World, tx: &Sender<ServerMessage>, message: Cli
                 stream.set_view(world, min, max);
             });
         }
+        ClientMessage::RefreshView => refresh_view_baseline(world, tx),
         ClientMessage::SetSpeed(speed) => {
             if noumena_sim::simulation_error(world).is_none() {
                 world.insert_resource::<SimSpeed>(speed);
@@ -52,8 +53,7 @@ pub(super) fn handle(world: &mut World, tx: &Sender<ServerMessage>, message: Cli
             if accepted {
                 world.resource_mut::<Stream>().reset_status = true;
                 if refresh_view {
-                    super::reset_stream(world);
-                    announce_world(world, tx);
+                    refresh_view_baseline(world, tx);
                 }
             }
         }
@@ -65,6 +65,11 @@ pub(super) fn handle(world: &mut World, tx: &Sender<ServerMessage>, message: Cli
             Err(_) => {}
         },
     }
+}
+
+fn refresh_view_baseline(world: &mut World, tx: &Sender<ServerMessage>) {
+    super::reset_stream(world);
+    announce_world(world, tx);
 }
 
 pub(super) fn announce_world(world: &World, tx: &Sender<ServerMessage>) {

@@ -95,7 +95,7 @@ impl ClientMods {
         self.matched.then(|| self.active.as_ref().ok()).flatten()
     }
 
-    pub(crate) fn accept_content(&mut self, server: u128) -> Result<(), String> {
+    fn accept_content(&mut self, server: u128) -> Result<(), String> {
         self.matched = false;
         let client = self.active.as_ref().map_err(Clone::clone)?.content;
         if server != client {
@@ -120,60 +120,47 @@ impl ClientMods {
             .send(ClientMessage::ReloadMods {
                 request,
                 expected_content: candidate.content,
-                refresh_view: !self.matched,
+                refresh_view: false,
             })
             .map_err(|_| "server disconnected")?;
         self.staged = Some((request, candidate));
         Ok(())
     }
 
-    pub(crate) fn receive(
+    pub(crate) fn matched(&self) -> bool {
+        self.matched
+    }
+
+    /// Apply this notification before looking at any later announcement or page in the batch.
+    pub(crate) fn admit(
         &mut self,
-        messages: Vec<ServerMessage>,
+        message: &ServerMessage,
         mut status: Mut<ClientModStatus>,
-    ) -> Vec<ServerMessage> {
-        let mut out = Vec::with_capacity(messages.len());
-        for message in messages {
-            match &message {
-                ServerMessage::WorldReset { content, .. } => {
-                    let accepted = self.accept_content(*content);
-                    if let Err(error) = accepted {
-                        status.0.clone_from(&error);
-                        out.push(ServerMessage::CommandRejected(error));
-                    }
-                }
-                ServerMessage::ReloadResult { request, result } => {
-                    let staged = self
-                        .staged
-                        .take_if(|(id, _)| id == request)
-                        .map(|(_, candidate)| candidate);
-                    match result {
-                        Ok(done) => {
-                            if let Some(candidate) = staged.filter(|c| c.content == done.content) {
-                                self.active = Ok(candidate);
-                            }
-                            let accepted = self.accept_content(done.content);
-                            status.0 = accepted.map_or_else(
-                                |e| e,
-                                |()| format!("Reloaded packages at tick {}", done.tick),
-                            );
+    ) -> Result<bool, String> {
+        match message {
+            ServerMessage::WorldReset { content, .. } => self.accept_content(*content)?,
+            ServerMessage::ReloadResult { request, result } => {
+                let staged = self.staged.take_if(|(id, _)| id == request);
+                match result {
+                    Ok(done) => {
+                        if let Some((_, candidate)) =
+                            staged.filter(|(_, c)| c.content == done.content)
+                        {
+                            self.active = Ok(candidate);
                         }
-                        Err(error) => status.0 = format!("Reload rejected: {error}"),
+                        self.accept_content(done.content)?;
+                        status.0 = format!("Reloaded packages at tick {}", done.tick);
                     }
+                    Err(error) => status.0 = format!("Reload rejected: {error}"),
                 }
-                ServerMessage::CommandRejected(error) => status.0.clone_from(error),
-                ServerMessage::ChunkSlice { .. }
-                | ServerMessage::SliceDelta { .. }
-                | ServerMessage::EcologyPage(_)
-                    if !self.matched =>
-                {
-                    continue;
-                }
-                _ => {}
             }
-            out.push(message);
+            ServerMessage::CommandRejected(error) => status.0.clone_from(error),
+            ServerMessage::ChunkSlice { .. }
+            | ServerMessage::SliceDelta { .. }
+            | ServerMessage::EcologyPage(_) => return Ok(self.matched),
+            _ => {}
         }
-        out
+        Ok(true)
     }
 }
 

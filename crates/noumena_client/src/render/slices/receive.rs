@@ -1,33 +1,84 @@
 use super::*;
+use crate::render::life::presentation::{ClientMods, Presentation};
+use crate::{ClientModStatus, LocalServerHandle};
+use bevy::ecs::system::SystemParam;
+use noumena_server::ClientMessage;
+
+#[derive(SystemParam)]
+pub(in crate::render) struct SliceReceipt<'w> {
+    view: Res<'w, RenderView>,
+    store: ResMut<'w, SliceStore>,
+    accepted: ResMut<'w, AcceptedWorld>,
+    life: ResMut<'w, LifeStore>,
+}
 
 pub(in crate::render) fn receive_slices(
-    messages: Res<ServerMessages>,
-    view: Res<RenderView>,
-    mut store: ResMut<SliceStore>,
-    mut accepted: ResMut<AcceptedWorld>,
-    mut life: ResMut<LifeStore>,
-    mut mods: ResMut<crate::render::life::presentation::ClientMods>,
-    mut status: ResMut<crate::ClientModStatus>,
+    mut messages: ResMut<ServerMessages>,
+    mut mods: ResMut<ClientMods>,
+    mut status: ResMut<ClientModStatus>,
+    mut renderer: Option<SliceReceipt>,
+    server: Option<Res<LocalServerHandle>>,
 ) {
-    for message in &messages.0 {
-        let content = match message {
-            ServerMessage::WorldReset { content, .. } => Some(*content),
-            ServerMessage::ReloadResult {
-                result: Ok(done), ..
-            } => Some(done.content),
-            _ => None,
-        };
-        if let Some(content) = content
-            && let Err(error) = mods.accept_content(content)
-        {
-            status.0 = error;
-            life.reset();
-            store.slices.clear();
-            store.generation = store.generation.wrapping_add(1);
-            store.accept_slices = false;
-            accepted.0 = None;
-            continue;
+    if messages.0.is_empty() || !messages.is_changed() {
+        return;
+    }
+    let mut needs_baseline = false;
+    let received = std::mem::take(&mut messages.0);
+    messages.0.reserve(received.len());
+    for message in received {
+        let matched = mods.matched();
+        match mods.admit(&message, status.reborrow()) {
+            Ok(false) => continue,
+            Err(error) => {
+                status.0.clone_from(&error);
+                if let Some(render) = &mut renderer {
+                    render.invalidate();
+                }
+                if matches!(message, ServerMessage::WorldReset { .. }) {
+                    messages.0.push(ServerMessage::CommandRejected(error));
+                }
+                needs_baseline = false;
+            }
+            Ok(true) => {
+                match &message {
+                    ServerMessage::WorldReset { .. } => needs_baseline = false,
+                    ServerMessage::ReloadResult { result: Ok(_), .. } if !matched => {
+                        needs_baseline = true
+                    }
+                    _ => {}
+                }
+                if let Some(render) = &mut renderer
+                    && let Some(catalog) = mods.current()
+                {
+                    render.apply(&message, catalog, status.reborrow());
+                }
+            }
         }
+        messages.0.push(message);
+    }
+    if needs_baseline
+        && let Some(server) = server
+        && server.send(ClientMessage::RefreshView).is_err()
+    {
+        status.0 = "Server disconnected before the view could be refreshed".into();
+    }
+}
+
+impl SliceReceipt<'_> {
+    fn invalidate(&mut self) {
+        self.life.reset();
+        self.store.slices.clear();
+        self.store.generation = self.store.generation.wrapping_add(1);
+        self.store.accept_slices = false;
+        self.accepted.0 = None;
+    }
+
+    fn apply(
+        &mut self,
+        message: &ServerMessage,
+        catalog: &Presentation,
+        mut status: Mut<ClientModStatus>,
+    ) {
         match message {
             ServerMessage::WorldReset {
                 seed,
@@ -36,48 +87,44 @@ pub(in crate::render) fn receive_slices(
                 view,
                 ..
             } => {
-                if let Some(catalog) = mods.current()
-                    && store.reset(materials, &catalog.materials)
-                {
-                    life.reset();
-                    accepted.0 = Some(WorldAnnouncement {
+                if self.store.reset(materials, &catalog.materials) {
+                    self.life.reset();
+                    self.accepted.0 = Some(WorldAnnouncement {
                         seed: *seed,
                         config: config.clone(),
                         saved_view: *view,
                     });
                 }
             }
-            ServerMessage::ReloadResult { result: Ok(_), .. } => life.redraw(),
+            ServerMessage::ReloadResult { result: Ok(_), .. } => self.life.redraw(),
             ServerMessage::EcologyPage(page)
-                if store.accept_slices
-                    && view.contains(page.coord, page.level)
-                    && store.tiles(page.coord, page.level).is_some() =>
+                if self.store.accept_slices
+                    && self.view.contains(page.coord, page.level)
+                    && self.store.tiles(page.coord, page.level).is_some() =>
             {
-                if let Some(catalog) = mods.current() {
-                    if let Err(error) = catalog.validate(page) {
-                        status.0 = error;
-                        life.partial_reset();
-                    } else {
-                        life.receive(page);
-                    }
+                if let Err(error) = catalog.validate(page) {
+                    status.0 = error;
+                    self.life.partial_reset();
+                } else {
+                    self.life.receive(page);
                 }
             }
             ServerMessage::ChunkSlice {
                 coord,
                 level,
                 tiles,
-            } if store.accept_slices && view.contains(*coord, *level) => {
+            } if self.store.accept_slices && self.view.contains(*coord, *level) => {
                 let key = (*coord, *level);
-                if store.replace(key, tiles) {
-                    life.begin_subscription(key);
+                if self.store.replace(key, tiles) {
+                    self.life.begin_subscription(key);
                 }
             }
             ServerMessage::SliceDelta {
                 coord,
                 level,
                 changes,
-            } if store.accept_slices && view.contains(*coord, *level) => {
-                store.patch((*coord, *level), changes);
+            } if self.store.accept_slices && self.view.contains(*coord, *level) => {
+                self.store.patch((*coord, *level), changes);
             }
             _ => {}
         }

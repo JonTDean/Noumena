@@ -9,7 +9,7 @@ pub mod slices;
 use bevy::prelude::*;
 use noumena_world::{CHUNK_SIZE_XY, CHUNK_SIZE_Z, ChunkCoord, WorldConfig};
 
-use crate::{LocalServerPoll, ServerMessages};
+use crate::{LocalServerDrain, LocalServerPoll, ServerMessages};
 use fade::{FADE_LEVELS, apply_fade};
 use slices::{RenderedSlices, SliceStore, evict_slices, receive_slices, spawn_or_update};
 
@@ -53,14 +53,36 @@ pub(crate) struct RenderReceipt;
 #[derive(SystemSet, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct RenderUpdate;
 
-pub struct RenderPlugin;
+struct ReceiptPlugin;
 
-impl Plugin for RenderPlugin {
+impl Plugin for ReceiptPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<ServerMessages>()
             .init_resource::<crate::ClientModStatus>()
             .init_resource::<life::presentation::ClientMods>()
-            .init_resource::<RenderView>()
+            .add_systems(
+                Update,
+                receive_slices
+                    .after(LocalServerDrain)
+                    .in_set(LocalServerPoll)
+                    .in_set(RenderReceipt),
+            );
+    }
+}
+
+// Connected headless clients and standalone renderers share the same ordered receipt path.
+pub(crate) fn install_receipt(app: &mut App) {
+    if !app.is_plugin_added::<ReceiptPlugin>() {
+        app.add_plugins(ReceiptPlugin);
+    }
+}
+
+pub struct RenderPlugin;
+
+impl Plugin for RenderPlugin {
+    fn build(&self, app: &mut App) {
+        install_receipt(app);
+        app.init_resource::<RenderView>()
             .init_resource::<AcceptedWorld>()
             .init_resource::<life::LifeStore>()
             .init_resource::<life::DrawnLife>()
@@ -68,10 +90,6 @@ impl Plugin for RenderPlugin {
             .init_resource::<RenderedSlices>()
             .init_resource::<Assets<Mesh>>()
             .init_resource::<Assets<ColorMaterial>>()
-            .add_systems(
-                Update,
-                receive_slices.after(LocalServerPoll).in_set(RenderReceipt),
-            )
             .add_systems(
                 Update,
                 (evict_slices, spawn_or_update, life::draw, apply_fade)

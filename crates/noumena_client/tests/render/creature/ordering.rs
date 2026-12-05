@@ -33,7 +33,9 @@ impl Fixture {
         let mut colony = build_fresh_server_app(&config).unwrap();
         let save = dir.path().join("colony");
         noumena_server::save_world(colony.world_mut(), &save, fox).unwrap();
-        config.startup_save = Some(save);
+        let initial = dir.path().join("initial");
+        noumena_server::save_world(colony.world_mut(), &initial, fox + IVec3::X).unwrap();
+        config.startup_save = Some(initial);
         let mut app = build_client_app(ClientMode::Headless, config);
         app.add_plugins((InputPlugin, RenderPlugin, CameraPlugin, HudPlugin));
         let window = app
@@ -88,6 +90,48 @@ fn drain_after_commands(app: &mut App, barrier: &Path) {
         std::thread::sleep(Duration::from_millis(5));
     }
     app.update();
+}
+
+#[test]
+fn load_then_staged_reload_in_one_drain_keeps_camera_hud_and_resubscribes() {
+    let mut f = Fixture::new();
+    send(&f.app, ClientMessage::Load(f.dir.path().join("colony")));
+    f.stage_b();
+    drain_after_commands(&mut f.app, &f.dir.path().join("barrier"));
+    let world = f.app.world_mut();
+    let messages = &world.resource::<ServerMessages>().0;
+    let reset = messages.iter().position(|m| matches!(m, ServerMessage::WorldReset { view: Some(at), seed: 0, .. } if at == &f.fox)).unwrap();
+    let reload = messages
+        .iter()
+        .position(|m| matches!(m, ServerMessage::ReloadResult { result: Ok(_), .. }))
+        .unwrap();
+    assert!(reset < reload);
+    let hud = world.query::<&Text>().single(world).unwrap();
+    assert!(
+        hud.0.contains("seed 0") && hud.0.contains("Reloaded packages"),
+        "{}",
+        hud.0
+    );
+    assert_eq!(
+        world
+            .query_filtered::<&Transform, With<Camera2d>>()
+            .single(world)
+            .unwrap()
+            .translation
+            .xy(),
+        Vec2::new(f.fox.x as f32, -f.fox.y as f32)
+    );
+    until(&mut f.app, |msgs| {
+        msgs.iter().any(|m| matches!(m, ServerMessage::EcologyPage(p) if p.occupants.iter().any(|e| e.id == f.id)))
+    });
+    assert!(
+        f.app
+            .world()
+            .resource::<SliceStore>()
+            .tiles(ChunkCoord::of(f.fox), f.fox.z)
+            .is_some()
+    );
+    f.assert_red_guest();
 }
 
 #[test]

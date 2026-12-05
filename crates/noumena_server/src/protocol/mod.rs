@@ -58,6 +58,8 @@ pub enum ClientMessage {
         /// A client recovering from content mismatch needs a fresh view baseline.
         refresh_view: bool,
     },
+    /// Reannounce the active world and replace its subscription after a client-side mismatch.
+    RefreshView,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
