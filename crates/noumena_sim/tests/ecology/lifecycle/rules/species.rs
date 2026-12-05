@@ -7,7 +7,7 @@ use noumena_mod_sdk::{Chunk, Host, HostResult, MigrationHost, PlanHost, Rule};
 use noumena_mod_sdk::{
     ComponentId, Coord, SpeciesId,
     abi::Command,
-    schema::{DefinitionKey, Plant},
+    schema::{Activity, Animal, DefinitionKey, Plant},
 };
 use noumena_sim::{
     ModDiagnostics, ModPlugin,
@@ -23,7 +23,8 @@ struct Founder {
 
 impl Rule for Founder {
     fn initialize(&self, host: &mut dyn Host) -> HostResult<Vec<u8>> {
-        let keys = ["z.test:plant", "z.test:grass"].map(|n| DefinitionKey::Name(n.into()));
+        let keys = ["z.test:plant", "z.test:grass", "z.test:herd", "z.test:buck"]
+            .map(|n| DefinitionKey::Name(n.into()));
         let defs = host.definitions(&keys)?;
         let component = ComponentId(defs[0].as_ref().unwrap().id);
         let plant = Plant {
@@ -38,6 +39,21 @@ impl Rule for Founder {
         host.submit(&[Command::Spawn {
             component,
             payload: &plant.encode(),
+        }])?;
+        let grazer = Animal {
+            species: SpeciesId(defs[3].as_ref().unwrap().id),
+            position: self.position,
+            hunger: 127,
+            fatigue: 0,
+            age_ticks: 700,
+            reproduce_after: 0,
+            activity: Activity::Wandering,
+            last_accounted: 0,
+            next_update: 1,
+        };
+        host.submit(&[Command::Spawn {
+            component: ComponentId(defs[2].as_ref().unwrap().id),
+            payload: &grazer.encode()?,
         }])?;
         Ok(Vec::new())
     }
@@ -85,10 +101,24 @@ fn external(guest: bool) {
     data.push_str("[[definitions]]\nid='z.test:plant'\nkind='component'\nschema={kind='plant', version=1, max_bytes=40}\n
 [[definitions]]\nid='z.test:grass'\nkind='species'\ncomponent='z.test:plant'\nappearance='noumena.base:meadow_grass_appearance'\n
 [definitions.profile]\nname='noumena.base:meadow_grass'\n[definitions.profile.parameters]\nplant_interval=2\ngrowth_ticks=1\nmature_biomass=4\nlifespan=100\noffspring_biomass=2\n");
+    data.push_str("[[definitions]]\nid='z.test:herd'\nkind='component'\nschema={kind='animal',version=1,max_bytes=61}\n[[definitions]]\nid='z.test:buck'\nkind='species'\ncomponent='z.test:herd'\nappearance='noumena.base:meadow_grazer_appearance'\n[definitions.profile]\nname='noumena.base:meadow_grazer'\n");
+    let meadow = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../content/base/data/ecology.toml"
+    ));
+    let (_, parameters) = meadow
+        .split_once("name = \"noumena.base:meadow_grazer\"")
+        .unwrap();
+    data.push_str(
+        &parameters
+            .replace("reproduction_meal = 4", "reproduction_meal = 2")
+            .replace("offspring_hunger = 64", "offspring_hunger = 19"),
+    );
     fs::write(root.join("data.toml"), data).unwrap();
     let set = noumena_sim::base_packages(&[root.into()]).unwrap();
     let species = SpeciesId(set.registry().id("z.test:grass").unwrap());
-    assert!(species.0 > 255);
+    let grazer = SpeciesId(set.registry().id("z.test:buck").unwrap());
+    assert!(species.0 > 255 && grazer.0 > 255);
     let base = if guest {
         super::wasm::rule()
     } else {
@@ -103,7 +133,10 @@ fn external(guest: bool) {
     ];
     let runtime = Runtime::new(
         packages,
-        vec![("noumena.base:plants".into(), Phase::Plants)],
+        vec![
+            ("noumena.base:plants".into(), Phase::Plants),
+            ("noumena.base:animals".into(), Phase::Animals),
+        ],
     )
     .unwrap();
     assert!(
@@ -115,9 +148,14 @@ fn external(guest: bool) {
     let faults = &app.world().resource::<ModDiagnostics>().0;
     assert!(faults.is_empty(), "{faults:?}");
     let state = app.world().resource::<EcologyState>();
-    assert_eq!(state.population_counts(), (2, 0));
-    assert_eq!(state.plants()[&1].biomass, 2);
-    let child = state.plants()[&2];
+    assert_eq!(state.population_counts(), (2, 2));
+    assert_eq!(state.plants()[&1].biomass, 0);
+    let young = state.animals()[&4];
+    assert_eq!(
+        (young.species, young.hunger, young.last_accounted),
+        (grazer, 19, 1)
+    );
+    let child = state.plants()[&3];
     assert_eq!(
         (child.species, child.biomass, child.last_accounted),
         (species, 2, 1)
