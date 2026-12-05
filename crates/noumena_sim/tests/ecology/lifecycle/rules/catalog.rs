@@ -37,14 +37,21 @@ fn base(guest: bool) -> Runtime<EngineAdapter> {
 
 #[test]
 fn unused_components_do_not_change_garden_queries_or_growth() {
+    const UNUSED_COMPONENTS_PER_KIND: usize = 256;
     let mut data = String::new();
     let mut unused = String::new();
     for (kind, width, appearance) in [
         ("plant", 40, "meadow_grass"),
         ("animal", 61, "meadow_grazer"),
     ] {
-        for (label, definitions) in [("vacant", &mut unused), ("occupied", &mut data)] {
-            definitions.push_str(&format!("[[definitions]]\nid='z.garden:{label}_{kind}'\nkind='component'\nschema={{kind='{kind}',version=1,max_bytes={width}}}\n"));
+        let component = |name| {
+            format!(
+                "[[definitions]]\nid='z.garden:{name}'\nkind='component'\nschema={{kind='{kind}',version=1,max_bytes={width}}}\n"
+            )
+        };
+        data.push_str(&component(format!("occupied_{kind}")));
+        for index in 0..UNUSED_COMPONENTS_PER_KIND {
+            unused.push_str(&component(format!("vacant_{kind}_{index}")));
         }
         data.push_str(&format!("[[definitions]]\nid='z.garden:{kind}'\nkind='species'\ncomponent='z.garden:occupied_{kind}'\nappearance='noumena.base:{appearance}_appearance'\n[definitions.profile]\nname='z.garden:{kind}'\n[definitions.profile.parameters]\n"));
     }
@@ -68,6 +75,10 @@ fn unused_components_do_not_change_garden_queries_or_growth() {
             let state = app.world().resource::<ModRuntime>().state();
             let catalog = Catalog::read(state.package("noumena.base").unwrap()).unwrap();
             for (kind, components) in [("plant", &catalog.plants), ("animal", &catalog.animals)] {
+                for index in 0..UNUSED_COMPONENTS_PER_KIND {
+                    let name = format!("z.garden:vacant_{kind}_{index}");
+                    assert_eq!(set.registry().id(&name).is_some(), extra, "{name}");
+                }
                 let mut bound =
                     BTreeSet::from([set.registry().id(&format!("noumena.base:{kind}")).unwrap()]);
                 bound.insert(
