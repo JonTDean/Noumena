@@ -26,7 +26,7 @@ use noumena_mod_host::{
     package::{PackageSet, Phase},
     runtime::{Diagnostic, PlanPass, PlannedTick, Runtime, RuntimeState},
 };
-use noumena_mod_sdk::{HostError, SpeciesId};
+use noumena_mod_sdk::HostError;
 use noumena_world::ChunkCoord;
 use std::sync::Arc;
 
@@ -127,10 +127,7 @@ pub fn install_mods(
     adapter::declare(&mut storage, packages.registry());
     if let Some(mut ecology) = world.get_resource_mut::<EcologyState>() {
         let registry = packages.registry();
-        let species = |name: &str| {
-            (registry.id(name)).filter(|&id| registry.species(SpeciesId(id)).is_some())
-        };
-        ecology.rebind(BaseSpecies::resolve(species)?)?;
+        ecology.rebind(BaseSpecies::from_registry(registry)?)?;
         adapter::register(&mut storage, &mut ecology, registry);
     }
     world.insert_resource(storage);

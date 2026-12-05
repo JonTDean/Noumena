@@ -16,7 +16,7 @@ pub fn restore_session(
     generator: &WorldGen,
     tick: u64,
 ) -> Result<(EcologyState, EcologyConfig, RequestedView), String> {
-    let base = BaseSpecies::resolve(|name| registry.id(name))?;
+    let base = BaseSpecies::from_registry(registry)?;
     let c = data.config;
     let mut config = disk::Config {
         habitat_side: c.habitat_side,

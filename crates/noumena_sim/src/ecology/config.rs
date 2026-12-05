@@ -19,6 +19,27 @@ pub struct BaseSpecies {
 }
 
 impl BaseSpecies {
+    pub(crate) fn from_registry(
+        registry: &noumena_mod_host::package::Registry,
+    ) -> Result<Self, String> {
+        use noumena_mod_sdk::schema::SchemaKind;
+        let base = Self::resolve(|name| registry.id(name))?;
+        for (name, id, expected) in [
+            (MEADOW_GRASS, base.grass, SchemaKind::Plant),
+            (MEADOW_GRAZER, base.grazer, SchemaKind::Animal),
+        ] {
+            let actual = registry
+                .species(id)
+                .map(|definition| definition.schema.kind);
+            if actual != Some(expected) {
+                return Err(format!(
+                    "{name} requires the {expected:?} schema, found {actual:?}"
+                ));
+            }
+        }
+        Ok(base)
+    }
+
     /// Resolves both base species through `species`, which maps a stable name to the ID of a
     /// registered species.
     pub fn resolve(species: impl Fn(&str) -> Option<u32>) -> Result<Self, String> {

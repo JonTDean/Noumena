@@ -37,14 +37,10 @@ pub fn seed_session(
     registry: &MaterialRegistry,
 ) -> Result<(EcologyConfig, EcologyState), String> {
     let reg = set.registry();
-    let species = |name| {
-        reg.id(name)
-            .and_then(|id| reg.species(SpeciesId(id)))
-            .ok_or_else(|| format!("missing base species {name}"))
-    };
-    let plant = GrassProfile::read(&species(MEADOW_GRASS)?.profile).map_err(|e| e.to_string())?;
-    let grazer =
-        GrazerProfile::read(&species(MEADOW_GRAZER)?.profile).map_err(|e| e.to_string())?;
+    let base = BaseSpecies::from_registry(reg)?;
+    let profile = |id| &reg.species(id).expect("validated base species").profile;
+    let plant = GrassProfile::read(profile(base.grass)).map_err(|e| e.to_string())?;
+    let grazer = GrazerProfile::read(profile(base.grazer)).map_err(|e| e.to_string())?;
     let c = reg
         .ecology("noumena.base:ecology")
         .ok_or("missing base ecology config")?;
@@ -59,7 +55,7 @@ pub fn seed_session(
         mature_biomass: plant.mature_biomass,
         lifespan: plant.lifespan,
     };
-    let mut state = EcologyState::with_base(BaseSpecies::resolve(|name| reg.id(name))?);
+    let mut state = EcologyState::with_base(base);
     seed_profiled_plants(generator, store, registry, &cfg, &mut state, 0, &plant)?;
     seed_profiled_animals(generator, store, registry, &cfg, &mut state, 0, &grazer)?;
     Ok((cfg, state))
