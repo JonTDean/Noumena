@@ -4,9 +4,7 @@ mod inputs;
 mod limits;
 
 use crate::fixtures::{STUB_ENTRYPOINTS, TestHost, compile_wat, server_wat};
-use noumena_mod_host::runtime::{
-    CompiledMod, HostSlot, InvocationMeta, SandboxEngine, StoreOptions,
-};
+use noumena_mod_host::runtime::{CompiledMod, HostSlot, InvocationMeta, SandboxEngine};
 use noumena_mod_sdk::FaultCode;
 
 pub(super) fn meta() -> InvocationMeta<'static> {
@@ -45,28 +43,23 @@ fn infinite_loop_traps_with_deterministic_fuel_and_watchdog_is_distinct() {
     assert_eq!(first.code, FaultCode::Fuel);
     assert_eq!(second.code, FaultCode::Fuel);
 
-    // Keep ticking until the invocation ends, so a tick that lands before the store sets its
-    // deadline cannot leave the loop running on effectively unlimited fuel.
-    assert_eq!(StoreOptions::default().epoch_deadline, 2);
-    let done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let (watcher, ticking) = (engine.clone(), done.clone());
-    let handle = std::thread::spawn(move || {
-        while !ticking.load(std::sync::atomic::Ordering::Relaxed) {
-            std::thread::sleep(std::time::Duration::from_millis(15));
-            watcher.increment_epoch();
-        }
-    });
+    let engine = SandboxEngine::with_epoch_period(std::time::Duration::from_millis(10)).unwrap();
+    let compiled = CompiledMod::compile(&engine, &loop_wasm).unwrap();
+    drop(engine);
     let watchdog = compiled
-        .with_options(StoreOptions {
-            fuel: u64::MAX / 2,
-            epoch_deadline: 1,
-            ..StoreOptions::default()
-        })
         .invoke_run(&mut slot, meta(), &[])
         .expect_err("watchdog fault");
-    done.store(true, std::sync::atomic::Ordering::Relaxed);
-    handle.join().expect("epoch thread");
     assert_eq!(watchdog.code, FaultCode::Watchdog);
+}
+
+#[test]
+fn last_owner_wakes_the_watchdog_before_joining() {
+    let engine = SandboxEngine::with_epoch_period(std::time::Duration::from_secs(30)).unwrap();
+    let clone = engine.clone();
+    drop(engine);
+    let start = std::time::Instant::now();
+    drop(clone);
+    assert!(start.elapsed() < std::time::Duration::from_secs(2));
 }
 
 #[test]

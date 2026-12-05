@@ -9,6 +9,11 @@ use super::{
     slot::InvocationHost,
 };
 use noumena_mod_sdk::{FaultCode, HostError, HostResult};
+use std::{
+    sync::{Arc, mpsc},
+    thread,
+    time::Duration,
+};
 use wasmtime::{
     Config, Engine,
     component::{Component, InstancePre, Linker},
@@ -17,10 +22,30 @@ use wasmtime::{
 #[derive(Clone)]
 pub struct SandboxEngine {
     pub(crate) inner: Engine,
+    _ticker: Arc<EpochTicker>,
+}
+
+struct EpochTicker {
+    stop: Option<mpsc::Sender<()>>,
+    thread: Option<thread::JoinHandle<()>>,
+}
+
+impl Drop for EpochTicker {
+    fn drop(&mut self) {
+        drop(self.stop.take());
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
 }
 
 impl SandboxEngine {
     pub fn new() -> HostResult<Self> {
+        // Two epochs allow at least 30 seconds even when a call starts just before a tick.
+        Self::with_epoch_period(Duration::from_secs(30))
+    }
+
+    pub fn with_epoch_period(period: Duration) -> HostResult<Self> {
         let mut config = Config::new();
         config
             .wasm_component_model(true)
@@ -34,7 +59,26 @@ impl SandboxEngine {
             .wasm_backtrace_max_frames(None);
         let inner = Engine::new(&config)
             .map_err(|err| HostError::new(FaultCode::Incompatible, bounded_text(&err)))?;
-        Ok(Self { inner })
+        if period.is_zero() {
+            return Err(HostError::new(FaultCode::Malformed, "zero watchdog period"));
+        }
+        let clock = inner.clone();
+        let (stop, wake) = mpsc::channel();
+        let thread = thread::Builder::new()
+            .name("noumena-mod-watchdog".into())
+            .spawn(move || {
+                while wake.recv_timeout(period) == Err(mpsc::RecvTimeoutError::Timeout) {
+                    clock.increment_epoch();
+                }
+            })
+            .map_err(|e| HostError::new(FaultCode::Memory, bounded_text(&e)))?;
+        Ok(Self {
+            inner,
+            _ticker: Arc::new(EpochTicker {
+                stop: Some(stop),
+                thread: Some(thread),
+            }),
+        })
     }
 
     pub fn increment_epoch(&self) {
