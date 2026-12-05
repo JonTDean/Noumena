@@ -71,6 +71,14 @@ fn complete_candidate_checks_package_registry_and_new_public_profiles_before_pub
         );
         assert_eq!(world_state_hash(live.app.world_mut()), before);
     }
+    for target in [0, mods.last_id + 1] {
+        let mut damaged = native.clone();
+        damaged.animals[0].activity = noumena_save::ecology::Activity::Seeking(target);
+        write_session(&bad, &terrain, &sleep, Some(&hashes), &damaged, &mods).unwrap();
+        let err = load_world_with_packages(live.app.world_mut(), &bad, base.clone()).unwrap_err();
+        assert!(err.contains("unissued"), "{err}");
+        assert_eq!(world_state_hash(live.app.world_mut()), before);
+    }
     let replacement = packages(dir.path(), "1.0.0", 1, "ignore");
     let error = load_world_with_packages(live.app.world_mut(), &path, replacement).unwrap_err();
     assert!(error.contains("noumena.base:plants"), "{error}");

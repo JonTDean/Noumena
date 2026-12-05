@@ -55,10 +55,11 @@ impl InvocationHost for EngineAdapter {
         let txn = self.staged.take().ok_or_else(missing)?;
         let storage = &self.storage;
         let registry = self.packages.registry();
+        let last_id = txn.last_entity_id(&storage.components);
         let validated = txn.validate(&storage.components, &storage.events, registry)?;
         if let Some(ecology) = &self.ecology {
             let (habitat, tick) = (self.world.habitat, self.tick);
-            native::writes::check(ecology, registry, &validated, habitat, tick)?;
+            native::writes::check(ecology, registry, &validated, habitat, tick, last_id)?;
         }
         self.validated = Some(validated);
         Ok(())

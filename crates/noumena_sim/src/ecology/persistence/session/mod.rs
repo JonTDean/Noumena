@@ -108,7 +108,7 @@ pub fn restore_session(
             disk::Activity::Resting => AnimalActivity::Resting,
             disk::Activity::Wandering => AnimalActivity::Wandering,
             disk::Activity::Seeking(id) if id > 0 && id <= last_id => AnimalActivity::Seeking(id),
-            disk::Activity::Seeking(_) => return Err("unissued food target".into()),
+            disk::Activity::Seeking(_) => return Err("unissued seeking target".into()),
         };
         state.place_animal(
             a.id,
@@ -124,13 +124,6 @@ pub fn restore_session(
                 next_update: a.next_update,
             },
         );
-    }
-    for animal in state.animals().values() {
-        if let AnimalActivity::Seeking(id) = animal.activity
-            && state.animals().contains_key(&id)
-        {
-            return Err("food target refers to an animal".into());
-        }
     }
     Ok((state, config, view))
 }

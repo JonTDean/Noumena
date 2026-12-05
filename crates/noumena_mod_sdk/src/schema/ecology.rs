@@ -39,6 +39,7 @@ pub struct Animal {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Activity {
     Wandering,
+    /// A previously issued entity of any kind. The target may have since despawned.
     Seeking(EntityId),
     Resting,
 }

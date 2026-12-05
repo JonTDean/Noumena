@@ -27,7 +27,13 @@ pub fn component(reg: &Registry, migration: &str) -> Vec<u8> {
         fatigue: 0,
         age_ticks: 0,
         reproduce_after: 0,
-        activity: Activity::Wandering,
+        activity: match migration {
+            "seek-generic" => Activity::Seeking(EntityId::new(9).unwrap()),
+            "seek-animal" => Activity::Seeking(EntityId::new(10).unwrap()),
+            "seek-retired" => Activity::Seeking(EntityId::new(1).unwrap()),
+            "unissued-target" => Activity::Seeking(EntityId::new(11).unwrap()),
+            _ => Activity::Wandering,
+        },
         last_accounted: 42,
         next_update: 43,
     }
@@ -66,7 +72,9 @@ pub fn component(reg: &Registry, migration: &str) -> Vec<u8> {
     let (init, event, change) = (literal(&init), literal(&event), literal(&change));
     let migrate = match migration {
         "reject" => "unreachable".into(),
-        "ignore" => String::new(),
+        "ignore" | "seek-generic" | "seek-animal" | "seek-retired" | "unissued-target" => {
+            String::new()
+        }
         "rewrite" => format!(
             "(call $migration (i32.const 1024) (i32.const {change_len}) (i32.const 2048)) (call $check)"
         ),

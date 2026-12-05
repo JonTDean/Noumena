@@ -62,10 +62,11 @@ pub fn initialize_session(
     grass: Option<GrassSettings>,
 ) -> Result<(), String> {
     let runtime = session_runtime(&packages)?;
-    let faults = install_mods(world, runtime, packages)?;
+    let faults = install_mods(world, runtime, packages.clone())?;
     if let Some(first) = faults.first() {
         return Err(first.to_string());
     }
+    snapshot::validate_candidate(world, packages.registry())?;
     world.insert_resource(WorldGrass(grass));
     Ok(())
 }
@@ -107,10 +108,7 @@ pub fn restore_mods(
             Some("noumena.base"),
         )?;
     }
-    world
-        .resource::<ModStorage>()
-        .components
-        .validate_restored(registry)?;
+    snapshot::validate_candidate(world, registry)?;
     let watchdogs = runtime
         .state()
         .systems()

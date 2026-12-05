@@ -88,3 +88,35 @@ fn wasm_counter_events_disabled_rules_and_generic_creature_resume_and_migrate_at
     assert!(run_tick(live.app.world_mut()));
     inspect(&live, 48);
 }
+
+#[test]
+fn guest_can_seek_any_issued_target_and_an_unissued_target_refuses_the_whole_candidate() {
+    use noumena_sim::ecology::AnimalActivity;
+    let dir = tempfile::tempdir().unwrap();
+    let mut live = Server::new(&config());
+    let legacy = frozen(dir.path());
+    let path = dir.path().join("seeking");
+    for (mode, target) in [
+        ("seek-generic", 9),
+        ("seek-animal", 10),
+        ("seek-retired", 1),
+    ] {
+        let set = packages(dir.path(), "1.0.0", 1, mode);
+        let view = load_world_with_packages(live.app.world_mut(), &legacy, set.clone()).unwrap();
+        save_world(live.app.world_mut(), &path, view).unwrap();
+        let before = world_state_hash(live.app.world_mut());
+        load_world_with_packages(live.app.world_mut(), &path, set).unwrap();
+        assert_eq!(world_state_hash(live.app.world_mut()), before);
+        let state = live.app.world().resource::<EcologyState>();
+        assert_eq!(
+            state.animals()[&10].activity,
+            AnimalActivity::Seeking(target)
+        );
+        assert!(run_tick(live.app.world_mut()));
+    }
+    let set = packages(dir.path(), "1.0.0", 1, "unissued-target");
+    let before = world_state_hash(live.app.world_mut());
+    let err = load_world_with_packages(live.app.world_mut(), &legacy, set).unwrap_err();
+    assert!(err.contains("unissued"), "{err}");
+    assert_eq!(world_state_hash(live.app.world_mut()), before);
+}

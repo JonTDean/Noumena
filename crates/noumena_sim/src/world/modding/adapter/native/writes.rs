@@ -42,6 +42,7 @@ pub(in super::super) fn check(
     validated: &ValidatedTransaction,
     habitat: Option<Bounds>,
     tick: u64,
+    last_id: u64,
 ) -> HostResult<()> {
     let refuse = |message| Err(HostError::new(FaultCode::InvalidTransition, message));
     let (mut touched, mut rooted) = (BTreeSet::new(), BTreeSet::new());
@@ -56,7 +57,14 @@ pub(in super::super) fn check(
             let (position, last_accounted, next_update, is_plant) =
                 match Record::decode(registry, component, payload) {
                     Record::Plant(p) => (p.position, p.last_accounted, p.next_update, true),
-                    Record::Animal(a) => (a.position, a.last_accounted, a.next_update, false),
+                    Record::Animal(a) => {
+                        if let AnimalActivity::Seeking(target) = a.activity
+                            && target > last_id
+                        {
+                            return refuse("unissued seeking target");
+                        }
+                        (a.position, a.last_accounted, a.next_update, false)
+                    }
                 };
             if !habitat.contains(coord(position)) {
                 return refuse("a record outside the habitat");

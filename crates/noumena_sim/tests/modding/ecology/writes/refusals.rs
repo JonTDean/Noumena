@@ -45,7 +45,13 @@ fn batches_that_would_not_suit_the_ecology_are_refused_whole() {
         "a record accounted after the tick writing it",
         "a record due by the tick writing it",
     );
-    let cases: [(&str, Script); 10] = [
+    let cases: [(&str, Script); 11] = [
+        ("unissued seeking target", |e| {
+            animal(e, |a, _| Animal {
+                activity: noumena_sim::ecology::AnimalActivity::Seeking(u64::MAX),
+                ..a
+            })
+        }),
         (outside, |e| {
             plant(e, |p, h| Plant {
                 position: p.position.with_x(h.max.x + 1),
@@ -137,15 +143,20 @@ fn records_just_inside_each_bound_are_taken_and_run_at_their_deadlines() {
             next_update: 2,
             ..animal
         };
-        let (grazing, perch) = (
+        let (mut grazing, mut perch) = (
             at(food.position, animal),
             at(habitat.min.extend(above() - 1), other),
         );
+        // The generic target is issued later in this same batch. The other
+        // target is an animal already alive when the transaction started.
+        grazing.activity = noumena_sim::ecology::AnimalActivity::Seeking(ecology.last_id() + 1);
+        perch.activity = noumena_sim::ecology::AnimalActivity::Seeking(grazer);
         expected = Some((id, corner, [(grazer, grazing), (perched, perch)]));
         vec![
             put(id, corner),
             Write::Put(grazer, ANIMAL, animal_payload(&grazing)),
             Write::Put(perched, ANIMAL, animal_payload(&perch)),
+            Write::Spawn("t.m:note", vec![0; 8]),
         ]
     });
     let (id, corner, animals) = expected.unwrap();

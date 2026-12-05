@@ -1,4 +1,21 @@
 use super::*;
+pub(super) fn validate_candidate(
+    world: &World,
+    registry: &noumena_mod_host::package::Registry,
+) -> Result<(), String> {
+    let store = &world.resource::<ModStorage>().components;
+    store.validate_restored(registry)?;
+    let ecology = world.resource::<EcologyState>();
+    for animal in ecology.animals().values() {
+        if let crate::ecology::AnimalActivity::Seeking(id) = animal.activity
+            && (id == 0 || id > store.last_entity_id())
+        {
+            return Err(format!("unissued seeking target {id}"));
+        }
+    }
+    Ok(())
+}
+
 pub fn snapshot_mods(world: &mut World) -> Result<Envelope, String> {
     let grass = world
         .get_resource::<WorldGrass>()
@@ -24,6 +41,7 @@ pub fn snapshot_mods(world: &mut World) -> Result<Envelope, String> {
         false,
         Arc::default(),
     ));
+    validate_candidate(world, packages.registry())?;
     let storage = world.resource::<ModStorage>();
     let state = world.resource::<ModRuntime>().state();
     Ok(Envelope {
