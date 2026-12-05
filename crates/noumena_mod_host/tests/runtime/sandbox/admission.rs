@@ -4,9 +4,7 @@ use crate::fixtures::{
     CORE_STUB_ENTRYPOINTS, STUB_ENTRYPOINTS, TestHost, compile_wat, core_client_wat,
     core_server_wat, server_wat,
 };
-use noumena_mod_host::runtime::{
-    CompiledClientMod, CompiledMod, HostSlot, SandboxEngine, SandboxLimiter,
-};
+use noumena_mod_host::runtime::{CompiledClientMod, CompiledMod, HostSlot, SandboxEngine};
 use noumena_mod_sdk::FaultCode;
 
 /// Rewrites an interface name in an encoded component; both names must have equal length.
@@ -105,9 +103,11 @@ fn rejects_a_present_export_with_wrong_parameter_types() {
     assert_eq!(err.code, FaultCode::Incompatible);
 }
 
-/// Growth past a module's own declared maximum is refused like growth past the sandbox cap.
+/// Growth past a module's own declared maximum is refused like growth past the sandbox cap, and
+/// so is growth past what a 32-bit memory can address: each the guest's deterministic `Memory`
+/// fault, never the engine's, whether the limiter or Wasmtime refuses it.
 #[test]
-fn classifies_growth_past_a_declared_maximum_as_memory() {
+fn classifies_growth_past_a_declared_maximum_or_a_memorys_type_as_memory() {
     let bounded = "(core module $bounded
           (memory 1 1)
           (table 1 1 funcref)
@@ -115,15 +115,22 @@ fn classifies_growth_past_a_declared_maximum_as_memory() {
           (func (export \"grow-table\") (result i32) (table.grow (ref.null func) (i32.const 1))))
         (core instance $b (instantiate $bounded))
         (alias core export $b \"grow-memory\" (core func $b_mem))
-        (alias core export $b \"grow-table\" (core func $b_tab))";
+        (alias core export $b \"grow-table\" (core func $b_tab))
+        (core module $wide
+          (memory 1)
+          (func (export \"grow-wide\") (result i32) (memory.grow (i32.const 65536))))
+        (core instance $w (instantiate $wide))
+        (alias core export $w \"grow-wide\" (core func $w_mem))";
     let engine = SandboxEngine::new().expect("sandbox engine");
-    for grow in ["$grow_memory", "$grow_table"] {
+    for grow in ["$grow_memory", "$grow_table", "$grow_wide"] {
         let wasm = server_wat(
             "",
             bounded,
-            r#"(export "grow-memory" (func $b_mem)) (export "grow-table" (func $b_tab))"#,
+            r#"(export "grow-memory" (func $b_mem)) (export "grow-table" (func $b_tab))
+               (export "grow-wide" (func $w_mem))"#,
             r#"(import "host" "grow-memory" (func $grow_memory (result i32)))
-               (import "host" "grow-table" (func $grow_table (result i32)))"#,
+               (import "host" "grow-table" (func $grow_table (result i32)))
+               (import "host" "grow-wide" (func $grow_wide (result i32)))"#,
             &format!(
                 "{STUB_ENTRYPOINTS}
                 (func (export \"run\") (param i32 i32 i32 i32) (result i32)
@@ -138,22 +145,8 @@ fn classifies_growth_past_a_declared_maximum_as_memory() {
             .invoke_run(&mut slot, meta(), &[])
             .expect_err("refused growth");
         assert_eq!(err.code, FaultCode::Memory, "{grow}");
+        assert!(!err.is_engine_failure(), "{grow}");
     }
-}
-
-/// Only an allocator failure reaches the post-admission hooks, so they are driven directly.
-#[test]
-fn growth_the_allocator_cannot_supply_marks_exhaustion() {
-    use wasmtime::ResourceLimiter;
-    let mut limiter = SandboxLimiter::default();
-    limiter
-        .memory_grow_failed(wasmtime::format_err!("mmap failed"))
-        .expect("hook");
-    assert!(limiter.memory_exhausted() && !limiter.table_exhausted());
-    limiter
-        .table_grow_failed(wasmtime::format_err!("allocation failed"))
-        .expect("hook");
-    assert!(limiter.table_exhausted());
 }
 
 #[test]

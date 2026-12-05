@@ -22,6 +22,12 @@ fn refused_mapping() -> wasmtime::Error {
     error.context("mmap failed to allocate 0x1000 bytes")
 }
 
+/// The system's error as the standard library raises it.
+fn io_error() -> wasmtime::Error {
+    let error = std::io::Error::from(std::io::ErrorKind::OutOfMemory);
+    wasmtime::Error::from(error).context("growing a memory")
+}
+
 fn latched() -> Option<HostError> {
     Some(HostError::new(
         FaultCode::Limit,
@@ -37,6 +43,7 @@ fn the_engines_own_failure_outranks_every_trap_and_latched_fault() {
     let cases = [
         ("out of memory", &fed, out_of_memory()),
         ("a refused mapping", &fed, refused_mapping()),
+        ("an io error", &fed, io_error()),
         (
             "growth after fuel ran out",
             &starved,

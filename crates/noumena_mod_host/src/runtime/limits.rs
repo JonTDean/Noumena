@@ -104,10 +104,11 @@ impl ResourceLimiter for SandboxLimiter {
         Ok(true)
     }
 
-    /// Growth Wasmtime refuses by type, past a declared maximum or what the memory's type can
-    /// address, is deterministic: the guest sees `-1`, as for growth this limiter refuses. Growth
-    /// the machine cannot supply is the engine's failure instead, never the guest's: the growing
-    /// instruction traps, so the guest cannot act on it.
+    /// Growth fails here only after this limiter admitted it: with 64 KiB pages, growth past a
+    /// declared maximum or what the memory's type can address is refused in `memory_growing`
+    /// and `table_growing` first. What is left is the machine failing to supply it, the engine's
+    /// failure, never the guest's: the growing instruction traps, so the guest cannot act on it.
+    /// Any refusal Wasmtime still makes by type is deterministic and returns `-1`.
     fn memory_grow_failed(&mut self, error: wasmtime::Error) -> wasmtime::Result<()> {
         self.grow_failed(error, |limiter| limiter.memory_exhausted = true)
     }

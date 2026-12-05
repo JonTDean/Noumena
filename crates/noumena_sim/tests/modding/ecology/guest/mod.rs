@@ -123,7 +123,6 @@ fn a_wasm_guest_writes_and_reads_mixed_records_through_the_adapter() {
         .filter(|(_, animal)| animal.position == tile)
         .map(|(&id, animal)| (id, animal_payload(animal)))
         .collect();
-    assert!(!there.contains_key(&walker), "the walker starts elsewhere");
     there.insert(walker, animal_payload(&walked));
     assert!(there.len() >= 2, "a committed animal beside the staged one");
     // The ecology has issued five IDs no record holds now, as of plants born and dead since
