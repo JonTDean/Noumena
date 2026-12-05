@@ -9,7 +9,7 @@ pub use base::base_packages;
 mod halt;
 mod preflight;
 
-pub use adapter::{EngineAdapter, ModStorage, PathCache, PathCaps, SpatialCaps};
+pub use adapter::{EngineAdapter, ModProbe, ModStorage, ModWork, PathCache, PathCaps, SpatialCaps};
 pub use halt::{MAX_MOD_DIAGNOSTICS, ModDiagnostics, ModWatchdog, mods_halted};
 pub(crate) use preflight::admit;
 

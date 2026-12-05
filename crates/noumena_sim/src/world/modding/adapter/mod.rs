@@ -16,13 +16,13 @@ pub(crate) use native::{declare, register};
 pub use paths::{PathCache, PathCaps};
 pub(crate) use terrain::Footprints;
 pub(crate) use work::Grant;
-pub use work::SpatialCaps;
+pub use work::{ModProbe, ModWork, SpatialCaps};
 
 use crate::ecology::EcologyState;
 use bevy_ecs::prelude::Resource;
 use noumena_mod_host::{
     package::PackageSet,
-    runtime::{InvocationHost, InvocationMeta, deterministic_random},
+    runtime::deterministic_random,
     storage::{ComponentStore, EventLog, Transaction, ValidatedTransaction},
 };
 use noumena_mod_sdk::{
@@ -67,6 +67,7 @@ pub struct EngineAdapter {
     maps: RefCell<paths::Maps>,
     /// The committed maps and searches every system's paths share, across ticks.
     cache: RefCell<PathCache>,
+    probe: Option<work::Measurement>,
     seed: u64,
     tick: u64,
     world: WorldInfo,
@@ -188,51 +189,5 @@ impl Host for EngineAdapter {
             _ => Ok(()),
         };
         txn.submit_with(components, events, registry, commands, admit)
-    }
-}
-
-impl InvocationHost for EngineAdapter {
-    fn submit_migration(&mut self, _: &[Command<'_>]) -> HostResult<()> {
-        Self::unavailable("state migration")
-    }
-
-    fn begin(&mut self, meta: InvocationMeta<'_>) {
-        self.invocation = Some((meta.package.to_owned(), meta.system.to_owned()));
-        self.staged = Some(Transaction::new(meta.tick));
-        self.validated = None;
-        self.spatial = AtomicU64::new(0);
-        self.maps = RefCell::new(paths::Maps::new(self.grant.paths.working_set));
-    }
-
-    fn validate(&mut self) -> HostResult<()> {
-        let missing = || HostError::new(FaultCode::Protocol, "no open invocation");
-        let txn = self.staged.take().ok_or_else(missing)?;
-        let storage = &self.storage;
-        let registry = self.packages.registry();
-        let validated = txn.validate(&storage.components, &storage.events, registry)?;
-        if let Some(ecology) = &self.ecology {
-            let (habitat, tick) = (self.world.habitat, self.tick);
-            native::writes::check(ecology, registry, &validated, habitat, tick)?;
-        }
-        self.validated = Some(validated);
-        Ok(())
-    }
-
-    fn commit(&mut self) {
-        let validated = self.validated.take().expect("validated before commit");
-        if let Some(store) = &mut self.terrain {
-            let store = store.get_mut();
-            terrain::apply(store, &self.generator, validated.terrain_edits());
-        }
-        let storage = &mut self.storage;
-        let changes = storage.components.commit(validated, &mut storage.events);
-        if let Some(ecology) = &mut self.ecology {
-            native::writes::apply(ecology, self.packages.registry(), changes);
-        }
-        self.invocation = None;
-    }
-
-    fn abort(&mut self) {
-        (self.staged, self.validated, self.invocation) = (None, None, None);
     }
 }

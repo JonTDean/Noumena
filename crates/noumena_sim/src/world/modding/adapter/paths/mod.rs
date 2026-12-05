@@ -119,6 +119,9 @@ impl EngineAdapter {
                 }
                 searched
             });
+            if let Some(probe) = &self.probe {
+                probe.search(searched.1.min(request.max_nodes as usize));
+            }
             outcome(searched, request)
         })
     }

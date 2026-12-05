@@ -1,6 +1,8 @@
 //! What a committed plan grants its tick's mod systems: each system's terrain footprint; spatial
 //! work, counted against the design's caps per call, per system and per session; and the caps
 //! on paths, and the session's path domain tiles.
+pub(super) use super::lease::probe::Measurement;
+pub use super::lease::probe::{ModProbe, ModWork};
 use super::{Footprints, PathCaps};
 use bevy_ecs::prelude::{Resource, World};
 use noumena_mod_sdk::{FaultCode, HostError, HostResult};

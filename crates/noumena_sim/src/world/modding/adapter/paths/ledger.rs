@@ -61,6 +61,8 @@ struct Held {
 pub(crate) struct Maps {
     held: Fifo<Domain, Held>,
     spent: u64,
+    peak_map: usize,
+    peak_held: usize,
 }
 
 impl Maps {
@@ -69,7 +71,13 @@ impl Maps {
         Self {
             held: Fifo::new(usize::MAX, working_set),
             spent: 0,
+            peak_map: 0,
+            peak_held: 0,
         }
+    }
+
+    pub(crate) fn work(&self) -> (u64, usize, usize) {
+        (self.spent, self.peak_map, self.peak_held)
     }
 
     /// Whether the map of `domain` at the terrain `generation` is held.
@@ -101,6 +109,7 @@ impl Maps {
                 error => HostError::new(FaultCode::Unavailable, error.to_string()),
             })?;
             let (map, committed) = map;
+            self.peak_map = self.peak_map.max(map.peak_bytes());
             let held = Held {
                 generation,
                 map,
@@ -110,6 +119,7 @@ impl Maps {
             if self.held.insert(domain, held, bytes, |_| false).is_none() {
                 return Err(HostError::new(FaultCode::Limit, "path working set"));
             }
+            self.peak_held = self.peak_held.max(self.held.bytes());
         }
         let held = self.held.get(&domain).expect("just held");
         Ok((held.map.as_ref(), held.committed))

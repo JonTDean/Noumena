@@ -73,6 +73,10 @@ impl<K: Ord + Clone, V> Fifo<K, V> {
         Some(given_up)
     }
 
+    pub fn bytes(&self) -> usize {
+        self.bytes
+    }
+
     pub fn len(&self) -> usize {
         self.entries.len()
     }

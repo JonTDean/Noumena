@@ -7,6 +7,8 @@ use crate::ecology::EcologyState;
 use bevy_ecs::prelude::World;
 use noumena_core::SimSeed;
 use noumena_mod_host::{package::PackageSet, runtime::HostSlot};
+pub(super) mod probe;
+mod transaction;
 mod world;
 use noumena_world::{ChunkStore, MaterialRegistry, WorldGen};
 use std::{
@@ -62,6 +64,10 @@ impl<'w> Lease<'w> {
             terrain,
             generator,
             grant,
+            probe: world
+                .get_resource::<super::ModProbe>()
+                .copied()
+                .map(super::work::Measurement::new),
             spatial: AtomicU64::new(0),
             maps,
             cache,
@@ -106,6 +112,15 @@ impl Drop for Lease<'_> {
             }
             None if !std::thread::panicking() => panic!("a pass kept the leased containers"),
             None => {}
+        }
+    }
+}
+
+impl ModStorage {
+    pub fn new(tick: u64) -> Self {
+        Self {
+            components: noumena_mod_host::storage::ComponentStore::new(),
+            events: noumena_mod_host::storage::EventLog::new(tick),
         }
     }
 }
@@ -185,14 +200,5 @@ mod tests {
         assert!(world.contains_resource::<ModStorage>());
         assert!(world.contains_resource::<MaterialRegistry>());
         assert!(world.contains_resource::<ChunkStore>() && world.contains_resource::<WorldGen>());
-    }
-}
-
-impl ModStorage {
-    pub fn new(tick: u64) -> Self {
-        Self {
-            components: noumena_mod_host::storage::ComponentStore::new(),
-            events: noumena_mod_host::storage::EventLog::new(tick),
-        }
     }
 }
