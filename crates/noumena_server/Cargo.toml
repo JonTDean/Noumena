@@ -31,6 +31,9 @@ ctrlc.workspace = true
 serde.workspace = true
 
 [dev-dependencies]
+wat.workspace = true
+wit-component.workspace = true
+wit-parser.workspace = true
 noumena_mod_sdk = { path = "../noumena_mod_sdk" }
 assert_cmd.workspace = true
 predicates.workspace = true

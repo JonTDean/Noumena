@@ -2,6 +2,8 @@
 mod admission;
 #[path = "migration.rs"]
 mod migration;
+#[path = "packages/mod.rs"]
+mod packages;
 #[path = "replay.rs"]
 mod replay;
 #[path = "stream.rs"]
