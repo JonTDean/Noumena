@@ -46,6 +46,7 @@ fn reset(view: IVec3, accepted: bool) -> ServerMessage {
         vec!["noumena.test:missing".into()]
     };
     ServerMessage::WorldReset {
+        content: noumena_sim::base_packages(&[]).unwrap().content_identity(),
         seed: 27,
         config,
         materials,

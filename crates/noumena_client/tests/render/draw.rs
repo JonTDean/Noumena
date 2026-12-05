@@ -85,6 +85,7 @@ fn rejected_reset_suspends_slice_packets_until_a_valid_reset() {
     deliver(&mut app, vec![full(key, 2, floor())]);
     let original = layer(app.world_mut(), Vec3::ZERO);
     let reset = |ids: [&str; 2]| ServerMessage::WorldReset {
+        content: noumena_sim::base_packages(&[]).unwrap().content_identity(),
         view: None,
         seed: 20,
         config: WorldConfig::default(),

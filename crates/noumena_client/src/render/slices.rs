@@ -153,6 +153,7 @@ pub(super) fn receive_slices(
                 config,
                 materials,
                 view,
+                ..
             } => {
                 if store.reset(materials) {
                     life.reset();

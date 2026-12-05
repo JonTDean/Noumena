@@ -90,6 +90,7 @@ fn atomic_replacement_moves_unique_ids_and_clears_departures() {
 fn life_obeys_level_exit_and_palette_acceptance() {
     let mut app = view_app(5, [0, 0], [64, 32]);
     let reset = |material: &str| ServerMessage::WorldReset {
+        content: noumena_sim::base_packages(&[]).unwrap().content_identity(),
         seed: 0,
         config: Default::default(),
         materials: vec![material.into()],

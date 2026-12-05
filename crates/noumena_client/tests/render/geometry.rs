@@ -66,6 +66,7 @@ fn reordered_material_zero_uses_the_saved_world_definition() {
     let mut app = view_app(2, [0, 0], [32, 32]);
     let materials = vec!["noumena.base:basalt".into(), "noumena.base:air".into()];
     let reset = ServerMessage::WorldReset {
+        content: noumena_sim::base_packages(&[]).unwrap().content_identity(),
         view: None,
         seed: 12,
         config: WorldConfig::default(),

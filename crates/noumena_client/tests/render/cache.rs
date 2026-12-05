@@ -108,6 +108,7 @@ fn overlap_survives_view_change_and_world_reset_clears_slices() {
     deliver(
         &mut app,
         vec![ServerMessage::WorldReset {
+            content: noumena_sim::base_packages(&[]).unwrap().content_identity(),
             view: None,
             seed: 20,
             config: WorldConfig::default(),

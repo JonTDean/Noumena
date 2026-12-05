@@ -1,3 +1,4 @@
+pub(super) mod catalog;
 pub(super) mod delivery;
 use noumena_world::{CHUNK_SIZE_XY, ChunkCoord};
 use serde::{Deserialize, Serialize};

@@ -62,6 +62,7 @@ pub(super) fn announce_world(world: &World, tx: &Sender<ServerMessage>) {
     let view = world.resource::<crate::persistence::CameraAnchor>().0;
     let world_gen = world.resource::<WorldGen>();
     let _ = tx.send(ServerMessage::WorldReset {
+        content: super::life::catalog::packages(world).content_identity(),
         seed: world_gen.seed,
         config: world_gen.config.clone(),
         materials: world.resource::<MaterialRegistry>().ids(),

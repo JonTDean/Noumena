@@ -12,7 +12,7 @@ impl InvocationHost for EngineAdapter {
             .invocation
             .as_ref()
             .ok_or_else(|| HostError::new(FaultCode::Protocol, "no migration invocation"))?;
-        if self.reload {
+        if self.reload && !commands.is_empty() {
             return Err(HostError::new(
                 FaultCode::ReadOnly,
                 "reload can migrate only opaque state",

@@ -14,6 +14,15 @@ impl<H: InvocationHost + 'static> Runtime<H> {
         if !cfg!(debug_assertions) {
             return Err("reload requires a development build".into());
         }
+        if self.systems != candidate.systems
+            || self
+                .packages
+                .iter()
+                .map(|(id, _)| id)
+                .ne(candidate.packages.iter().map(|(id, _)| id))
+        {
+            return Err("reload changed the active schedule or rule owners".into());
+        }
         occupied(slot).map_err(|e| e.to_string())?;
         let mut states = self.state.packages.clone();
         for (package, rule) in &candidate.packages {

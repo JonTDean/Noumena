@@ -55,6 +55,7 @@ fn protocol_round_trips_all_messages() {
         },
         ServerMessage::LoadResult(Err("invalid save".into())),
         ServerMessage::WorldReset {
+            content: u128::MAX,
             view: None,
             seed: 2,
             config,
@@ -136,4 +137,38 @@ fn moving_a_chunk_edge_preserves_pending_overlap() {
         }
     }
     assert_eq!(overlapping.len(), 160);
+}
+
+#[test]
+fn mismatched_client_reload_keeps_the_paused_server_hash() {
+    use noumena_server::{add_protocol, build_fresh_server_app};
+    use std::sync::mpsc;
+    let mut app = build_fresh_server_app(&super::support::config()).unwrap();
+    let (command, input) = mpsc::channel();
+    let (output, replies) = mpsc::channel();
+    add_protocol(&mut app, input, output);
+    let Some(ServerMessage::WorldReset { content, .. }) = replies.try_iter().next() else {
+        panic!("no package announcement")
+    };
+    let before = noumena_sim::world_state_hash(app.world_mut());
+    command
+        .send(ClientMessage::ReloadMods {
+            expected_content: content ^ 1,
+        })
+        .unwrap();
+    app.update();
+    let error = replies
+        .try_iter()
+        .find_map(|m| match m {
+            ServerMessage::ReloadResult(Err(e)) => Some(e),
+            _ => None,
+        })
+        .unwrap();
+    let diagnosis = if cfg!(debug_assertions) {
+        "package mismatch"
+    } else {
+        "development build"
+    };
+    assert!(error.contains(diagnosis), "{error}");
+    assert_eq!(noumena_sim::world_state_hash(app.world_mut()), before);
 }

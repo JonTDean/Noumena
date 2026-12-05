@@ -66,6 +66,7 @@ pub enum ServerMessage {
     LoadResult(Result<(), String>),
     /// The client must clear its slice cache and send a fresh ViewRegion.
     WorldReset {
+        content: u128,
         seed: u64,
         config: WorldConfig,
         materials: Vec<String>,
@@ -93,6 +94,10 @@ pub fn add_protocol(app: &mut App, rx: Receiver<ClientMessage>, tx: Sender<Serve
         .contains_resource::<crate::persistence::CameraAnchor>()
     {
         app.insert_resource(crate::persistence::CameraAnchor::fresh(app.world()));
+    }
+    if let Err(error) = life::catalog::prepare(app.world_mut()) {
+        let _ = tx.send(ServerMessage::CommandRejected(error));
+        return;
     }
     handler::announce_world(app.world(), &tx);
     let mut rx = Mutex::new(rx);

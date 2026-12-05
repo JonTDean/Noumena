@@ -20,6 +20,7 @@ use crate::{
 use noumena_mod_sdk::{FaultCode, HostResult, Rule};
 
 /// An active system: its ID, the index of its package and its phase.
+#[derive(PartialEq, Eq)]
 struct Scheduled {
     id: String,
     owner: usize,
