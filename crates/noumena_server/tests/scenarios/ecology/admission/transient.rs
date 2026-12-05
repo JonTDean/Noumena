@@ -65,7 +65,8 @@ fn established_empty_populations_keep_founding_marker_and_allocator() {
         save_world(live.app.world_mut(), &path, IVec3::ZERO).unwrap();
         let saved = noumena_save::SaveReader::open(&path)
             .unwrap()
-            .take_ecology();
+            .take_ecology()
+            .unwrap();
         assert_eq!(saved, data);
     }
 }

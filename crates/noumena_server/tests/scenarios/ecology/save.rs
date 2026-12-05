@@ -164,10 +164,11 @@ fn load_before_attaching_protocol_retains_saved_camera_and_separate_tier() {
     assert_eq!(reader.header().view, anchor.to_array());
     assert_eq!(*app.world().resource::<RequestedView>(), tier);
     assert_eq!(
-        reader.take_ecology().view,
+        reader.take_ecology().unwrap().view,
         noumena_save::SaveReader::open(&path)
             .unwrap()
             .take_ecology()
+            .unwrap()
             .view
     );
     commands

@@ -33,7 +33,7 @@ pub struct SaveReader {
     file: File,
     header: SaveHeader,
     sleep: SleepCounters,
-    ecology: EcologyData,
+    ecology: Option<EcologyData>,
     session: Option<(crate::ecology::v3::EcologyData, crate::mods::Envelope)>,
     order: Vec<[i32; 3]>,
     index: BTreeMap<[i32; 3], IndexEntry>,
@@ -95,12 +95,12 @@ impl SaveReader {
                 crate::mods::MAX_ENVELOPE_BYTES,
             )?;
             session = Some((eco, crate::mods::decode::envelope(&mods)?));
-            EcologyData::default()
+            None
         } else if has_ecology {
             let bytes = read_block(&mut file, file_len, "ecology")?;
-            decode(&bytes, "ecology")?
+            Some(decode(&bytes, "ecology")?)
         } else {
-            EcologyData::default()
+            Some(EcologyData::default())
         };
         let chunks_start = file.stream_position()?;
         let mut index = BTreeMap::new();
@@ -140,8 +140,8 @@ impl SaveReader {
     }
 
     /// Move the authoritative payload out before the chunk store retains this reader.
-    pub fn take_ecology(&mut self) -> EcologyData {
-        std::mem::take(&mut self.ecology)
+    pub fn take_ecology(&mut self) -> Option<EcologyData> {
+        self.ecology.take()
     }
 
     /// Take both authoritative format-3 blocks, leaving the terrain index open.

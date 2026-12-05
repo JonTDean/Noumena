@@ -98,7 +98,7 @@ pub(crate) fn load(
     if reader.take_session().is_some() {
         return Err("format 3 requires a mod runtime restore".into());
     }
-    let ecology = reader.take_ecology();
+    let ecology = reader.take_ecology().ok_or("missing legacy ecology")?;
     let saved_speed = reader.header().speed;
     let speed = SimSpeed::from_u8(saved_speed)
         .ok_or_else(|| format!("invalid saved speed {saved_speed}"))?;
