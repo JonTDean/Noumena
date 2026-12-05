@@ -7,11 +7,11 @@ pub use tiers::RequestedView;
 pub use tiers::terrain::{AnimalNavigation, due_navigation};
 pub mod persistence;
 mod plants;
-pub use animals::{Animal, AnimalActivity, seed_animals};
+pub use animals::{Animal, AnimalActivity};
 mod seed;
 mod state;
 
-pub use seed::{Habitat, SeedPlan};
+pub use seed::{Habitat, SeedPlan, animals::seed_animals, profiles::seed_session};
 pub use state::{EcologyState, LifeId, Plant};
 
 use bevy_app::{App, Plugin};
@@ -78,6 +78,26 @@ pub fn seed_habitat(
     state: &mut EcologyState,
     t: u64,
 ) -> Result<SeedReport, String> {
+    seed_profiled_plants(
+        generator,
+        store,
+        registry,
+        config,
+        state,
+        t,
+        &seed::profiles::grass(config),
+    )
+}
+
+fn seed_profiled_plants(
+    generator: &WorldGen,
+    store: &mut ChunkStore,
+    registry: &MaterialRegistry,
+    config: &EcologyConfig,
+    state: &mut EcologyState,
+    t: u64,
+    profile: &noumena_base_rules::profile::GrassProfile,
+) -> Result<SeedReport, String> {
     if state.habitat().is_some() || state.last_id() != 0 {
         return Err("habitat already established".into());
     }
@@ -91,7 +111,7 @@ pub fn seed_habitat(
         )
         .map_err(|e| e.to_string())?;
     let placed = sites.len() as u32;
-    state.establish(plan.habitat, &sites, generator.seed, config, t)?;
+    state.establish(plan.habitat, &sites, generator.seed, profile, t)?;
     Ok(SeedReport {
         requested: config.initial_plants,
         placed,

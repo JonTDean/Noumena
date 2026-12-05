@@ -1,3 +1,7 @@
+#[path = "animals/founders/animals.rs"]
+pub(super) mod animals;
+#[path = "animals/founders/profiles.rs"]
+pub(super) mod profiles;
 use std::collections::{BTreeMap, BTreeSet};
 
 use bevy_math::{IVec2, IVec3};

@@ -176,24 +176,20 @@ impl EcologyState {
         habitat: Habitat,
         sites: &[IVec3],
         seed: u64,
-        config: &EcologyConfig,
+        profile: &noumena_base_rules::profile::GrassProfile,
         t: u64,
     ) -> Result<(), &'static str> {
         self.last_id
             .checked_add(sites.len() as u64)
             .ok_or("ecology IDs exhausted")?;
         for &position in sites {
-            let age_ticks = (rank(b"founder-age", seed, position)
-                % (u64::from(config.lifespan.get()) / 2 + 1)) as u32;
-            self.add_plant(Plant {
-                species: self.base.grass,
+            self.add_plant(super::seed::profiles::plant_founder(
+                profile,
+                self.base.grass,
                 position,
-                age_ticks,
-                biomass: config.mature_biomass.get().div_ceil(2),
-                growth_remainder: 0,
-                last_accounted: t,
-                next_update: deadline(position, seed, config, t),
-            })?;
+                seed,
+                t,
+            ))?;
         }
         self.habitat = Some(habitat);
         Ok(())

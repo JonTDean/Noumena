@@ -2,6 +2,22 @@ use crate::profile::GrassProfile;
 use noumena_mod_sdk::{Coord, SpeciesId, schema::Plant};
 
 impl GrassProfile {
+    /// A founder drawn from the configured habitat sites, with age and biomass from this profile.
+    pub fn founder(
+        &self,
+        species: SpeciesId,
+        position: Coord,
+        seed: u64,
+        phase: u64,
+        tick: u64,
+    ) -> Plant {
+        let mut plant =
+            self.offspring(species, position, tick, self.deadline(position, seed, tick));
+        plant.age_ticks = (phase % (u64::from(self.lifespan.get()) / 2 + 1)) as u32;
+        plant.biomass = self.mature_biomass.get().div_ceil(2);
+        plant
+    }
+
     pub fn offspring(
         &self,
         species: SpeciesId,

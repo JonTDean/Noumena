@@ -1,12 +1,12 @@
 pub(crate) mod tiers;
-use super::{EcologyConfig, EcologyState, LifeId, SeedPlan, SeedReport, seed::rank};
+use super::{EcologyConfig, EcologyState, LifeId, seed::rank};
 mod forage;
 pub(super) mod schedule;
 use bevy_math::IVec3;
 use noumena_core::StateHasher;
 use noumena_mod_sdk::SpeciesId;
 use noumena_navigation::SpatialIndex;
-use noumena_world::{ChunkCoord, ChunkStore, MaterialRegistry, WorldGen};
+use noumena_world::ChunkCoord;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Food candidate radius in tiles; navigation snapshots cover it on every axis.
@@ -36,18 +36,41 @@ pub struct Animal {
 }
 
 impl Animal {
+    #[cfg(test)]
     pub(super) fn founder(seed: u64, position: IVec3, t: u64, species: SpeciesId) -> Self {
+        Self::from_profile(
+            &super::seed::profiles::default_grazer(),
+            seed,
+            position,
+            t,
+            species,
+        )
+    }
+
+    pub(in crate::ecology) fn from_profile(
+        profile: &noumena_base_rules::profile::GrazerProfile,
+        seed: u64,
+        position: IVec3,
+        t: u64,
+        species: SpeciesId,
+    ) -> Self {
         let phase = rank(b"grazer-founder", seed, position);
+        let p = noumena_mod_sdk::Coord {
+            x: position.x,
+            y: position.y,
+            z: position.z,
+        };
+        let a = profile.founder(species, p, phase, t);
         Self {
             species,
             position,
-            hunger: 128,
-            fatigue: 0,
-            age_ticks: (phase % 2048) as u32,
-            reproduce_after: t.saturating_add(512 + phase % 512),
+            hunger: a.hunger,
+            fatigue: a.fatigue,
+            age_ticks: a.age_ticks,
+            reproduce_after: a.reproduce_after,
             activity: AnimalActivity::Wandering,
-            last_accounted: t,
-            next_update: t.saturating_add(1 + phase % 64),
+            last_accounted: a.last_accounted,
+            next_update: a.next_update,
         }
     }
 
@@ -141,50 +164,6 @@ impl EcologyState {
     pub fn animals_seeded(&self) -> bool {
         self.herd.seeded
     }
-}
-
-/// Explicit fresh-world operation after establishing the plant habitat. Empty or extinct herds
-/// retain their seeded marker. The bounded surface plan completes before any ID is issued.
-pub fn seed_animals(
-    generator: &WorldGen,
-    store: &mut ChunkStore,
-    registry: &MaterialRegistry,
-    config: &EcologyConfig,
-    state: &mut EcologyState,
-    t: u64,
-) -> Result<SeedReport, String> {
-    if state.animals_seeded() {
-        return Err("animals already seeded".into());
-    }
-    let plan = SeedPlan::new(generator, config.habitat_side)?;
-    if state.habitat() != Some(plan.habitat) {
-        return Err("animal founders require established habitat".into());
-    }
-    let sites = plan
-        .species_sites(
-            store,
-            registry,
-            config.initial_animals,
-            config.animals_per_chunk,
-            b"grazer-site",
-        )
-        .map_err(|e| e.to_string())?;
-    let placed = sites.len() as u32;
-    state
-        .last_id()
-        .checked_add(u64::from(placed))
-        .ok_or("ecology IDs exhausted")?;
-    for position in sites {
-        let id = state.allocate()?;
-        state.changed_at(position);
-        let founder = Animal::founder(generator.seed, position, t, state.base.grazer);
-        state.add_animal(id, founder);
-    }
-    state.herd.seeded = true;
-    Ok(SeedReport {
-        requested: config.initial_animals,
-        placed,
-    })
 }
 
 #[cfg(test)]

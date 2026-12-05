@@ -122,10 +122,20 @@ pub(super) fn animal(
     let t = animal.last_accounted;
     if animal.next_update != Animal::tier_deadline(t, true)
         && animal.next_update != Animal::tier_deadline(t, false)
-        && animal != Animal::founder(generator.seed, pos, t, animal.species)
+        && !legacy_founder(&animal, generator.seed, pos, t)
     {
         return Err("impossible grazer decision deadline");
     }
     state.add_animal(a.id, animal);
     Ok(())
+}
+
+fn legacy_founder(animal: &Animal, seed: u64, pos: IVec3, t: u64) -> bool {
+    let phase = crate::ecology::seed::rank(b"grazer-founder", seed, pos);
+    animal.hunger == 128
+        && animal.fatigue == 0
+        && animal.age_ticks == (phase % 2048) as u32
+        && animal.reproduce_after == t.saturating_add(512 + phase % 512)
+        && animal.activity == AnimalActivity::Wandering
+        && animal.next_update == t.saturating_add(1 + phase % 64)
 }

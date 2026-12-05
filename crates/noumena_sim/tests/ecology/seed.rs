@@ -129,3 +129,28 @@ fn default_world_seeds_real_plants_with_sparse_order_independent_residency() {
         assert_eq!(a.habitat(), b.habitat());
     }
 }
+
+#[test]
+fn founders_use_the_candidate_species_profiles_and_world_population_counts() {
+    use noumena_sim::{base_packages, ecology::seed_session};
+    let mut app = super::plants::garden(Default::default());
+    let mut set = base_packages(&[]).unwrap();
+    set.set_profile_parameters("noumena.base:meadow_grazer", &[("founder_hunger", 321)])
+        .unwrap();
+    set.set_profile_parameters("noumena.base:meadow_grass", &[("mature_biomass", 12)])
+        .unwrap();
+    app.world_mut()
+        .resource_scope(|world, mut store: bevy_ecs::prelude::Mut<ChunkStore>| {
+            let (config, state) =
+                seed_session(&set, world.resource(), &mut store, world.resource()).unwrap();
+            assert_eq!(
+                state.population_counts(),
+                (
+                    config.initial_plants as usize,
+                    config.initial_animals as usize
+                )
+            );
+            assert!(state.animals().values().all(|a| a.hunger == 321));
+            assert!(state.plants().values().all(|p| p.biomass == 6));
+        });
+}
