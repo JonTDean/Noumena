@@ -43,9 +43,7 @@ fn a_staged_tile_at_either_corner_is_in_the_domain_and_one_past_it_is_not() {
 #[test]
 fn the_fewer_of_the_edits_and_the_tiles_are_looked_at() {
     assert_eq!(staged_in(1, LO), (true, 0), "the edit alone");
-    assert_eq!(
-        staged_in(9, LO + IVec3::X * 5),
-        (false, 8),
-        "the tiles, at most"
-    );
+    let away = LO + IVec3::X * 5;
+    assert_eq!(staged_in(8, away), (false, 0), "as many edits as tiles");
+    assert_eq!(staged_in(9, away), (false, 8), "the tiles, at most");
 }
