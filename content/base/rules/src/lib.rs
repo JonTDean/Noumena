@@ -1,0 +1,4 @@
+//! The base game's ecology rules, written against the public mod API only: the SDK's records,
+//! profiles and `Host`, never the engine. Policy is a pure function of a species' profile
+//! parameters, so a species of any package that names a base profile follows the same rules.
+pub mod profile;

@@ -1,0 +1,18 @@
+[package]
+name = "noumena_base_rules"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+description = "The base game's ecology rules, on the public mod API only"
+
+[lints]
+workspace = true
+
+[dependencies]
+noumena_mod_sdk = { path = "../../../crates/noumena_mod_sdk" }
+
+[dev-dependencies]
+toml.workspace = true

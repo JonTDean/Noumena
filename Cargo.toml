@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/*", "tools/*"]
+members = ["crates/*", "tools/*", "content/base/rules"]
 exclude = ["fuzz", "tools/ci"] # Isolated fuzz harness and Python CI automation.
 resolver = "3"
 

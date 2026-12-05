@@ -4484,6 +4484,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "61807f77802ff30975e01f4f071c8ba10c022052f98b3294119f3e615d13e5be"
 
 [[package]]
+name = "noumena_base_rules"
+version = "0.2.0"
+dependencies = [
+ "noumena_mod_sdk",
+ "toml",
+]
+
+[[package]]
 name = "noumena_client"
 version = "0.2.0"
 dependencies = [
