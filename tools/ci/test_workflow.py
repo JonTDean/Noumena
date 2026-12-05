@@ -1,5 +1,10 @@
+import json
+import os
 from pathlib import Path
 import re
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
 from unittest import TestCase
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -89,3 +94,81 @@ class WorkflowTests(TestCase):
         self.assertEqual(release.count("NOUMENA_RELEASE_TAG_OBJECT: ${{ needs.gate.outputs.tag_object }}"), 2)
         self.assertIn("group: release-${{ needs.gate.outputs.tag_key }}", release)
         self.assertNotIn("cancel-in-progress: true", release)
+
+
+class WorkflowRunIDTests(TestCase):
+    def run_workflow(self, action, reruns=0):
+        with TemporaryDirectory() as tmp:
+            fixture = Path(tmp)
+            workspace = fixture / "repo"
+            workspace.mkdir()
+            env = {
+                "PATH": f"{fixture}{os.pathsep}{os.environ['PATH']}",
+                "GIT_CONFIG_GLOBAL": str(fixture / "gitconfig"), "GIT_CONFIG_NOSYSTEM": "1",
+                "CI_WORKSPACE": str(workspace), "CI_PIPELINE_NUMBER": "158",
+                "CI_PIPELINE_RERUNS": str(reruns), "WORKFLOW_TEST_TOOLS": str(ROOT / "tools/ci"),
+                "CI_COMMIT_TAG": "v0.0.2-alpha.1", "CI_PIPELINE_EVENT": "tag",
+                "CI_COMMIT_REF": "refs/tags/v0.0.2-alpha.1",
+            }
+
+            def git(*args):
+                return subprocess.check_output(
+                    ["git", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", *args],
+                    cwd=workspace, env=env, text=True).strip()
+
+            git("init", "-q")
+            (workspace / ".gitignore").write_text("/target/\n")
+            git("add", ".gitignore")
+            git("commit", "-qm", "fixture")
+            git("tag", "-am", "fixture", env["CI_COMMIT_TAG"])
+            env["CI_COMMIT_SHA"] = git("rev-parse", env["CI_COMMIT_TAG"])
+            (workspace / "target/ci").mkdir(parents=True)
+
+            # Keep the real source check and kube CLI. Replace the runtime lookup,
+            # workload runs and archive writing so this fixture needs no cluster.
+            python = fixture / "python3"
+            python.write_text(f"#!{sys.executable}\n" + '''\
+import json, os, runpy, sys
+from unittest.mock import patch
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.environ["WORKFLOW_TEST_TOOLS"])
+_, _, script, *args = sys.argv
+sys.argv = [script, *args]
+if script == "tools/ci/source.py":
+    runpy.run_path(os.path.join(sys.path[0], "source.py"), run_name="__main__")
+elif script == "tools/ci/runtime.py" and args[:4] == ["--", "python3", "-B", "tools/ci/kube.py"]:
+    import kube
+    sys.argv = args[3:]
+    print(f"Cluster run input: {os.environ['NOUMENA_CI_RUN_ID']}", file=sys.stderr)
+    def record(cluster, options, source):
+        print(json.dumps({"run": cluster.labels["ci.noumena.org/run"], **vars(options)}))
+    with patch.object(kube.release, "run", record), patch.object(kube.image, "run", record):
+        kube.main()
+elif script == "tools/ci/release_assets.py" and args[0] == "pack":
+    print(json.dumps({"archive_platform": args[args.index("--platform") + 1]}))
+else:
+    raise SystemExit(f"Unexpected Python command: {script}")
+''')
+            python.chmod(0o700)
+            kubectl = fixture / "kubectl"
+            kubectl.write_text("#!/bin/sh\nexit 88\n")
+            kubectl.chmod(0o700)
+            result = subprocess.run(["bash", str(ROOT / "tools/ci/woodpecker.sh"), action],
+                                    cwd=workspace, env=env, capture_output=True, text=True, timeout=20)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            return [json.loads(line) for line in result.stdout.splitlines() if line.startswith("{")]
+
+    def test_release_workload_ids_are_dns_labels_and_keep_archive_platforms(self):
+        for reruns in (0, 1):
+            with self.subTest(attempt=reruns + 1):
+                x86, x86_archive, arm64, arm64_archive = self.run_workflow("release-build", reruns)
+                self.assertEqual(x86["run"], f"158-{reruns + 1}-linux-x86-64")
+                self.assertEqual(arm64["run"], f"158-{reruns + 1}-linux-aarch64-server")
+                self.assertEqual(x86["target"], "x86_64-unknown-linux-gnu")
+                self.assertEqual(arm64["target"], "aarch64-unknown-linux-gnu")
+                self.assertEqual(x86_archive["archive_platform"], "linux-x86_64")
+                self.assertEqual(arm64_archive["archive_platform"], "linux-aarch64-server")
+
+    def test_main_image_keeps_the_existing_id(self):
+        image, = self.run_workflow("main-image")
+        self.assertEqual(image["run"], "158-1-main-image")
