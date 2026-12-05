@@ -1,7 +1,7 @@
 use super::{Key, LifeStore, Population};
 use crate::render::{RenderView, fade::SliceLayer, slices::Geometry, world_to_render};
 use bevy::prelude::*;
-use noumena_server::LifeKind;
+use noumena_server::LifeState;
 use noumena_world::CHUNK_SIZE_XY;
 use std::collections::HashMap;
 
@@ -71,13 +71,13 @@ fn geometry(population: &Population) -> (Geometry, LifeBatch) {
     for animals in [false, true] {
         for record in population
             .values()
-            .filter(|e| matches!(e.kind, LifeKind::MeadowGrazer { .. }) == animals)
+            .filter(|e| matches!(e.kind, LifeState::Animal { .. }) == animals)
         {
             let x = f32::from(record.tile % CHUNK_SIZE_XY as u16);
             let y = f32::from(record.tile / CHUNK_SIZE_XY as u16);
             let mut rect = |l, t, r, b, color| mesh.quad([x + l, y + t, x + r, y + b], color);
             match record.kind {
-                LifeKind::MeadowGrass { biomass } => {
+                LifeState::Plant { biomass } => {
                     batch.plants += 1;
                     let tip = if biomass == 0 { 0.54 } else { 0.13 };
                     rect(0.18, 0.58, 0.82, 0.84, [37, 64, 27, 255]);
@@ -85,7 +85,7 @@ fn geometry(population: &Population) -> (Geometry, LifeBatch) {
                     rect(0.42, tip, 0.58, 0.73, [220, 224, 104, 255]);
                     rect(0.67, tip + 0.10, 0.82, 0.66, [180, 201, 73, 255]);
                 }
-                LifeKind::MeadowGrazer { resting } => {
+                LifeState::Animal { resting } => {
                     batch.grazers += 1;
                     let feet = if resting { 0.69 } else { 0.90 };
                     rect(0.20, 0.48, 0.34, feet, [74, 43, 31, 255]);

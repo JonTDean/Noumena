@@ -13,7 +13,7 @@ use noumena_client::{
     LatestServerStatus, LocalServerHandle, ServerMessages, WindowedOptions, build_windowed_app,
     render::{LifeBatch, RenderView},
 };
-use noumena_server::{ClientMessage, LifeKind, ServerConfig, ServerMessage};
+use noumena_server::{ClientMessage, LifeState, ServerConfig, ServerMessage};
 use noumena_sim::SimSpeed;
 use std::{collections::HashMap, path::PathBuf, process::ExitCode};
 

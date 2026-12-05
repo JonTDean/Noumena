@@ -24,7 +24,7 @@ fn advance(world: &mut World, mut run: Mut<Run>) {
                 if matches!(run.stage, Stage::Restored | Stage::Continue) =>
             {
                 for e in &p.occupants {
-                    if matches!(e.kind, LifeKind::MeadowGrazer { .. }) {
+                    if matches!(e.kind, LifeState::Animal { .. }) {
                         let pos = p.coord.origin()
                             + IVec3::new(
                                 i32::from(e.tile % 32),

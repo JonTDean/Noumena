@@ -2,7 +2,9 @@
 
 mod handler;
 mod life;
-pub use life::{EcologyPage, Inhabitant, LIFE_PAGE_SIZE, LifeKind, MAX_SLICE_LIFE};
+pub use life::{
+    EcologyPage, Inhabitant, LIFE_PAGE_SIZE, LifeState, MAX_LIFE_PAGE_BYTES, MAX_SLICE_LIFE,
+};
 mod region;
 mod stream;
 

@@ -24,8 +24,8 @@ pub use persistence::{
     reload_packages, save_world,
 };
 pub use protocol::{
-    ClientMessage, EcologyPage, Inhabitant, LIFE_PAGE_SIZE, LifeKind, MAX_SLICE_LIFE,
-    ServerMessage, add_protocol,
+    ClientMessage, EcologyPage, Inhabitant, LIFE_PAGE_SIZE, LifeState, MAX_LIFE_PAGE_BYTES,
+    MAX_SLICE_LIFE, ServerMessage, add_protocol,
 };
 pub use status::{ServerStatus, add_status_sender, add_tick_mirror, status};
 

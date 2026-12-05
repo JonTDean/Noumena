@@ -1,13 +1,14 @@
 use super::fixtures::*;
 use bevy::prelude::*;
 use noumena_client::render::{LifeBatch, RenderView};
-use noumena_server::{EcologyPage, Inhabitant, LifeKind, ServerMessage};
+use noumena_server::{EcologyPage, Inhabitant, LifeState, ServerMessage};
 
 fn page(x: i32, z: i32, serial: u64, ids: &[u64]) -> EcologyPage {
     EcologyPage {
         coord: coord(x, z),
         level: z,
         serial,
+        tick: 0,
         offset: 0,
         last: true,
         occupants: ids
@@ -15,7 +16,9 @@ fn page(x: i32, z: i32, serial: u64, ids: &[u64]) -> EcologyPage {
             .map(|&id| Inhabitant {
                 id,
                 tile: 5,
-                kind: LifeKind::MeadowGrass { biomass: 10 },
+                species: 12,
+                appearance: 13,
+                kind: LifeState::Plant { biomass: 10 },
             })
             .collect(),
     }

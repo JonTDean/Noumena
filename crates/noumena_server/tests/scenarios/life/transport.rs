@@ -1,6 +1,6 @@
 use super::*;
 use noumena_save::ecology::{Activity, Animal, Config, EcologyData, Plant};
-use noumena_server::LifeKind;
+use noumena_server::LifeState;
 use noumena_sim::ecology::{EcologyState, persistence::restore};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -75,7 +75,7 @@ fn dense_churning_snapshot_is_bounded_immutable_and_fair_to_terrain_and_other_li
             if let ServerMessage::EcologyPage(page) = &message {
                 pages += 1;
                 let bytes = postcard::to_stdvec(&message).unwrap();
-                assert!(bytes.len() <= 2090);
+                assert!(bytes.len() <= noumena_server::MAX_LIFE_PAGE_BYTES);
                 assert_eq!(
                     postcard::from_bytes::<ServerMessage>(&bytes).unwrap(),
                     message
@@ -113,7 +113,7 @@ fn dense_churning_snapshot_is_bounded_immutable_and_fair_to_terrain_and_other_li
     }
     assert!(mixed);
     assert_eq!(terrain, 100);
-    assert_eq!(frozen_food, Some(LifeKind::MeadowGrass { biomass: 30 }));
+    assert_eq!(frozen_food, Some(LifeState::Plant { biomass: 30 }));
     let dense = ChunkCoord::of(center);
     assert_eq!(complete[0].0, dense);
     assert_eq!(complete[1].0, ChunkCoord::of(neighbour));
@@ -176,18 +176,21 @@ fn maximum_wire_page_stays_within_payload_limit() {
     let record = Inhabitant {
         id: u64::MAX,
         tile: 1023,
-        kind: LifeKind::MeadowGrass { biomass: u16::MAX },
+        species: u32::MAX,
+        appearance: u32::MAX,
+        kind: LifeState::Plant { biomass: u16::MAX },
     };
     let message = ServerMessage::EcologyPage(EcologyPage {
         coord: ChunkCoord(IVec3::splat(i32::MAX)),
         level: i32::MAX,
         serial: u64::MAX,
-        offset: 66_432,
+        tick: u64::MAX,
+        offset: 66_304,
         last: false,
         occupants: vec![record; LIFE_PAGE_SIZE],
     });
     let bytes = postcard::to_stdvec(&message).unwrap();
-    assert!(bytes.len() <= 2090, "{}", bytes.len());
+    assert_eq!(bytes.len(), noumena_server::MAX_LIFE_PAGE_BYTES);
     assert_eq!(
         postcard::from_bytes::<ServerMessage>(&bytes).unwrap(),
         message

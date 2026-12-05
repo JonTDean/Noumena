@@ -90,7 +90,7 @@ impl Stream {
                 }
             }
         }
-        let terrain_budget = SLICES_PER_UPDATE - self.life.send(world.resource(), tx);
+        let terrain_budget = SLICES_PER_UPDATE - self.life.send(world, tx);
         let result = world.resource_scope(|world, mut store: Mut<ChunkStore>| {
             let world_gen = world.resource::<WorldGen>();
             let delta_budget = if self.frontier.is_empty() {
