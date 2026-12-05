@@ -9,7 +9,7 @@ mod reads;
 mod spatial;
 mod writes;
 
-use crate::fixtures::{EcologyPlugin, Inert, SEED};
+use crate::fixtures::{EcologyPlugin, SEED};
 use crate::package::write_test_mod;
 use bevy_app::App;
 use bevy_ecs::prelude::Mut;
@@ -75,7 +75,10 @@ pub fn install(app: &mut App, base: bool, rule: Option<NativeRule>) -> Result<Ba
     let mut natives: BTreeMap<String, NativeRule> = BTreeMap::new();
     if base {
         roots.push(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content/base"));
-        natives.insert("noumena.base".into(), Box::new(Inert));
+        natives.insert(
+            "noumena.base".into(),
+            Box::new(noumena_base_rules::BaseRules),
+        );
     }
     if let Some(rule) = rule {
         roots.push(write_test_mod(dir.path()));

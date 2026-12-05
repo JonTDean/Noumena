@@ -90,7 +90,11 @@ pub(crate) fn prepare_tick(world: &mut World, next_tick: u64) -> Result<(), Stri
     if !world.contains_resource::<ChunkStore>() {
         return Ok(());
     }
-    let domains = crate::ecology::tiers::terrain::domains(world, next_tick)?;
+    let domains = if world.contains_resource::<crate::ModRuntime>() {
+        Default::default()
+    } else {
+        crate::ecology::tiers::terrain::domains(world, next_tick)?
+    };
     // Mods plan read-only first; their admitted footprints are required chunks too, and their
     // plan faults commit only if the whole tick is admitted.
     let mut mods = modding::plan(world, next_tick);
@@ -119,7 +123,9 @@ fn prepare_encoding(
     mut required: BTreeSet<ChunkCoord>,
     footprints: &BTreeSet<ChunkCoord>,
 ) -> Result<(), String> {
-    if let Some(state) = world.get_resource::<EcologyState>() {
+    if !world.contains_resource::<crate::ModRuntime>()
+        && let Some(state) = world.get_resource::<EcologyState>()
+    {
         required.extend(state.plant_required_chunks(next_tick, world.resource::<EcologyConfig>()));
     }
     world.resource_scope(|world, mut store: Mut<ChunkStore>| {

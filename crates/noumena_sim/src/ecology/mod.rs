@@ -32,11 +32,15 @@ impl Plugin for EcologyPlugin {
             .init_resource::<AnimalNavigation>()
             .add_systems(
                 crate::SimTickSchedule,
-                plants::update_plants.in_set(crate::WorldSet::Plants),
+                plants::update_plants
+                    .in_set(crate::WorldSet::Plants)
+                    .run_if(not(resource_exists::<crate::ModRuntime>)),
             )
             .add_systems(
                 crate::SimTickSchedule,
-                animals::schedule::update.in_set(crate::WorldSet::Animals),
+                animals::schedule::update
+                    .in_set(crate::WorldSet::Animals)
+                    .run_if(not(resource_exists::<crate::ModRuntime>)),
             )
             .add_state_hash_contributor("ecology", hash_ecology);
     }

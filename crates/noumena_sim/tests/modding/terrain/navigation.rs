@@ -1,67 +1,56 @@
-//! Animal navigation prepared for a tick is brought up to the terrain mods write before the
-//! animals step, so animals never walk the terrain as it was before the mods ran.
+//! A plant-phase terrain edit changes the same tick's animal movement.
 use super::{
     former::{Former, chunk, coord},
-    other_than, tile_at,
+    tile_at,
 };
 use crate::{
     ecology::{ecology_app, install},
     status, ticks,
 };
-use bevy_ecs::prelude::*;
 use noumena_mod_host::runtime::SystemStatus;
-use noumena_sim::ecology::{AnimalNavigation, EcologyState};
-use noumena_sim::{ModSet, SimTickSchedule, WorldSet};
-use noumena_world::{ChunkCoord, ChunkStore};
-
-/// Whether each due animal's map was current as the animals step began, tick after tick.
-#[derive(Resource, Default)]
-struct Current(Vec<bool>);
-
-fn check(world: &mut World) {
-    // The tick running, as the ecology counts it: one past the last completed.
-    let tick = world.resource::<noumena_core::SimTick>().get() + 1;
-    let (ecology, store) = (
-        world.resource::<EcologyState>(),
-        world.resource::<ChunkStore>(),
-    );
-    let maps = world.resource::<AnimalNavigation>();
-    let due = ecology.animals().values().filter(|a| a.next_update <= tick);
-    let current: Vec<_> = due
-        .map(|a| {
-            maps.map(ChunkCoord::of(a.position))
-                .expect("prepared")
-                .is_current(store)
-        })
-        .collect();
-    world.resource_mut::<Current>().0.extend(current);
-}
+use noumena_sim::ecology::EcologyState;
+use noumena_world::{Shape, Tile};
 
 #[test]
 fn animals_navigate_terrain_as_mods_leave_it() {
+    // Find a real grazer decision which traverses an edge in the unmodified world.
+    let mut baseline = ecology_app();
+    install(&mut baseline, true, None).unwrap();
+    let (at, id, from) = (1..=128)
+        .find_map(|t| {
+            let state = baseline.world().resource::<EcologyState>();
+            let due = state
+                .animals()
+                .iter()
+                .filter(|(_, a)| a.next_update <= t)
+                .map(|(&id, a)| (id, a.position))
+                .collect::<Vec<_>>();
+            ticks(&mut baseline, 1);
+            let after = baseline.world().resource::<EcologyState>();
+            due.into_iter()
+                .find(|(id, p)| after.animals().get(id).is_some_and(|a| a.position != *p))
+                .map(|(id, p)| (t, id, p))
+        })
+        .expect("a grazer walks in the control world");
+
     let mut app = ecology_app();
-    let ecology = app.world().resource::<EcologyState>();
-    let first = ecology
-        .animals()
-        .values()
-        .min_by_key(|a| a.next_update)
-        .expect("founders");
-    let (at, above) = (first.next_update, first.position + bevy_math::IVec3::Z);
     let former = Former {
         at,
-        footprint: vec![chunk(above)],
-        ..Former::default()
+        footprint: vec![chunk(from)],
+        ..Default::default()
     };
-    install(&mut app, true, Some(Box::new(former.clone()))).expect("installed");
-    let written = other_than(tile_at(&mut app, above));
-    *former.writes.lock().unwrap() = vec![(coord(above), written.bits())];
-    app.init_resource::<Current>().add_systems(
-        SimTickSchedule,
-        check.after(ModSet::Animals).before(WorldSet::Animals),
-    );
+    install(&mut app, true, Some(Box::new(former.clone()))).unwrap();
+    let wall = Tile::new(tile_at(&mut app, from).material(), Shape::Solid);
+    *former.writes.lock().unwrap() = vec![(coord(from), wall.bits())];
     ticks(&mut app, at);
-    assert_eq!(status(&app, "t.m:far"), Some(SystemStatus::Enabled));
-    assert_eq!(tile_at(&mut app, above), written);
-    let current = &app.world().resource::<Current>().0;
-    assert!(!current.is_empty() && current.iter().all(|&c| c));
+    assert_eq!(tile_at(&mut app, from), wall);
+    for system in ["t.m:far", "noumena.base:animals"] {
+        assert_eq!(status(&app, system), Some(SystemStatus::Enabled));
+    }
+    let a = app.world().resource::<EcologyState>().animals()[&id];
+    assert_eq!(
+        (a.last_accounted, a.position),
+        (at, from),
+        "the due grazer cannot exit the tile the earlier mod just blocked"
+    );
 }

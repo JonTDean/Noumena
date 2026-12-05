@@ -198,10 +198,6 @@ fn run_phase(world: &mut World, phase: Phase) {
         let faults = runtime.run_phase(&mut lease.slot, planned, phase);
         faults.unwrap_or_else(|error| engine_failure("running", tick, &error))
     });
-    if phase == Phase::Animals {
-        // Animals navigate the terrain as this tick's mods have left it.
-        crate::ecology::tiers::terrain::refresh_due(world, tick);
-    }
     if phase == Phase::Lifecycle {
         let mut mods = world.resource_mut::<ModRuntime>();
         (mods.planned, mods.grant) = (None, Arc::default());
