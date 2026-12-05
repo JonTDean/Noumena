@@ -89,11 +89,22 @@ fn finalize<T>(
     meta: InvocationMeta<'_>,
     status: u32,
     latched: Option<HostError>,
+    reported: Option<HostError>,
     output: Option<T>,
     missing: &str,
 ) -> Result<T, Diagnostic> {
     if let Some(fault) = latched {
         return Err(meta.host_fault(fault));
+    }
+    if let Some(error) = reported {
+        return Err(if status == error.code as u32 {
+            meta.claimed_fault(error)
+        } else {
+            meta.fault(
+                FaultCode::Protocol,
+                "reported fault does not match export status",
+            )
+        });
     }
     if let Some(code) = fault_from_status(status) {
         let message = format!("guest returned nonzero status {status}");
@@ -112,7 +123,14 @@ pub fn finalize_state<H>(
         _ => None,
     };
     let missing = "missing required state publication";
-    finalize(meta, status, data.latched_fault.take(), output, missing)
+    finalize(
+        meta,
+        status,
+        data.latched_fault.take(),
+        data.reported.take(),
+        output,
+        missing,
+    )
 }
 
 pub fn finalize_footprint<H>(
@@ -125,7 +143,14 @@ pub fn finalize_footprint<H>(
         _ => None,
     };
     let missing = "missing required footprint publication";
-    finalize(meta, status, data.latched_fault.take(), output, missing)
+    finalize(
+        meta,
+        status,
+        data.latched_fault.take(),
+        data.reported.take(),
+        output,
+        missing,
+    )
 }
 
 pub fn finalize_draws(
@@ -138,6 +163,7 @@ pub fn finalize_draws(
         meta,
         status,
         data.latched_fault.take(),
+        None,
         data.draws.take(),
         missing,
     )

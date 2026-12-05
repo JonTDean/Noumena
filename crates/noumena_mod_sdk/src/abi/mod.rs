@@ -4,6 +4,7 @@ pub use commands::*;
 mod query;
 mod records;
 pub use query::*;
+pub const MAX_DIAGNOSTIC_BYTES: usize = 1024;
 pub const MAX_RECORDS: usize = 4096;
 pub const MAX_CALL_BYTES: usize = 4 << 20;
 pub const MAX_COMMANDS: usize = 131_072;

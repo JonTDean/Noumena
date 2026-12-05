@@ -57,3 +57,12 @@ the encoder's InvalidId or Limit code. The host checks its existing fault,
 phase and publication state, charges the attempted call and bytes in normal
 submission order, and latches the resulting refusal. The fixed-width notice
 cannot stage a command. An unrecognized refusal reason is a protocol fault.
+
+A Rust server rule that returns an application error publishes its stable u32
+code and a UTF-8 prefix of its diagnostic through `publish-fault`, then returns
+the same scalar status from the export. This is a one-shot terminal output for
+an active invocation. Both backends charge one call, four bytes for the code
+and the UTF-8 byte length, capped at 1,024. A previous host refusal takes
+priority. A caught native panic and a guest trap perform no error publication.
+Text is diagnostic only and excluded from saved state and hashes. If an older
+guest supplies only a nonzero scalar status, the host still reports the code.

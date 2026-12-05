@@ -46,6 +46,7 @@ pub struct InvocationData<H> {
     pub(crate) phase: PhaseKind,
     pub(crate) published: bool,
     pub(crate) output: Option<OutputSlot>,
+    pub(crate) reported: Option<HostError>,
     pub(crate) latched_fault: Option<HostError>,
 }
 
@@ -58,6 +59,7 @@ impl<H> InvocationData<H> {
             phase: PhaseKind::Inactive,
             published: false,
             output: None,
+            reported: None,
             latched_fault: None,
         }
     }

@@ -28,6 +28,14 @@ pub struct HostError {
 pub type HostResult<T> = Result<T, HostError>;
 
 impl HostError {
+    /// The UTF-8 prefix that fits the server diagnostic output.
+    pub fn diagnostic(&self) -> &str {
+        let end = self
+            .message
+            .floor_char_boundary(self.message.len().min(crate::abi::MAX_DIAGNOSTIC_BYTES));
+        &self.message[..end]
+    }
+
     pub fn new(code: FaultCode, message: impl Into<String>) -> Self {
         Self {
             code,

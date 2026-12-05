@@ -107,3 +107,22 @@ fn growth_the_machine_cannot_supply_traps_and_growth_refused_by_type_returns_min
     assert!(limiter.memory_grow_failed(refused_mapping()).is_err());
     assert!(limiter.engine_failed() && !limiter.memory_exhausted());
 }
+
+#[test]
+fn terminal_diagnostic_requires_matching_status_and_preserves_prior_host_faults() {
+    for (status, earlier, expected) in [
+        (FaultCode::Malformed as u32, None, FaultCode::Malformed),
+        (0, None, FaultCode::Protocol),
+        (FaultCode::Limit as u32, None, FaultCode::Protocol),
+        (0, Some(FaultCode::ReadOnly), FaultCode::ReadOnly),
+    ] {
+        let mut data = crate::runtime::bindings::InvocationData::<()>::empty();
+        data.reported = Some(HostError::new(FaultCode::Malformed, "invalid species"));
+        data.latched_fault = earlier.map(|code| HostError::new(code, "prior refusal"));
+        let diagnostic = super::finalize_state(META, status, data).unwrap_err();
+        assert_eq!(diagnostic.code, expected);
+        if expected == FaultCode::Malformed {
+            assert_eq!(diagnostic.message, "invalid species");
+        }
+    }
+}

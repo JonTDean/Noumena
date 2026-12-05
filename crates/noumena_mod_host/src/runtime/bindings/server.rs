@@ -1,3 +1,4 @@
+mod fault;
 use super::{
     InvocationData, OutputSlot, PhaseKind,
     server_reads::register_reads,
@@ -29,6 +30,7 @@ pub fn build_server_linker<H: InvocationHost + 'static>(
         .map_err(|err| HostError::new(FaultCode::Incompatible, bounded_text(&err)))?;
 
     register_reads(&mut inst)?;
+    fault::register(&mut inst)?;
 
     inst.func_wrap("submit", |mut cx, (commands,): (WasmList<u8>,)| {
         let res = (|| -> HostResult<WitReceipt> {

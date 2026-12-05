@@ -4,13 +4,13 @@ use crate::{Chunk, HostResult, schema::encode_footprint};
 pub fn publish_state(result: HostResult<Vec<u8>>) -> u32 {
     match result {
         Ok(bytes) => server::publish_state(&bytes),
-        Err(error) => error.code as u32,
+        Err(error) => server::publish_fault(error.code as u32, error.diagnostic().as_bytes()),
     }
 }
 pub fn publish_plan(result: HostResult<Vec<Chunk>>) -> u32 {
     match result.and_then(|chunks| encode_footprint(&chunks)) {
         Ok(bytes) => server::publish_footprint(&bytes),
-        Err(error) => error.code as u32,
+        Err(error) => server::publish_fault(error.code as u32, error.diagnostic().as_bytes()),
     }
 }
 

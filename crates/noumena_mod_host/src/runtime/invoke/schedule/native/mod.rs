@@ -120,6 +120,7 @@ fn call<H: InvocationHost, T>(
         in_host: Cell::new(false),
     };
     let outcome = catch_unwind(AssertUnwindSafe(|| rule(&mut native)));
+    let trapped = outcome.is_err();
     let outcome = match outcome {
         Err(payload) if native.in_host.get() => resume_unwind(payload),
         _ if native.in_host.get() => panic!("a native rule caught a host panic"),
@@ -140,7 +141,15 @@ fn call<H: InvocationHost, T>(
             Ok(()) => Ok(value),
             Err(err) => Err(meta.host_fault(err)),
         },
-        Err(err) => Err(meta.claimed_fault(err)),
+        Err(error) if trapped => Err(meta.host_fault(error)),
+        Err(mut error) => {
+            let bytes = error.diagnostic().len();
+            error.message.truncate(bytes);
+            match budget.charge_diagnostic(bytes) {
+                Ok(()) => Err(meta.claimed_fault(error)),
+                Err(limit) => Err(meta.host_fault(limit)),
+            }
+        }
     };
     native.host.observe(phase, &budget, None);
     result

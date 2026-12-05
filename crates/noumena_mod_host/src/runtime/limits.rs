@@ -7,7 +7,7 @@ use wasmtime::{OutOfMemory, ResourceLimiter};
 
 pub const MAX_GUEST_MEMORY_BYTES: usize = 64 << 20;
 /// Diagnostic text kept from any error a guest can influence (names, paths, messages).
-pub const MAX_DIAGNOSTIC_BYTES: usize = 1024;
+pub use noumena_mod_sdk::abi::MAX_DIAGNOSTIC_BYTES;
 pub const MAX_GUEST_TABLE_ELEMENTS: usize = 65_536;
 pub const MAX_STORE_MEMORIES: usize = 4;
 pub const MAX_STORE_TABLES: usize = 8;
@@ -162,6 +162,15 @@ impl CallBudget {
         self.call_bytes = next_call;
         self.bytes = next;
         Ok(())
+    }
+
+    /// Publication carries a u32 code followed by the bounded UTF-8 diagnostic.
+    pub(crate) fn charge_diagnostic(&mut self, bytes: usize) -> HostResult<()> {
+        self.charge_call()?;
+        if bytes > MAX_DIAGNOSTIC_BYTES {
+            return Err(HostError::new(FaultCode::Limit, "diagnostic bytes"));
+        }
+        self.charge_bytes(4 + bytes)
     }
 
     /// Bytes the current call may still transfer under both the call and invocation caps.
