@@ -1,7 +1,7 @@
 use super::super::{garden, seed};
 use noumena_mod_host::{
     package::Phase,
-    runtime::{NativeRule, PackageRule, Runtime},
+    runtime::{PackageRule, Runtime},
 };
 use noumena_mod_sdk::{Chunk, Host, HostResult, MigrationHost, PlanHost, Rule};
 use noumena_mod_sdk::{
@@ -15,7 +15,7 @@ use noumena_sim::{
     install_mods, run_tick,
 };
 use noumena_world::WorldGen;
-use std::{collections::BTreeMap, fs, sync::Arc};
+use std::{fs, sync::Arc};
 
 struct Founder {
     position: Coord,
@@ -54,6 +54,13 @@ impl Rule for Founder {
 
 #[test]
 fn a_full_external_species_on_its_own_component_spreads_by_its_profile() {
+    external(false);
+}
+#[test]
+fn the_wasm_base_spreads_the_same_external_species_by_its_profile() {
+    external(true);
+}
+fn external(guest: bool) {
     let mut app = garden(EcologyConfig {
         initial_plants: 0,
         initial_animals: 0,
@@ -82,20 +89,18 @@ fn a_full_external_species_on_its_own_component_spreads_by_its_profile() {
     let set = noumena_sim::base_packages(&[root.into()]).unwrap();
     let species = SpeciesId(set.registry().id("z.test:grass").unwrap());
     assert!(species.0 > 255);
-    let rules: BTreeMap<String, NativeRule> = BTreeMap::from([
-        (
-            "noumena.base".into(),
-            Box::new(noumena_base_rules::BaseRules) as NativeRule,
-        ),
+    let base = if guest {
+        super::wasm::rule()
+    } else {
+        PackageRule::Native(Box::new(noumena_base_rules::BaseRules))
+    };
+    let packages = vec![
+        ("noumena.base".into(), base),
         (
             "z.test".into(),
-            Box::new(Founder { position }) as NativeRule,
+            PackageRule::Native(Box::new(Founder { position })),
         ),
-    ]);
-    let packages = rules
-        .into_iter()
-        .map(|(id, rule)| (id, PackageRule::Native(rule)))
-        .collect();
+    ];
     let runtime = Runtime::new(
         packages,
         vec![("noumena.base:plants".into(), Phase::Plants)],
