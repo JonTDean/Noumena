@@ -22,7 +22,7 @@ cargo run --release --locked -p noumena_client
 ```
 
 The first build downloads and compiles dependencies. Later launches reuse the build.
-Run from the repository root so the game can find its content.
+The binaries include the validated base package.
 
 ## World controls
 
@@ -46,6 +46,26 @@ To measure actual rendered frames, use `--bench-view 30 --bench-out /tmp/view.js
 and optionally `--bench-screenshot /tmp/view.png`. The client waits for the
 full default view and warmup before measuring. Headless performance results
 can import this JSON with `noumena-perf run --include /tmp/view.json`.
+
+## Run with mods
+
+Pass `--mod DIRECTORY` once per external package. Each directory contains its own
+`package.toml`. The dedicated server and native client accept the same options for
+a fresh game or a save.
+
+```sh
+cargo run -p noumena_client -- --mod ./content/fox --seed noumena
+cargo run -p noumena_client -- --mod ./content/fox --load colony.nsave
+cargo run -p noumena_server -- --mod ./content/fox --load colony.nsave --dev-console
+```
+
+In a development build, rebuild a package component and press **F5** in the client,
+or type `reload` followed by Enter in the dedicated server console. The HUD or console
+reports the result and completed tick. Reload preserves the timeline and disabled
+systems. A package can migrate its own opaque state. Changing a manifest, definition,
+asset, schema, dependency or schedule requires starting or loading a compatible
+session. Save after a successful reload to persist the new code fingerprint.
+Release binaries reject reload, including builds with optional developer tools.
 
 ## Development
 
