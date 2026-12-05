@@ -12,11 +12,12 @@ mod paths;
 mod terrain;
 mod work;
 pub(crate) use lease::Lease;
+pub use lease::probe::{ModProbe, ModWork};
 pub(crate) use native::{declare, register};
 pub use paths::{PathCache, PathCaps};
 pub(crate) use terrain::Footprints;
 pub(crate) use work::Grant;
-pub use work::{ModProbe, ModWork, SpatialCaps};
+pub use work::SpatialCaps;
 
 use crate::ecology::EcologyState;
 use bevy_ecs::prelude::Resource;
@@ -67,7 +68,7 @@ pub struct EngineAdapter {
     maps: RefCell<paths::Maps>,
     /// The committed maps and searches every system's paths share, across ticks.
     cache: RefCell<PathCache>,
-    probe: Option<work::Measurement>,
+    probe: Option<lease::probe::Measurement>,
     seed: u64,
     tick: u64,
     world: WorldInfo,

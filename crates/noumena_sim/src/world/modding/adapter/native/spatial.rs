@@ -44,7 +44,7 @@ fn visit<B: Bucket>(
     ledger: &mut Ledger<'_>,
     mut each: impl FnMut(LifeId),
 ) -> HostResult<()> {
-    let mut ids = |bucket: &B, ledger: &mut Ledger<'_>| {
+    let mut ids = |bucket: &B, ledger: &mut Ledger<'_>| -> HostResult<()> {
         for id in bucket.ids() {
             ledger.charge(1)?;
             each(id);

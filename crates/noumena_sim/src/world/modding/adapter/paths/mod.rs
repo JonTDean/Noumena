@@ -208,7 +208,7 @@ impl EngineAdapter {
                 Ok((map, committed))
             })?;
             let (map, committed) = admitted;
-            outcomes.push(visit(&mut cache, &map, request, domain, committed));
+            outcomes.push(visit(&mut cache, map, request, domain, committed));
         }
         Ok(outcomes)
     }

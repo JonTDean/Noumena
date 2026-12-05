@@ -67,7 +67,7 @@ impl<'w> Lease<'w> {
             probe: world
                 .get_resource::<super::ModProbe>()
                 .copied()
-                .map(super::work::Measurement::new),
+                .map(probe::Measurement::new),
             spatial: AtomicU64::new(0),
             maps,
             cache,
