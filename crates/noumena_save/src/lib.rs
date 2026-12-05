@@ -15,12 +15,14 @@ pub mod ecology;
 mod header;
 mod index;
 pub mod migrate;
+pub mod mods;
 
 use std::fmt;
 
 pub use header::SaveHeader;
 pub use index::{
     SaveReader, write_save, write_save_ecology, write_save_indexed, write_save_with_sleep,
+    write_session,
 };
 
 pub const SAVE_FORMAT_VERSION: u32 = 2;

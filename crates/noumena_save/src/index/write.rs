@@ -17,9 +17,16 @@ fn encode(
     data: &SaveData,
     sleep: &[([i32; 3], u16)],
     hashes: Option<&[([i32; 3], u64)]>,
-    ecology: &EcologyData,
+    ecology: &[u8],
+    mods: Option<&[u8]>,
 ) -> Result<Vec<u8>, SaveError> {
-    if data.header.format_version != SAVE_FORMAT_VERSION {
+    if data.header.format_version
+        != if mods.is_some() {
+            3
+        } else {
+            SAVE_FORMAT_VERSION
+        }
+    {
         return Err(SaveError::Corrupt(
             "writer requires a current header".into(),
         ));
@@ -39,7 +46,7 @@ fn encode(
     }
     let mut out = Vec::new();
     out.extend_from_slice(&MAGIC);
-    out.extend_from_slice(&SAVE_FORMAT_VERSION.to_le_bytes());
+    out.extend_from_slice(&data.header.format_version.to_le_bytes());
     let mut header = to_postcard(&data.header)?;
     if !sleep.is_empty() {
         header.extend_from_slice(SLEEP_TAG);
@@ -47,7 +54,10 @@ fn encode(
     }
     write_block(&mut out, &header)?;
     write_block(&mut out, &super::metadata::encode(&index, hashes)?)?;
-    write_block(&mut out, &to_postcard(ecology)?)?;
+    write_block(&mut out, ecology)?;
+    if let Some(bytes) = mods {
+        write_block(&mut out, bytes)?;
+    }
     for (_, bytes) in &data.chunks {
         out.extend_from_slice(bytes);
     }
@@ -97,13 +107,40 @@ fn write(
     hashes: Option<&[([i32; 3], u64)]>,
     ecology: &EcologyData,
 ) -> Result<(), SaveError> {
-    let bytes = encode(data, sleep, hashes, ecology)?;
+    let bytes = encode(data, sleep, hashes, &to_postcard(ecology)?, None)?;
+    persist(path, &bytes)
+}
+
+/// Write a complete format-3 session as one atomic replacement.
+pub fn write_session(
+    path: &Path,
+    data: &SaveData,
+    sleep: &[([i32; 3], u16)],
+    hashes: &[([i32; 3], u64)],
+    ecology: &crate::ecology::v3::EcologyData,
+    mods: &crate::mods::Envelope,
+) -> Result<(), SaveError> {
+    let bytes = to_postcard(mods)?;
+    if bytes.len() > crate::mods::MAX_ENVELOPE_BYTES as usize {
+        return Err(SaveError::Corrupt("mod state exceeds block limit".into()));
+    }
+    let bytes = encode(
+        data,
+        sleep,
+        Some(hashes),
+        &to_postcard(ecology)?,
+        Some(&bytes),
+    )?;
+    persist(path, &bytes)
+}
+
+fn persist(path: &Path, bytes: &[u8]) -> Result<(), SaveError> {
     let dir = path
         .parent()
         .filter(|d| !d.as_os_str().is_empty())
         .unwrap_or(Path::new("."));
     let mut file = tempfile::NamedTempFile::new_in(dir)?;
-    file.write_all(&bytes)?;
+    file.write_all(bytes)?;
     file.as_file().sync_all()?;
     file.persist(path).map_err(|e| e.error)?;
     File::open(dir).and_then(|d| d.sync_all()).ok();

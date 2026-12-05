@@ -1,5 +1,6 @@
 //! The format-2 ecology payload, in Postcard field order. Positions are absolute tile coordinates.
 //! The tier view alone uses inclusive chunk coordinates, before its active margin.
+pub mod v3;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

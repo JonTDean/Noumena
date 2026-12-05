@@ -10,11 +10,13 @@ use xxhash_rust::xxh3::xxh3_64;
 
 use crate::ecology::EcologyData;
 use crate::header::{SleepCounters, decode_header, read_block};
-use crate::{MAGIC, SAVE_FORMAT_VERSION, SaveError, SaveHeader, migrate};
+use crate::{MAGIC, SaveError, SaveHeader, migrate};
 
 mod metadata;
 mod write;
-pub use write::{write_save, write_save_ecology, write_save_indexed, write_save_with_sleep};
+pub use write::{
+    write_save, write_save_ecology, write_save_indexed, write_save_with_sleep, write_session,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 struct IndexEntry {
@@ -32,6 +34,7 @@ pub struct SaveReader {
     header: SaveHeader,
     sleep: SleepCounters,
     ecology: EcologyData,
+    session: Option<(crate::ecology::v3::EcologyData, crate::mods::Envelope)>,
     order: Vec<[i32; 3]>,
     index: BTreeMap<[i32; 3], IndexEntry>,
     chunks_start: u64,
@@ -59,12 +62,12 @@ impl SaveReader {
         // Dispatch before decoding: v1 has the frozen terrain header/index and no ecology block.
         let has_ecology = match version {
             1 => false,
-            2 => true,
+            2 | 3 => true,
             0 => return Err(SaveError::Corrupt("format zero never existed".into())),
             found => {
                 return Err(SaveError::UnsupportedVersion {
                     found,
-                    supported: SAVE_FORMAT_VERSION,
+                    supported: 3,
                 });
             }
         };
@@ -74,16 +77,26 @@ impl SaveReader {
                 "the header's version doesn't match the file's".into(),
             ));
         }
-        let header = migrate::upgrade(header)?;
+        let header = if version == 3 {
+            header
+        } else {
+            migrate::upgrade(header)?
+        };
         let (entries, hashes) = metadata::decode(&read_block(&mut file, file_len, "index")?)?;
-        let ecology = if has_ecology {
+        let mut session = None;
+        let ecology = if version == 3 {
+            let eco = read_block(&mut file, file_len, "ecology")?;
+            let mods = crate::header::read_bounded_block(
+                &mut file,
+                file_len,
+                "mod state",
+                crate::mods::MAX_ENVELOPE_BYTES,
+            )?;
+            session = Some((decode(&eco, "ecology")?, decode(&mods, "mod state")?));
+            EcologyData::default()
+        } else if has_ecology {
             let bytes = read_block(&mut file, file_len, "ecology")?;
-            let (data, trailing) = postcard::take_from_bytes(&bytes)
-                .map_err(|e| SaveError::Corrupt(format!("unreadable ecology: {e}")))?;
-            if !trailing.is_empty() {
-                return Err(SaveError::Corrupt("trailing ecology bytes".into()));
-            }
-            data
+            decode(&bytes, "ecology")?
         } else {
             EcologyData::default()
         };
@@ -110,6 +123,7 @@ impl SaveReader {
             header,
             sleep,
             ecology,
+            session,
             order,
             index,
             chunks_start,
@@ -126,6 +140,13 @@ impl SaveReader {
     /// Move the authoritative payload out before the chunk store retains this reader.
     pub fn take_ecology(&mut self) -> EcologyData {
         std::mem::take(&mut self.ecology)
+    }
+
+    /// Take both authoritative format-3 blocks, leaving the terrain index open.
+    pub fn take_session(
+        &mut self,
+    ) -> Option<(crate::ecology::v3::EcologyData, crate::mods::Envelope)> {
+        self.session.take()
     }
 
     /// The optional liquid quiet counters stored by the server.
@@ -167,4 +188,13 @@ impl SaveReader {
         }
         Ok(Some(bytes))
     }
+}
+
+fn decode<T: serde::de::DeserializeOwned>(bytes: &[u8], label: &str) -> Result<T, SaveError> {
+    let (data, trailing) = postcard::take_from_bytes(bytes)
+        .map_err(|e| SaveError::Corrupt(format!("unreadable {label}: {e}")))?;
+    if !trailing.is_empty() {
+        return Err(SaveError::Corrupt(format!("trailing {label} bytes")));
+    }
+    Ok(data)
 }

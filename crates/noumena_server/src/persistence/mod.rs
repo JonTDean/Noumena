@@ -95,6 +95,9 @@ pub(crate) fn load(
     mut progress: impl FnMut(u32, u32),
 ) -> Result<(IVec3, u32, u32), String> {
     let mut reader = SaveReader::open(path).map_err(|e| e.to_string())?;
+    if reader.header().format_version == 3 {
+        return Err("format 3 requires a mod runtime restore".into());
+    }
     let ecology = reader.take_ecology();
     let saved_speed = reader.header().speed;
     let speed = SimSpeed::from_u8(saved_speed)

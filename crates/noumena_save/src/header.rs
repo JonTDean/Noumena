@@ -45,11 +45,23 @@ pub(crate) fn read_block<R: Read + Seek>(
     file_len: u64,
     what: &str,
 ) -> Result<Vec<u8>, SaveError> {
+    read_bounded_block(file, file_len, what, u32::MAX)
+}
+
+pub(crate) fn read_bounded_block<R: Read + Seek>(
+    file: &mut R,
+    file_len: u64,
+    what: &str,
+    max: u32,
+) -> Result<Vec<u8>, SaveError> {
     let mut len = [0u8; 4];
     let mut checksum = [0u8; 8];
     file.read_exact(&mut len)?;
     file.read_exact(&mut checksum)?;
     let len = u64::from(u32::from_le_bytes(len));
+    if len > u64::from(max) {
+        return Err(SaveError::Corrupt(format!("{what} exceeds block limit")));
+    }
     if len > file_len.saturating_sub(file.stream_position()?) {
         return Err(SaveError::Truncated);
     }
