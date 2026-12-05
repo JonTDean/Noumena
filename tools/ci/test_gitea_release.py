@@ -44,7 +44,9 @@ class Forge:
             self.drop_upload_response = False
             raise OSError("lost upload response")
 
-    def asset_digest(self, asset, size):
+    def asset_digest(self, asset, size, *, tag):
+        if tag != TAG:
+            raise AssertionError("unexpected asset release tag")
         data = self.content[asset["name"]]
         if len(data) != size:
             raise ValueError("wrong asset size")

@@ -23,7 +23,7 @@ def check_release(release, tag, sha, marker):
         raise ValueError("existing Gitea release has a conflicting source, tag object, or manifest")
 
 
-def check_assets(api, release, dist, assets):
+def check_assets(api, release, tag, dist, assets):
     remote = release.get("assets")
     if not isinstance(remote, list):
         raise ValueError("invalid Gitea asset listing")
@@ -36,7 +36,7 @@ def check_assets(api, release, dist, assets):
         if not isinstance(name, str) or name in found or name not in assets or asset["id"] in ids:
             raise ValueError("Gitea release contains an unexpected or duplicate asset")
         size = (dist / name).stat().st_size
-        if asset.get("size") != size or api.asset_digest(asset, size) != assets[name]:
+        if asset.get("size") != size or api.asset_digest(asset, size, tag=tag) != assets[name]:
             raise ValueError(f"conflicting Gitea asset checksum: {name}")
         found.add(name)
         ids.add(asset["id"])
@@ -57,7 +57,7 @@ def publish(api, tag, sha, tag_object, dist, assets, notes):
         })
         release = api.api("GET", lookup)
     check_release(release, tag, sha, marker)
-    missing = check_assets(api, release, dist, assets)
+    missing = check_assets(api, release, tag, dist, assets)
     rid = release["id"]
     if not release["draft"]:
         if missing:
@@ -68,7 +68,7 @@ def publish(api, tag, sha, tag_object, dist, assets, notes):
         api.upload(rid, dist / name)
     ready = api.api("GET", lookup)
     check_release(ready, tag, sha, marker)
-    if ready["id"] != rid or check_assets(api, ready, dist, assets):
+    if ready["id"] != rid or check_assets(api, ready, tag, dist, assets):
         raise ValueError("Gitea draft changed or its uploads are incomplete")
     if ready["draft"]:
         verify_tag(api, tag, tag_object)

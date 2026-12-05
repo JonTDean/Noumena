@@ -1,8 +1,8 @@
 # 0008 — Local development and delivery, optional GitHub export
 
-- **Status:** Accepted; live cutover requires the checks in [the CI guide](../ci.md)
+- **Status:** Accepted. [Local stack qualification](../design/2026-12-04-local-stack-qualification.md) records each live gate.
 - **Date:** 2026-11-28
-- **Updated:** 2026-11-29
+- **Updated:** 2026-12-05
 - **Supersedes:** [ADR 0005](0005-forge-github-primary.md)
 
 ## Context
@@ -36,8 +36,12 @@ force-push or prune GitHub. Versioned releases and source provenance are retaine
 Back up Git refs, historical discussions and release assets before converting
 the existing mirror. Move active human work with attribution and identifier
 mapping, and recreate dependency updates through local Renovate. Keep historical
-GitHub records. Verify Gitea's CI/DCO protections before retiring GitHub merge
-requirements. Never restore pull mirroring over new local work.
+GitHub records. The local qualification record links verified protected
+Gitea merges, authenticated CI checkout, nightly schedule qualification,
+the initial Renovate scan, and the published prerelease. The final-main
+Renovate refresh follows delivery of the qualification record. Keep pull
+mirroring disabled for canonical Gitea branches with local commits.
+[Qualification status](../design/2026-12-04-local-stack-qualification.md)
 
 The homelab GitOps repository and Flux source remain on GitHub. Local execution
 is not an airgap: dependency downloads may still use external hosts. GitHub's

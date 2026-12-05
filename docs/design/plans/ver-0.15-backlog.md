@@ -13,12 +13,12 @@ the concrete change before activation; preserve existing releases and gameplay.
 Required live qualification stays with [Ver. 0.9–0.14](2026-12-04-local-workflow.md).
 It includes protected merges, scoped clone and Harbor access, nightly artifact
 retrieval, and the prerelease rehearsal with native amd64 and isolated ARM64 evidence.
-On 2026-12-04, the dedicated 90-day Renovate robot was provisioned, its
-pull-only Harbor access was verified, and the initial scan opened a dependency
-PR. The refresh against final canonical `main` and the refreshed PR's exact-head
-checks remain pending for Ver. 0.10 and 0.14.
-[Homelab PR 72](https://github.com/JonTDean/homelab/pull/72),
-[Renovate PR 24](https://git.obaven.org/jdean/Noumena/pulls/24)
+The dedicated Renovate pull-only credential and bounded repository scan were
+verified on 2026-12-04. The final-main refresh and exact-head CI and DCO
+checks for PR 24 follow documentation delivery and remain required in
+Ver. 0.10 and Ver. 0.14. The documentation delivery PR records the
+outcome after the checks run.
+[Local forge and Renovate evidence](../2026-12-04-local-stack-qualification.md#local-forge-and-renovate)
 
 ## B01 — Persistent Cargo/build caching
 

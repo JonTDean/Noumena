@@ -29,18 +29,19 @@ PR, manual, cron and tag events. Clone steps consume it through
 `settings.clone_token`. Keep those steps plugin-shaped, without custom
 commands, entrypoints or environment overrides.
 
-Configure the endpoint for the Noumena repository with netrc forwarding
-disabled. Before switching the workflow, verify a signed extension request
-and the exact image filter. Keep the same credential name absent from
-repository, organization and global fallback secrets so clone fails if the
-extension cannot supply its scoped credential.
+Keep netrc forwarding disabled and verify the signed extension request and
+exact image filter after changing the endpoint. Keep the clone credential
+name absent from repository, organization and global fallback secrets so
+clone fails closed. [Authenticated checkout evidence](design/2026-12-04-local-stack-qualification.md#rootless-ci-and-nightly)
 
 Main images use `ci-<source SHA>` tags. Nightly coverage is stored as a Harbor
 OCI artifact containing LCOV and the source revision; retrieve it with
 `oras pull <reference>` using the trusted Harbor CA. Candidate tags expire
 after one day and CI/coverage tags after fourteen. Release tags are retained;
 physical storage reclamation depends on the configured Harbor garbage collector.
-Benchmarks run on the reference machine and compare with the previous baseline.
+Scheduled runs use `obaven-omega`. Runs 132 and 133 established and retrieved
+the benchmark baseline, verified the Harbor artifacts and qualified the
+03:00 UTC daily schedule. [Nightly qualification record](design/2026-12-04-local-stack-qualification.md#rootless-ci-and-nightly)
 
 ## Local releases
 
@@ -65,12 +66,15 @@ Archives include the licences and README. Shared tooling checks the tag/source,
 expected archive contents, checksums and image metadata before creating the
 Gitea release. It records source identity in `release-manifest.json` and publishes
 `SHA256SUMS`. Failed partial uploads remain drafts; retries reject conflicting
-assets. Serialize same-tag publication.
+assets. Serialize same-tag publication. For a complete draft, verify the
+existing source marker and exact attachment bytes before publishing it.
 
-Harbor images contain amd64 and arm64 manifests. Native image verification
-checks deterministic server output, health and bounded graceful shutdown before
-promotion. Stable releases update `latest`; prereleases never do. Linux releases
-do not wait for Windows/macOS or GitHub.
+Release images contain amd64 and arm64 manifests. Native amd64 verification
+checks deterministic server output, HTTP health and bounded graceful shutdown
+before promotion. The prerelease rehearsal records ARM64 archive and image
+parity separately under isolated user-mode emulation. Stable releases update
+`latest`; prereleases never do. Linux releases do not wait for Windows/macOS or
+GitHub. [Local release evidence](design/2026-12-04-local-stack-qualification.md#local-release)
 
 ## Optional GitHub path
 
@@ -116,16 +120,26 @@ The homelab repository's `apps/vendor/ci/README.md` describes agent installation
 sealed credentials, immutable images, runtime configuration and the local
 Renovate bot. Gitea publication uses a narrowly scoped credential; ordinary PR
 checks need no publication or API lookup token. Keep fork approval required and
-do not approve fork execution on this agent. The GitHub Renovate app must stop
-updating Noumena after the local bot is verified; the homelab repository's
-separate bot remains unchanged.
+do not approve fork execution on this agent.
 
-Before converting the mirror, archive Git refs, discussions, reviews and release
-assets, verify checksums and Git bundles, then migrate active work with author
-attribution and an old-to-new URL mapping. Preserve original GitHub records.
-Establish Gitea protections with real failing and passing PRs, then demonstrate
-a local prerelease and image verification before retiring old GitHub merge gates.
-Do not restore pull mirroring over new Gitea commits during recovery.
+The local Renovate scan and scoped Harbor access are verified. Its dedicated
+pull-only robot expires on **2027-03-04**. The project owner authorizes
+rotation, and the homelab operator seals and verifies the replacement before
+retiring the old credential. The final-main refresh and exact-head checks
+follow documentation delivery. Record their results in the delivery PR
+description. GitHub-only update coverage is tracked in
+[B05](design/plans/ver-0.15-backlog.md#b05--unavailable-github-dependent-update-metadata).
+[Renovate qualification](design/2026-12-04-local-stack-qualification.md#local-forge-and-renovate)
+
+For mirror migration and recovery, preserve the original GitHub refs,
+discussions, reviews and release assets and verify their checksums and Git
+bundles. Keep author attribution and the old-to-new mapping for migrated work.
+After the final-main Renovate checks pass, verify that the GitHub Renovate
+App has stopped updating Noumena. Preserve the homelab repository's separate
+bot. The dated qualification record tracks local protection and release
+evidence. Keep pull mirroring disabled for
+canonical Gitea branches containing local commits during recovery.
+[Local stack qualification](design/2026-12-04-local-stack-qualification.md)
 
 ## Pulling server images
 
@@ -136,6 +150,7 @@ Compose accepts `NOUMENA_IMAGE` and `NOUMENA_VERSION`; Kustomize overlays can
 replace the image repository/tag and configure a namespace-local pull Secret.
 To use an explicitly published GitHub fallback, choose its GHCR reference and
 matching version instead. Existing historical images remain available.
+[Deployment configuration and native runtime evidence](design/2026-12-04-local-stack-qualification.md#deployment-and-runtime)
 
 ## Deferred infrastructure work
 
