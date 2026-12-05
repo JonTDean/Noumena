@@ -54,3 +54,27 @@ pub fn snapshot_mods(world: &mut World) -> Result<Envelope, String> {
         grass_override: grass,
     })
 }
+
+/// Committed mod package states, system statuses and generic components.
+pub(in crate::world::modding) fn hash_mods(world: &mut World, hash: &mut StateHasher) {
+    let Some(mods) = world.get_resource::<ModRuntime>() else {
+        return;
+    };
+    hash.write_bytes(&mods.identity.to_le_bytes());
+    hash.write_bytes(&mods.state().fingerprint().to_le_bytes());
+    let storage = world.resource::<ModStorage>();
+    hash.write_bytes(&storage.events.fingerprint().to_le_bytes());
+    let grass = world.get_resource::<WorldGrass>().and_then(|g| g.0);
+    hash.write_u64(u64::from(grass.is_some()));
+    if let Some(g) = grass {
+        for n in [
+            u64::from(g.plant_interval),
+            g.growth_ticks.into(),
+            g.mature_biomass.into(),
+            g.lifespan.into(),
+        ] {
+            hash.write_u64(n);
+        }
+    }
+    hash.write_bytes(&storage.components.fingerprint().to_le_bytes());
+}

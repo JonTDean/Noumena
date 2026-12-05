@@ -161,3 +161,37 @@ fn foreign_grazer_path_budget_is_validated_before_its_first_tick() {
         }
     }
 }
+
+#[test]
+fn production_session_uses_the_declared_base_wasm_and_restores_its_catalog() {
+    use noumena_mod_host::package::PackageSet;
+    use noumena_sim::world::modding::session::{initialize_session, restore_mods, snapshot_mods};
+
+    let native = base_packages(&[]).unwrap();
+    let base = native.package("noumena.base").unwrap();
+    let bytes = wasm::build_component("noumena_base_rules", &[]);
+    let manifest = std::str::from_utf8(base.file("package.toml").unwrap())
+        .unwrap()
+        .replace("data =", "server='base.wasm'\ndata =");
+    let mut files: Vec<_> = base
+        .files()
+        .filter(|(name, _)| *name != "package.toml")
+        .collect();
+    files.extend([
+        ("package.toml", manifest.as_bytes()),
+        ("base.wasm", bytes.as_slice()),
+    ]);
+    let set = Arc::new(PackageSet::with_embedded(&files, &[]).unwrap());
+    let mut app = garden(EcologyConfig::default());
+    initialize_session(app.world_mut(), set.clone(), None).unwrap();
+    let envelope = snapshot_mods(app.world_mut()).unwrap();
+    assert!(!envelope.packages[0].state.as_ref().unwrap().is_empty());
+    let mut resumed = garden(EcologyConfig::default());
+    restore_mods(resumed.world_mut(), set, envelope).unwrap();
+    assert!(run_tick(resumed.world_mut()));
+    assert!(run_tick(app.world_mut()));
+    assert_eq!(
+        noumena_sim::world_state_hash(app.world_mut()),
+        noumena_sim::world_state_hash(resumed.world_mut())
+    );
+}

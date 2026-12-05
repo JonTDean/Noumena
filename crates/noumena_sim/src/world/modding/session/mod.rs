@@ -47,14 +47,19 @@ pub fn selected_packages(world: &World) -> Result<PackageSet, String> {
 
 pub fn session_runtime(set: &PackageSet) -> Result<Runtime<EngineAdapter>, String> {
     let engine = SandboxEngine::new().map_err(|e| e.to_string())?;
-    let natives = BTreeMap::from([(
-        "noumena.base".into(),
-        Box::new(noumena_base_rules::BaseRules) as NativeRule,
-    )]);
+    let base = set.package("noumena.base").ok_or("missing base package")?;
+    let mut natives = BTreeMap::new();
+    if base.manifest().server.is_none() {
+        natives.insert(
+            "noumena.base".into(),
+            Box::new(noumena_base_rules::BaseRules) as NativeRule,
+        );
+    }
     Runtime::from_package_set(&engine, set, natives).map_err(|e| e.to_string())
 }
 
 mod snapshot;
+pub(super) use snapshot::hash_mods;
 pub use snapshot::snapshot_mods;
 pub fn initialize_session(
     world: &mut World,

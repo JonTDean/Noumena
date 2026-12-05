@@ -68,9 +68,12 @@ impl ModRuntime {
 /// Adds mod scheduling. Mods take part once [`install_mods`] installs a runtime.
 pub struct ModPlugin;
 
+#[derive(Resource)]
+struct ModSchedules;
+
 impl Plugin for ModPlugin {
     fn build(&self, app: &mut App) {
-        if app.world().contains_resource::<ModDiagnostics>() {
+        if app.world().contains_resource::<ModSchedules>() {
             return;
         }
         let order = (
@@ -83,7 +86,8 @@ impl Plugin for ModPlugin {
             ModSet::Lifecycle,
             WorldSet::Lifecycle,
         );
-        app.init_resource::<ModDiagnostics>()
+        app.insert_resource(ModSchedules)
+            .init_resource::<ModDiagnostics>()
             .init_resource::<SpatialCaps>()
             .init_resource::<PathCaps>()
             .init_resource::<PathCache>()
@@ -97,7 +101,7 @@ impl Plugin for ModPlugin {
                     lifecycle.in_set(ModSet::Lifecycle),
                 ),
             )
-            .add_state_hash_contributor("mods", hash_mods);
+            .add_state_hash_contributor("mods", session::hash_mods);
     }
 }
 
@@ -220,30 +224,4 @@ fn liquids(world: &mut World) {
 
 fn lifecycle(world: &mut World) {
     run_phase(world, Phase::Lifecycle);
-}
-
-/// Committed mod package states, system statuses and generic components.
-fn hash_mods(world: &mut World, hash: &mut StateHasher) {
-    let Some(mods) = world.get_resource::<ModRuntime>() else {
-        return;
-    };
-    hash.write_bytes(&mods.identity.to_le_bytes());
-    hash.write_bytes(&mods.state().fingerprint().to_le_bytes());
-    let storage = world.resource::<ModStorage>();
-    hash.write_bytes(&storage.events.fingerprint().to_le_bytes());
-    let grass = world
-        .get_resource::<session::WorldGrass>()
-        .and_then(|g| g.0);
-    hash.write_u64(u64::from(grass.is_some()));
-    if let Some(g) = grass {
-        for n in [
-            u64::from(g.plant_interval),
-            g.growth_ticks.into(),
-            g.mature_biomass.into(),
-            g.lifespan.into(),
-        ] {
-            hash.write_u64(n);
-        }
-    }
-    hash.write_bytes(&storage.components.fingerprint().to_le_bytes());
 }
