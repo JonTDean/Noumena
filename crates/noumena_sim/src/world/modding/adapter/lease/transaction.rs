@@ -7,8 +7,28 @@ use noumena_mod_host::{
 use noumena_mod_sdk::{FaultCode, HostError, HostResult, abi::Command};
 use std::{cell::RefCell, sync::atomic::AtomicU64};
 impl InvocationHost for EngineAdapter {
-    fn submit_migration(&mut self, _: &[Command<'_>]) -> HostResult<()> {
-        Self::unavailable("state migration")
+    fn submit_migration(&mut self, commands: &[Command<'_>]) -> HostResult<()> {
+        let (owner, phase) = self
+            .invocation
+            .as_ref()
+            .ok_or_else(|| HostError::new(FaultCode::Protocol, "no migration invocation"))?;
+        if phase != "migrate-state" {
+            return Err(HostError::new(
+                FaultCode::ReadOnly,
+                "migration outside candidate hook",
+            ));
+        }
+        let tx = self
+            .staged
+            .as_mut()
+            .ok_or_else(|| HostError::new(FaultCode::Protocol, "no migration transaction"))?;
+        tx.submit_migration(
+            &self.storage.components,
+            &self.storage.events,
+            self.packages.registry(),
+            owner,
+            commands,
+        )
     }
 
     fn observe(

@@ -5,6 +5,8 @@
 //! ignores it. Commands arrive typed, so they are charged at their encoded frame length, then
 //! checked as decoding a guest's frame checks them: their count, then their entity IDs.
 mod host;
+mod migration;
+pub(super) use migration::migrate;
 
 use crate::runtime::{
     CallBudget, HostSlot, InvocationHost, InvocationMeta,

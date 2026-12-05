@@ -4,6 +4,7 @@
 //! disables that system, and leaves the package's committed state and every other system as
 //! they were.
 mod native;
+mod restore;
 mod rules;
 mod state;
 

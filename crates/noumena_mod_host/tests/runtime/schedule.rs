@@ -215,3 +215,6 @@ fn a_footprint_rejected_at_admission_faults_only_when_the_plan_commits() {
         0
     );
 }
+
+#[path = "lifecycle/restore/state.rs"]
+mod restore;
