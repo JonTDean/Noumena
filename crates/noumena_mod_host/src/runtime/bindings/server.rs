@@ -72,6 +72,15 @@ pub fn build_server_linker<H: InvocationHost + 'static>(
     )
     .map_err(link_err)?;
 
+    inst.func_wrap(
+        "refuse-submit",
+        |mut cx, (migration, bytes, reason): (bool, u64, u32)| {
+            let res = cx.data_mut().refuse_submission(migration, bytes, reason);
+            Ok((cx.data_mut().map_write_result(res)?,))
+        },
+    )
+    .map_err(link_err)?;
+
     inst.func_wrap("publish-footprint", |mut cx, (bytes,): (WasmList<u8>,)| {
         let status = match (|| -> HostResult<()> {
             cx.data().refuse_after_fault()?;
@@ -137,4 +146,53 @@ pub fn build_server_linker<H: InvocationHost + 'static>(
 
 fn link_err(err: wasmtime::Error) -> HostError {
     HostError::new(FaultCode::Incompatible, bounded_text(&err))
+}
+
+impl<H> InvocationData<H> {
+    /// Refusal of a typed SDK write that cannot form a command frame. Both admission and
+    /// the resulting latch are host-owned. No successful operation is representable.
+    pub(super) fn refuse_submission(
+        &mut self,
+        migration: bool,
+        bytes: u64,
+        reason: u32,
+    ) -> HostResult<()> {
+        if migration {
+            self.begin_migration_submit()?;
+        } else {
+            self.begin_submit()?;
+        }
+        self.charge_bytes(usize::try_from(bytes).unwrap_or(usize::MAX))?;
+        Err(match reason {
+            n if n == FaultCode::InvalidId as u32 => {
+                HostError::new(FaultCode::InvalidId, "entity ID zero")
+            }
+            n if n == FaultCode::Limit as u32 => {
+                HostError::new(FaultCode::Limit, "command encoding")
+            }
+            _ => HostError::new(FaultCode::Protocol, "unknown submission refusal"),
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn refused_submissions_respect_ordinary_and_migration_phase_admission() {
+        for (phase, migration, expected) in [
+            (PhaseKind::RunSystem, true, FaultCode::Protocol),
+            (PhaseKind::MigrateState, false, FaultCode::Protocol),
+            (PhaseKind::Plan, false, FaultCode::ReadOnly),
+            (PhaseKind::MigrateState, true, FaultCode::InvalidId),
+        ] {
+            let mut data = InvocationData::<()>::empty();
+            data.phase = phase;
+            let res = data.refuse_submission(migration, 17, FaultCode::InvalidId as u32);
+            assert_eq!(res.as_ref().unwrap_err().code, expected);
+            let _ = data.map_write_result(res).unwrap();
+            assert_eq!(data.latched_fault.unwrap().code, expected);
+        }
+    }
 }

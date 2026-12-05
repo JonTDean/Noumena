@@ -4,7 +4,7 @@ mod export;
 mod values;
 use super::bindings::server::noumena::api::{server, types as w};
 use crate::{
-    abi::{Command, encode_commands},
+    abi::{Command, commands_wire_len, encode_commands},
     schema::{Definition, DefinitionKey},
     *,
 };
@@ -25,10 +25,17 @@ impl GuestHost {
             None => result,
         }
     }
-    fn encode(&mut self, commands: &[Command<'_>]) -> HostResult<Vec<u8>> {
+    fn encode(&mut self, migration: bool, commands: &[Command<'_>]) -> HostResult<Vec<u8>> {
         match encode_commands(commands) {
             Ok(bytes) => Ok(bytes),
-            Err(error) => Err(self.local_fault.get_or_insert(error).clone()),
+            Err(error) => {
+                let bytes = u64::try_from(commands_wire_len(commands)).unwrap_or(u64::MAX);
+                let rejection = match server::refuse_submit(migration, bytes, error.code as u32) {
+                    Err(error) => HostError::from(error),
+                    Ok(()) => HostError::new(FaultCode::Protocol, "refused submission succeeded"),
+                };
+                Err(self.local_fault.get_or_insert(rejection).clone())
+            }
         }
     }
 }
@@ -176,7 +183,7 @@ impl Host for GuestHost {
     }
     fn submit(&mut self, commands: &[Command<'_>]) -> HostResult<Receipt> {
         self.finish(Ok(()))?;
-        let receipt = server::submit(&self.encode(commands)?)?;
+        let receipt = server::submit(&self.encode(false, commands)?)?;
         Ok(Receipt {
             spawned: receipt
                 .spawned
@@ -189,6 +196,6 @@ impl Host for GuestHost {
 impl MigrationHost for GuestHost {
     fn submit_migration(&mut self, commands: &[Command<'_>]) -> HostResult<()> {
         self.finish(Ok(()))?;
-        Ok(server::submit_migration(&self.encode(commands)?)?)
+        Ok(server::submit_migration(&self.encode(true, commands)?)?)
     }
 }

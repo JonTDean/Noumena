@@ -67,14 +67,18 @@ fn directed_edge_masks_distinguish_drops_stairs_and_stationary_tiles() {
     assert!(EdgeMask::from_bits(1 << 31).is_err());
 }
 
-#[cfg(feature = "guest")]
 #[test]
-fn an_ignored_guest_command_encoding_error_still_faults_the_invocation() {
-    use noumena_mod_sdk::{EntityId, FaultCode, Host, abi::Command, guest::bridge::GuestHost};
-    let mut host = GuestHost::default();
-    let _ = host.submit(&[Command::Despawn {
+fn invalid_submission_has_a_canonical_attempted_length() {
+    use noumena_mod_sdk::{
+        EntityId, FaultCode,
+        abi::{Command, commands_wire_len, encode_commands},
+    };
+    let batch = [Command::Despawn {
         entity: EntityId::START,
-    }]);
-    assert_eq!(host.finish(Ok(())).unwrap_err().code, FaultCode::InvalidId);
-    assert_eq!(host.neighbors(&[]).unwrap_err().code, FaultCode::InvalidId);
+    }];
+    assert_eq!(commands_wire_len(&batch), 17);
+    assert_eq!(
+        encode_commands(&batch).unwrap_err().code,
+        FaultCode::InvalidId
+    );
 }

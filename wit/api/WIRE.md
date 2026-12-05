@@ -50,3 +50,10 @@ The first terminal output ends application imports for that phase. Wrong, repeat
 Enable the SDK's optional `guest` feature to generate bindings. Invoke the public server macro with explicit types, e.g. `noumena_mod_sdk::guest::bindings::server::export_server!(MyRule with_types_in noumena_mod_sdk::guest::bindings::server);`. The client module exposes `export_client!` the same way.
 
 The neighbors service uses the same declared domain, staged terrain and map admission as paths. Each of at most 4,096 requests (36 bytes) returns one 32-bit directed-edge mask, at most 16,384 result bytes per call. Bit `6*h+v` represents horizontal offsets +X, +Y, −X, −Y, stationary XY in that order, and vertical offsets 0, +1, −1, −2, −3, −4 in that order. The stationary tile (bit 24) and bits 30 and 31 are always clear.
+
+A typed SDK batch that cannot be encoded calls `refuse-submit` with its
+submission kind, saturating canonical command-frame byte length (u64), and
+the encoder's InvalidId or Limit code. The host checks its existing fault,
+phase and publication state, charges the attempted call and bytes in normal
+submission order, and latches the resulting refusal. The fixed-width notice
+cannot stage a command. An unrecognized refusal reason is a protocol fault.
