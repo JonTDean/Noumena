@@ -10,7 +10,7 @@ This page explains Noumena's licences. The licence texts in [`LICENSES/`](../LIC
 | Base-game content (`content/**`: art, audio, text, data definitions) | CC-BY-SA-4.0 |
 | Base-game rules code (`content/base/rules/**`, from v0.3) | GNU AGPL-3.0-or-later, with the Noumena Mod Exception |
 | Documentation (`docs/**`) | CC-BY-SA-4.0 |
-| Mod SDK crate, WIT interface files and Rust project template (`content/mod-template/**`) | MIT OR Apache-2.0 |
+| Mod SDK crate, WIT interface files, Rust project template and author examples (`content/examples/**`) | MIT OR Apache-2.0 |
 
 The Noumena Mod Exception is a draft. It must be reviewed by a qualified lawyer before Noumena 1.0.
 

@@ -1,4 +1,8 @@
-use std::{fs, path::Path, process::Command};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    process::Command,
+};
 
 fn command(cwd: &Path, args: &[&str]) -> std::process::Output {
     Command::new(env!("CARGO_BIN_EXE_noumena-mod"))
@@ -61,3 +65,19 @@ fn archives_replay_the_compiled_guest_state_with_no_project_or_sources() {
     );
     assert_eq!(packed, success(root, &["test", "detached package"]));
 }
+
+fn project(root: &Path, name: &str, files: &[&str]) -> PathBuf {
+    success(root, &["new", name]);
+    let source = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../content/examples")
+        .join(name);
+    let project = root.join(name);
+    for path in files {
+        fs::copy(source.join(path), project.join(path)).unwrap();
+    }
+    success(root, &["build", name]);
+    project
+}
+
+#[path = "distribution/creature.rs"]
+mod creature;
