@@ -13,6 +13,7 @@ name = "noumena-perf"
 path = "src/main.rs"
 
 [dependencies]
+noumena_mod_host = { path = "../../crates/noumena_mod_host" }
 noumena_mod_sdk = { path = "../../crates/noumena_mod_sdk" }
 noumena_navigation = { path = "../../crates/noumena_navigation" }
 noumena_server = { path = "../../crates/noumena_server" }

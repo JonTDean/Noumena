@@ -20,6 +20,19 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Time one fresh paired-world sample; see the mod spike driver for repeated acceptance.
+    ModSpike {
+        #[arg(long)]
+        fixtures: PathBuf,
+        #[arg(long)]
+        backend: String,
+        #[arg(long)]
+        mods: bool,
+        #[arg(long)]
+        observe: bool,
+        #[arg(long)]
+        out: PathBuf,
+    },
     Run {
         /// Where to write the results JSON.
         #[arg(long)]
@@ -43,22 +56,34 @@ enum Command {
 }
 
 fn main() -> ExitCode {
-    let Command::Run {
-        out,
-        check,
-        version,
-        baseline,
-        scenarios,
-        include,
-    } = Cli::parse().command;
-    match execute(
-        &out,
-        check,
-        version.as_deref(),
-        baseline,
-        &scenarios,
-        &include,
-    ) {
+    let result = match Cli::parse().command {
+        Command::ModSpike {
+            fixtures,
+            backend,
+            mods,
+            observe,
+            out,
+        } => noumena_perf::spike::run(&fixtures, &backend, mods, observe).and_then(|row| {
+            std::fs::write(out, serde_json::to_vec(&row)?)?;
+            Ok(true)
+        }),
+        Command::Run {
+            out,
+            check,
+            version,
+            baseline,
+            scenarios,
+            include,
+        } => execute(
+            &out,
+            check,
+            version.as_deref(),
+            baseline,
+            &scenarios,
+            &include,
+        ),
+    };
+    match result {
         Ok(true) => ExitCode::SUCCESS,
         Ok(false) => ExitCode::from(1),
         Err(e) => {
