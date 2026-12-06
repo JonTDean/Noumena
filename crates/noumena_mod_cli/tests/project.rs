@@ -68,11 +68,13 @@ fn client_bindings_export_from_the_external_forbid_unsafe_guest() {
     let temp = tempfile::tempdir().unwrap();
     let project = temp.path().join("presentation");
     assert!(cli("new", &project).status.success());
-    fs::write(
-        project.join("package.toml"),
-        "id='example.client'\nversion='0.1.0'\napi={major=0,minor=1}\nclient='client.wasm'\n",
-    )
-    .unwrap();
+    let manifest = project.join("package.toml");
+    let text = fs::read_to_string(&manifest)
+        .unwrap()
+        .replace("server =", "client = 'client.wasm'\nserver =");
+    fs::write(manifest, text).unwrap();
+    let client = project.join("client guest");
+    assert!(cli("new", &client).status.success());
     let source = r#"#![forbid(unsafe_code)]
 use noumena_mod_sdk::guest::bindings::client as bindings;
 use bindings::noumena::api::types::{Instance, InputEvent};
@@ -85,13 +87,31 @@ impl bindings::Guest for Presentation {
 }
 bindings::export_client!(Presentation with_types_in bindings);
 "#;
-    fs::write(project.join("src/lib.rs"), source).unwrap();
-    for cmd in ["build", "test"] {
-        let result = cli(cmd, &project);
+    fs::write(client.join("src/lib.rs"), source).unwrap();
+    let build = |args: &[&str]| {
+        let result = Command::new(env!("CARGO_BIN_EXE_noumena-mod"))
+            .arg("build")
+            .arg(&project)
+            .args(args)
+            .output()
+            .unwrap();
         assert!(
             result.status.success(),
             "{}",
             String::from_utf8_lossy(&result.stderr)
         );
-    }
+    };
+    build(&["--world", "server"]);
+    build(&[
+        "--world",
+        "client",
+        "--manifest-path",
+        "client guest/Cargo.toml",
+    ]);
+    let result = cli("test", &project);
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
 }

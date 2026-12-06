@@ -29,6 +29,9 @@ enum Action {
         directory: PathBuf,
         #[arg(long, value_enum)]
         world: Option<build::World>,
+        /// Guest Cargo.toml relative to the package directory.
+        #[arg(long, default_value = "Cargo.toml")]
+        manifest_path: PathBuf,
     },
     /// Validate and archive only the declared package files.
     Package {
@@ -85,7 +88,11 @@ fn main() -> ExitCode {
         Action::New { directory } => new(&directory),
         Action::Package { source, output } => package(&source, output),
         Action::Test(source) => test(&source),
-        Action::Build { directory, world } => build::build(&directory, world),
+        Action::Build {
+            directory,
+            world,
+            manifest_path,
+        } => build::build(&directory, world, &manifest_path),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,

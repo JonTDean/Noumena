@@ -69,7 +69,8 @@ on the first build and records the resolution in `Cargo.lock`.
 
 `build` writes the admitted component to the path declared in `package.toml`. For a
 presentation-only crate declare `client`. When the manifest declares both interfaces,
-select `--world server` or `--world client` for the guest being compiled.
+select `--world server` or `--world client`. For a separate guest crate, pass
+its Cargo manifest relative to the package, such as `--manifest-path ui/Cargo.toml`.
 `package` writes a fresh tar archive containing the exact manifest and declared files.
 `test` accepts a package directory or archive and compares two fresh guest runs.
 Pass `--dependency DIRECTORY` for each additional package used by `package` or `test`.

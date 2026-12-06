@@ -6,8 +6,10 @@ use noumena_mod_host::{
 };
 use serde_json::Value;
 use std::{
-    env, fs,
-    io::{BufRead, BufReader, Write},
+    env,
+    ffi::OsStr,
+    fs,
+    io::Write,
     path::{Path, PathBuf},
     process::{Command, Stdio},
 };
@@ -18,7 +20,7 @@ pub enum World {
     Client,
 }
 
-pub fn build(project: &Path, requested: Option<World>) -> Result<()> {
+pub fn build(project: &Path, requested: Option<World>, guest_manifest: &Path) -> Result<()> {
     let manifest = Manifest::parse(&fs::read(project.join("package.toml"))?)?;
     let world = match (requested, &manifest.server, &manifest.client) {
         (Some(world), _, _) => world,
@@ -32,7 +34,7 @@ pub fn build(project: &Path, requested: Option<World>) -> Result<()> {
     }
     .ok_or("selected component is missing from package.toml")?;
     let dest = component_path(project, &name)?;
-    let core = fs::read(compile(project)?)?;
+    let core = fs::read(compile(&project.join(guest_manifest))?)?;
     let bytes = wit_component::ComponentEncoder::default()
         .module(&core)?
         .validate(true)
@@ -74,10 +76,14 @@ fn component_path(root: &Path, name: &str) -> Result<PathBuf> {
     Ok(dest)
 }
 
-fn compile(project: &Path) -> Result<PathBuf> {
+fn compile(manifest: &Path) -> Result<PathBuf> {
+    let manifest = manifest
+        .canonicalize()
+        .map_err(|e| format!("guest manifest {}: {e}", manifest.display()))?;
     let cargo = env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
-    let mut child = Command::new(&cargo)
-        .current_dir(project)
+    let target = guest_target(&cargo, &manifest)?;
+    let built = Command::new(&cargo)
+        .current_dir(manifest.parent().unwrap())
         .args([
             "build",
             "--lib",
@@ -85,34 +91,68 @@ fn compile(project: &Path) -> Result<PathBuf> {
             "--target",
             "wasm32-unknown-unknown",
             "--message-format=json-render-diagnostics",
+            "--manifest-path",
         ])
-        .stdout(Stdio::piped())
-        .spawn()
+        .arg(&manifest)
+        .arg("--target-dir")
+        .arg(target)
+        .stderr(Stdio::inherit())
+        .output()
         .map_err(|e| format!("start {cargo:?}: {e}"))?;
-    let mut artifact = None;
-    let stream = BufReader::new(child.stdout.take().unwrap());
-    for line in stream.lines() {
-        let message: Value = serde_json::from_str(&line?)?;
+    if !built.status.success() {
+        return Err(format!("cargo build failed with {}", built.status).into());
+    }
+    let messages = serde_json::Deserializer::from_slice(&built.stdout).into_iter::<Value>();
+    for message in messages {
+        let message = message?;
         if message["reason"] == "compiler-artifact"
+            && message["manifest_path"]
+                .as_str()
+                .is_some_and(|p| Path::new(p).canonicalize().ok().as_ref() == Some(&manifest))
             && message["target"]["crate_types"]
                 .as_array()
                 .is_some_and(|kinds| kinds.iter().any(|kind| kind == "cdylib"))
-            && let Some(files) = message["filenames"].as_array()
+            && let Some(path) = message["filenames"].as_array().and_then(|files| {
+                files
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .find(|p| p.ends_with(".wasm"))
+            })
         {
-            for file in files
-                .iter()
-                .filter_map(Value::as_str)
-                .filter(|p| p.ends_with(".wasm"))
-            {
-                if artifact.replace(PathBuf::from(file)).is_some() {
-                    return Err("multiple Wasm cdylibs; build a single guest per project".into());
-                }
-            }
+            return Ok(path.into());
         }
     }
-    let status = child.wait()?;
-    if !status.success() {
-        return Err(format!("cargo build failed with {status}").into());
+    Err(format!(
+        "cargo did not produce a Wasm cdylib for {}",
+        manifest.display()
+    )
+    .into())
+}
+
+// Cargo can reuse a same-named path package's stale cdylib when independent workspaces share
+// a target root. Give each guest manifest a stable subdirectory of Cargo's configured cache.
+fn guest_target(cargo: &OsStr, manifest: &Path) -> Result<PathBuf> {
+    let metadata = Command::new(cargo)
+        .current_dir(manifest.parent().unwrap())
+        .args([
+            "metadata",
+            "--no-deps",
+            "--format-version=1",
+            "--manifest-path",
+        ])
+        .arg(manifest)
+        .stderr(Stdio::inherit())
+        .output()
+        .map_err(|e| format!("start {cargo:?}: {e}"))?;
+    if !metadata.status.success() {
+        return Err(format!("cargo metadata failed with {}", metadata.status).into());
     }
-    artifact.ok_or_else(|| "cargo did not produce a Wasm cdylib".into())
+    let metadata: Value = serde_json::from_slice(&metadata.stdout)?;
+    let target = metadata["target_directory"]
+        .as_str()
+        .ok_or("missing Cargo target directory")?;
+    let key = xxhash_rust::xxh3::xxh3_64(manifest.as_os_str().as_encoded_bytes());
+    Ok(Path::new(target)
+        .join("noumena-mod")
+        .join(format!("{key:016x}")))
 }
