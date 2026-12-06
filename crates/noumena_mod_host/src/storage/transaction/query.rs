@@ -1,3 +1,4 @@
+pub(super) mod page;
 use super::{TouchEntity, Transaction};
 use crate::{
     package::Registry,
@@ -31,6 +32,13 @@ impl Transaction {
                 "opaque component has no deadline or spatial index",
             ));
         }
+        let committed = self.command_count() == 0
+            && query.due.is_none()
+            && query.bounds.is_none()
+            && query.limit >= 64;
+        if committed && let Some(batch) = store.page.get(query, schema.version) {
+            return Ok(batch);
+        }
         let limit = query.limit as usize;
         let candidates = self.collect_candidates(store, query, limit + 1);
         let has_more = candidates.len() > limit;
@@ -44,7 +52,11 @@ impl Transaction {
             })
             .collect();
         let bytes = encode_records(query.component, schema.version, &refs)?;
-        Ok(Batch { bytes, next })
+        let batch = Batch { bytes, next };
+        if committed {
+            store.page.keep(query, schema.version, &batch, &refs);
+        }
+        Ok(batch)
     }
 
     pub fn events(

@@ -129,6 +129,7 @@ impl ComponentStore {
                 .tables
                 .get_mut(&component)
                 .expect("a linked component's table");
+            self.page.change(component, entity, None);
             let record = table.remove(entity).expect("a linked component's record");
             if table.is_empty() {
                 self.tables.remove(&component);

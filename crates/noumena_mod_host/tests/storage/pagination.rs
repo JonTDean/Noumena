@@ -190,3 +190,5 @@ fn sparse_due_index_path_visits_exact_due_subset_with_bounded_candidates() {
     assert_eq!(r2, vec![due_ids[2]]);
     assert_eq!(p2.next, None);
 }
+#[path = "pagination/cache.rs"]
+mod cache;

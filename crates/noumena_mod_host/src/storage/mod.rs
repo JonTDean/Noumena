@@ -21,6 +21,7 @@ pub const EVENT_OVERHEAD_BYTES: usize = 24;
 
 #[derive(Clone, Debug, Default)]
 pub struct ComponentStore {
+    page: transaction::PageCache,
     last_id: u64,
     tables: BTreeMap<ComponentId, ComponentTable>,
     entity_components: BTreeMap<EntityId, BTreeSet<ComponentId>>,
@@ -135,6 +136,8 @@ impl ComponentStore {
                 continue;
             }
             for (eid, opt) in changes {
+                self.page
+                    .change(cid, eid, opt.as_ref().map(|r| r.payload.as_slice()));
                 let table = self.tables.entry(cid).or_default();
                 match opt {
                     Some(rec) => {

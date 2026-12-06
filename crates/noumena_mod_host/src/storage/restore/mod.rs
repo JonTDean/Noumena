@@ -32,6 +32,7 @@ impl ComponentStore {
         rows: Vec<Row>,
         migrating: &BTreeSet<String>,
     ) -> Result<(), String> {
+        self.page = Default::default();
         let mut prev = None;
         for row in rows {
             let key = (row.component, row.entity);

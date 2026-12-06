@@ -1,5 +1,6 @@
 mod apply;
 mod query;
+pub(super) use query::page::PageCache;
 mod stage;
 mod undo;
 
