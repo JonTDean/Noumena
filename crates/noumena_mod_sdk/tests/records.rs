@@ -58,6 +58,18 @@ fn rejects_truncation_trailing_bytes_and_invalid_identity_or_order() {
 }
 
 #[test]
+fn truncated_length_preserves_entity_error_priority() {
+    for (id, expected) in [(0u64, FaultCode::InvalidId), (7, FaultCode::Malformed)] {
+        for length_bytes in 0..4 {
+            let mut bytes = frame(1);
+            bytes.extend(id.to_le_bytes());
+            bytes.extend_from_slice(&[0; 4][..length_bytes]);
+            assert_eq!(Records::decode(&bytes).unwrap_err().code, expected);
+        }
+    }
+}
+
+#[test]
 fn oversized_count_rejected_even_without_a_body_and_lengths_cannot_wrap() {
     for count in [4097, u32::MAX] {
         assert_eq!(

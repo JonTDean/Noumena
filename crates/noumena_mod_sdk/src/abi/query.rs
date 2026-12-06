@@ -9,7 +9,12 @@ pub struct Record<'a> {
 #[inline]
 fn record<'a>(r: &mut Reader<'a>) -> HostResult<Record<'a>> {
     // ID and length are adjacent in NQ01. Check their combined header once.
-    let header = r.take(12)?;
+    let Some((header, rest)) = r.0.split_at_checked(12) else {
+        // An available invalid ID precedes the error for a truncated length.
+        r.id()?;
+        return Err(HostError::malformed("truncated field"));
+    };
+    r.0 = rest;
     let id = u64::from_le_bytes(header[..8].try_into().expect("eight-byte ID"));
     let size = u32::from_le_bytes(header[8..].try_into().expect("four-byte length"));
     Ok(Record {
