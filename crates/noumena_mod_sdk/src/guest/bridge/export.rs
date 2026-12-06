@@ -8,8 +8,11 @@ pub fn publish_state(result: HostResult<Vec<u8>>) -> u32 {
     }
 }
 pub fn publish_plan(result: HostResult<Vec<Chunk>>) -> u32 {
-    match result.and_then(|chunks| encode_footprint(&chunks)) {
-        Ok(bytes) => server::publish_footprint(&bytes),
+    match result {
+        Ok(chunks) => match encode_footprint(&chunks) {
+            Ok(bytes) => server::publish_footprint(&bytes),
+            Err(_) => server::refuse_footprint(chunks.len().try_into().unwrap_or(u32::MAX)),
+        },
         Err(error) => server::publish_fault(error.code as u32, error.diagnostic().as_bytes()),
     }
 }

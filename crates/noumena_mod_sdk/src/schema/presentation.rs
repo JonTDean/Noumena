@@ -1,6 +1,6 @@
 use crate::{
     Chunk, Coord, EntityId, HostError, HostResult,
-    abi::{MAX_RECORDS, Reader},
+    abi::{MAX_FOOTPRINT_CHUNKS, MAX_RECORDS, Reader},
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -26,8 +26,8 @@ pub struct InputEvent {
     pub position: Option<Coord>,
 }
 
-fn frame(magic: &[u8; 4], count: usize, width: usize) -> HostResult<Vec<u8>> {
-    if count > MAX_RECORDS {
+fn frame(magic: &[u8; 4], count: usize, width: usize, max: usize) -> HostResult<Vec<u8>> {
+    if count > max {
         return Err(HostError::limit("output count"));
     }
     // Both call sites use a fixed width <= 30 with count <= 4096.
@@ -36,16 +36,21 @@ fn frame(magic: &[u8; 4], count: usize, width: usize) -> HostResult<Vec<u8>> {
     bytes.extend((count as u32).to_le_bytes());
     Ok(bytes)
 }
-fn body<'a>(bytes: &'a [u8], magic: &[u8; 4], width: usize) -> HostResult<(Reader<'a>, usize)> {
+fn body<'a>(
+    bytes: &'a [u8],
+    magic: &[u8; 4],
+    width: usize,
+    max: usize,
+) -> HostResult<(Reader<'a>, usize)> {
     let mut r = Reader::frame(bytes, magic)?;
-    let count = r.count(MAX_RECORDS)?;
+    let count = r.count(max)?;
     if r.0.len() != count * width {
         return Err(HostError::malformed("output frame length"));
     }
     Ok((r, count))
 }
 pub fn encode_draws(draws: &[Draw]) -> HostResult<Vec<u8>> {
-    let mut bytes = frame(b"ND01", draws.len(), 30)?;
+    let mut bytes = frame(b"ND01", draws.len(), 30, MAX_RECORDS)?;
     for draw in draws {
         bytes.extend(EntityId::new(draw.entity.get())?.get().to_le_bytes());
         for v in [draw.position.x, draw.position.y, draw.position.z] {
@@ -58,7 +63,7 @@ pub fn encode_draws(draws: &[Draw]) -> HostResult<Vec<u8>> {
     Ok(bytes)
 }
 pub fn decode_draws(bytes: &[u8]) -> HostResult<Vec<Draw>> {
-    let (mut r, count) = body(bytes, b"ND01", 30)?;
+    let (mut r, count) = body(bytes, b"ND01", 30, MAX_RECORDS)?;
     (0..count)
         .map(|_| {
             Ok(Draw {
@@ -72,7 +77,7 @@ pub fn decode_draws(bytes: &[u8]) -> HostResult<Vec<Draw>> {
         .collect()
 }
 pub fn encode_footprint(chunks: &[Chunk]) -> HostResult<Vec<u8>> {
-    let mut bytes = frame(b"NF01", chunks.len(), 12)?;
+    let mut bytes = frame(b"NF01", chunks.len(), 12, MAX_FOOTPRINT_CHUNKS)?;
     if chunks.windows(2).any(|w| w[0] >= w[1]) {
         return Err(HostError::malformed("footprint order"));
     }
@@ -88,7 +93,7 @@ pub fn footprint_wire_len(chunks: usize) -> usize {
     chunks.saturating_mul(12).saturating_add(8)
 }
 pub fn decode_footprint(bytes: &[u8]) -> HostResult<Vec<Chunk>> {
-    let (mut r, count) = body(bytes, b"NF01", 12)?;
+    let (mut r, count) = body(bytes, b"NF01", 12, MAX_FOOTPRINT_CHUNKS)?;
     let mut chunks = Vec::with_capacity(count);
     for _ in 0..count {
         let Coord { x, y, z } = r.coord()?;

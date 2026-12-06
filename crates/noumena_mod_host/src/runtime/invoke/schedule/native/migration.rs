@@ -9,13 +9,12 @@ pub(in super::super) fn migrate<H: InvocationHost>(
     state: &[u8],
 ) -> Result<Vec<u8>, Diagnostic> {
     check_input_state(meta, state)?;
-    let state = call(
+    call(
         slot,
         meta,
         crate::runtime::PhaseKind::MigrateState,
         8 + state.len(),
         |h| rule.migrate(h, from, to, state),
-        Vec::len,
-    )?;
-    checked_state(meta, state)
+        |state| state_size(state),
+    )
 }

@@ -66,3 +66,9 @@ and the UTF-8 byte length, capped at 1,024. A previous host refusal takes
 priority. A caught native panic and a guest trap perform no error publication.
 Text is diagnostic only and excluded from saved state and hashes. If an older
 guest supplies only a nonzero scalar status, the host still reports the code.
+
+An SDK plan whose typed footprint cannot be encoded calls `refuse-footprint`
+with the chunk count. Both footprint imports require an active unpublished plan,
+and charge one call before validation. Publication charges the actual frame
+length. Refusal charges the canonical attempted length, `8 + 12 * count`, then
+latches the count or ordering fault and publishes no footprint.

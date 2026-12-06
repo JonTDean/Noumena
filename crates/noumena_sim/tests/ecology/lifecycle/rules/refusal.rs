@@ -23,6 +23,10 @@ fn native_and_exported_sdk_rules_save_the_same_submission_fault_and_rollback() {
     fs::write(dir.path().join("data.toml"),"[[definitions]]\nid='test.submit:marker'\nkind='component'\nschema={kind='opaque',version=1,max_bytes=1}\n").unwrap();
     let set = Arc::new(base_packages(&[dir.path().into()]).unwrap());
     for (suffix, expected) in [
+        ("oversized_state", FaultCode::Limit),
+        ("duplicate20", FaultCode::Limit),
+        ("duplicate32", FaultCode::Malformed),
+        ("many_chunks", FaultCode::Limit),
         ("full", FaultCode::Limit),
         ("panic", FaultCode::InvalidId),
         ("detail_full", FaultCode::Limit),
@@ -66,6 +70,15 @@ fn native_and_exported_sdk_rules_save_the_same_submission_fault_and_rollback() {
             let state = app.world().resource::<ModRuntime>().state();
             let faults = &app.world().resource::<ModDiagnostics>().0;
             assert_eq!(faults.len(), 1);
+            if suffix == "duplicate20" {
+                assert_eq!(faults[0].message, "invocation transfer byte limit");
+            }
+            if suffix == "duplicate32" {
+                assert_eq!(faults[0].message, "footprint order");
+            }
+            if suffix == "oversized_state" {
+                assert_eq!(faults[0].message, "package state exceeds 1 MiB");
+            }
             if suffix == "detail" {
                 assert_eq!(
                     faults[0].message.len(),

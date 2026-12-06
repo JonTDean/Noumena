@@ -1,4 +1,5 @@
 mod fault;
+mod footprint;
 use super::{
     InvocationData, OutputSlot, PhaseKind,
     server_reads::register_reads,
@@ -8,7 +9,6 @@ use crate::runtime::{bounded_text, slot::InvocationHost};
 use noumena_mod_sdk::{
     FaultCode, HostError, HostResult,
     abi::{Command, Commands, MAX_STATE_BYTES},
-    schema::decode_footprint,
 };
 use wasmtime::{
     Engine,
@@ -83,29 +83,7 @@ pub fn build_server_linker<H: InvocationHost + 'static>(
     )
     .map_err(link_err)?;
 
-    inst.func_wrap("publish-footprint", |mut cx, (bytes,): (WasmList<u8>,)| {
-        let status = match (|| -> HostResult<()> {
-            cx.data().refuse_after_fault()?;
-            if cx.data().published || cx.data().phase != PhaseKind::Plan {
-                return Err(HostError::new(
-                    FaultCode::Protocol,
-                    "publish-footprint disallowed in current phase",
-                ));
-            }
-            cx.data_mut().budget.charge_call()?;
-            cx.data_mut().budget.charge_bytes(bytes.len())?;
-            let chunks = decode_footprint(bytes.as_le_slice(&cx))?;
-            let data = cx.data_mut();
-            data.published = true;
-            data.output = Some(OutputSlot::Footprint(chunks));
-            Ok(())
-        })() {
-            Ok(()) => 0,
-            Err(err) => cx.data_mut().latch_fault(err).code as u32,
-        };
-        Ok((status,))
-    })
-    .map_err(link_err)?;
+    footprint::register(&mut inst)?;
 
     inst.func_wrap("publish-state", |mut cx, (bytes,): (WasmList<u8>,)| {
         let status = match (|| -> HostResult<()> {

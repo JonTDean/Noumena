@@ -19,6 +19,8 @@ interface server {
     refuse-submit: func(migration: bool, attempted-bytes: u64, reason: u32) -> result<_, host-error>;
     /// A terminal server Rule error. The scalar export returns the same code.
     publish-fault: func(code: u32, utf8-message: list<u8>) -> u32;
+    /// Meter a typed footprint that cannot be encoded, without transferring its contents.
+    refuse-footprint: func(chunks: u32) -> u32;
     publish-footprint: func(bytes: list<u8>) -> u32;
     publish-state: func(bytes: list<u8>) -> u32;
 }

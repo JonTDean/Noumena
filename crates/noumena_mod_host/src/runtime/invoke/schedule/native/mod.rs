@@ -108,7 +108,7 @@ fn call<H: InvocationHost, T>(
     phase: crate::runtime::PhaseKind,
     input: usize,
     rule: impl FnOnce(&mut NativeHost<'_, H>) -> HostResult<T>,
-    output: impl FnOnce(&T) -> usize,
+    output: impl FnOnce(&T) -> HostResult<usize>,
 ) -> Result<T, Diagnostic> {
     let host = (slot.as_mut()).expect("the host slot is occupied around every invocation");
     let mut budget = CallBudget::default();
@@ -136,7 +136,7 @@ fn call<H: InvocationHost, T>(
     }
     let published = |value: &T| {
         budget.charge_call()?;
-        budget.charge_bytes(output(value))
+        budget.charge_bytes(output(value)?)
     };
     let result = match outcome {
         Ok(value) => match published(&value) {
@@ -158,11 +158,14 @@ fn call<H: InvocationHost, T>(
 }
 
 /// The bound a guest's `publish-state` applies.
-fn checked_state(meta: InvocationMeta<'_>, state: Vec<u8>) -> Result<Vec<u8>, Diagnostic> {
+fn state_size(state: &[u8]) -> HostResult<usize> {
     if state.len() > MAX_STATE_BYTES {
-        return Err(meta.fault(FaultCode::Limit, "package state exceeds 1 MiB"));
+        return Err(HostError::new(
+            FaultCode::Limit,
+            "package state exceeds 1 MiB",
+        ));
     }
-    Ok(state)
+    Ok(state.len())
 }
 
 /// Initializes a native rule's package, charged and bounded as a guest's initialization is.
@@ -171,15 +174,14 @@ pub(super) fn initialize<H: InvocationHost>(
     meta: InvocationMeta<'_>,
     rule: &(dyn Rule + Send + Sync),
 ) -> Result<Vec<u8>, Diagnostic> {
-    let state = call(
+    call(
         slot,
         meta,
         crate::runtime::PhaseKind::Initialize,
         0,
         |h| rule.initialize(h),
-        Vec::len,
-    )?;
-    checked_state(meta, state)
+        |state| state_size(state),
+    )
 }
 
 /// Plans one native system. The footprint must meet the count and strict ordering a guest's
@@ -199,7 +201,7 @@ pub(super) fn plan<H: InvocationHost>(
         crate::runtime::PhaseKind::Plan,
         input,
         plan,
-        |c| footprint_wire_len(c.len()),
+        |c| Ok(footprint_wire_len(c.len())),
     )?;
     encode_footprint(&chunks).map_err(|err| meta.host_fault(err))?;
     Ok(chunks)
@@ -215,13 +217,12 @@ pub(super) fn run<H: InvocationHost>(
     check_input_state(meta, state)?;
     let input = meta.system.len() + state.len();
     let run = |h: &mut NativeHost<'_, H>| rule.run(h, meta.system, state);
-    let state = call(
+    call(
         slot,
         meta,
         crate::runtime::PhaseKind::RunSystem,
         input,
         run,
-        Vec::len,
-    )?;
-    checked_state(meta, state)
+        |state| state_size(state),
+    )
 }
