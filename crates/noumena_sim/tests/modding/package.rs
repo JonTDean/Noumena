@@ -70,3 +70,20 @@ fn the_embedded_base_is_identical_to_its_disk_package_and_accepts_addons() {
     assert_eq!(disk.systems(), embedded.systems());
     assert!(disk.registry().names().eq(embedded.registry().names()));
 }
+
+#[test]
+fn embedded_base_reports_0_3_0_and_admits_caret_0_3_dependency() {
+    let dir = tempfile::tempdir().unwrap();
+    let addon = dir.path().join("dep.mod");
+    fs::create_dir_all(&addon).unwrap();
+    fs::write(
+        addon.join("package.toml"),
+        "id = 'dep.mod'\nversion = '0.1.0'\napi = { major = 0, minor = 1 }\n\
+         dependencies = { 'noumena.base' = '^0.3' }\n",
+    )
+    .unwrap();
+    let set = noumena_sim::base_packages(&[addon]).unwrap();
+    let base = set.package("noumena.base").unwrap();
+    assert_eq!(base.manifest().version.to_string(), "0.3.0");
+    assert!(set.package("dep.mod").is_some());
+}

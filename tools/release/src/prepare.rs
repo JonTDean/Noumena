@@ -1,7 +1,10 @@
 //! `noumena-release prepare <version>`: bump the workspace version, regenerate the
 //! changelog, commit with a DCO sign-off and create the annotated tag. It never pushes.
 
+mod base;
 pub mod tag;
+
+pub use base::set_base_package_version;
 
 use std::fmt;
 use std::path::Path;
@@ -141,6 +144,7 @@ fn prepare(repo: &Path, next: &Version, create_tag: bool) -> Result<(), PrepareE
     }
     std::fs::write(&manifest_path, set_workspace_version(&manifest, next)?)
         .map_err(PrepareError::Io)?;
+    base::sync_base_package(repo, next)?;
     run_command(repo, "cargo", &["update", "--workspace", "--offline"])?;
     if repo.join("fuzz/Cargo.lock").is_file() {
         run_command(

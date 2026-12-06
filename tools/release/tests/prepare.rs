@@ -1,5 +1,7 @@
 mod support;
-use noumena_release::prepare::{PrepareError, run, set_workspace_version, validate_next};
+use noumena_release::prepare::{
+    PrepareError, run, set_base_package_version, set_workspace_version, validate_next,
+};
 use std::fs;
 use support::{CARGO_TOML, fixture_repo, git, v};
 
@@ -155,5 +157,43 @@ fn no_tag_prepares_pending_release_while_tagging_stays_gated() {
         Err(PrepareError::Gate(_))
     ));
     assert_eq!(git(root, &["tag", "--list"]), "");
+    assert_eq!(git(root, &["status", "--porcelain"]), "");
+}
+
+#[test]
+fn set_base_package_version_preserves_comments_and_formatting() {
+    let input = "# shipped base manifest\nid = \"noumena.base\"\n\
+        version = \"0.2.0\" # synced on release\napi = { major = 0, minor = 1 }\n\
+        [[systems]]\nid = \"noumena.base:plants\"\nphase = \"plants\"\n";
+    let updated = set_base_package_version(input, &v("0.3.0")).unwrap();
+    assert_eq!(
+        updated,
+        input.replace("version = \"0.2.0\"", "version = \"0.3.0\"")
+    );
+}
+
+#[test]
+fn no_tag_syncs_and_stages_base_package_manifest() {
+    let repo = fixture_repo();
+    let root = repo.path();
+    let base_manifest = "# shipped base\nid = \"noumena.base\"\nversion = \"0.0.0\"\n";
+    fs::create_dir_all(root.join("content/base")).unwrap();
+    fs::write(root.join("content/base/package.toml"), base_manifest).unwrap();
+    git(root, &["add", "content/base/package.toml"]);
+    git(root, &["commit", "-qm", "test: add base package manifest"]);
+    noumena_release::prepare::run_no_tag(root, &v("0.0.1")).unwrap();
+    let updated = fs::read_to_string(root.join("content/base/package.toml")).unwrap();
+    assert_eq!(
+        updated,
+        base_manifest.replace("version = \"0.0.0\"", "version = \"0.0.1\"")
+    );
+    assert!(
+        git(
+            root,
+            &["diff-tree", "--no-commit-id", "--name-only", "-r", "HEAD"]
+        )
+        .lines()
+        .any(|path| path == "content/base/package.toml")
+    );
     assert_eq!(git(root, &["status", "--porcelain"]), "");
 }
