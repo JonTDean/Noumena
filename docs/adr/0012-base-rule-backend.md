@@ -11,7 +11,7 @@ The base ecology policy can run as trusted Rust or as a compiled WebAssembly com
 
 Choose the native build of the shipped base rules by default. A declared base server component selects the WASM backend. Dependency and system replacement resolution still runs before scheduling on both backends.
 
-The median unmodded tick took 18.866 ms natively and 25.532 ms as WASM. Native base used 26.1% less elapsed time on the same colony. Both backends advanced to the same ecology digest. Three guest mods added 1.32% median paired overhead to native base and 0.87% to WASM base. The warmed 1,000-record query p95 was 29.688 µs and 27.574 µs respectively. One warmed WASM-base query took 91.277 µs. The six cold first-page queries took 86.524–140.275 µs.
+The median unmodded tick took 18.527 ms natively and 25.378 ms as WASM. Native base used 27.0% less elapsed time on the same colony. Both backends advanced to the same ecology digest. Three guest mods added 3.15% median paired overhead to native base and 1.76% to WASM base. The warmed 1,000-record query p95 was 31.894 µs and 29.982 µs respectively. The maxima were 41.307 and 32.506 µs. The six cold first-page queries took 91.352–111.375 µs.
 
 ## Consequences
 
