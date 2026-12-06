@@ -36,8 +36,11 @@ case "${1:?workflow action required}" in
   ci)
     git branch --force main refs/remotes/origin/main
     warm_rust_toolchain
-    # Serialize Moon tasks and cap nested nextest parallelism inside the 12Gi CI pod
-    # so Cargo tasks reuse target artifacts without lock contention or memory thrashing.
+    # Match hosted_checks.sh memory/linker bounds and serialize Moon tasks inside the
+    # 12Gi CI pod so Cargo tasks reuse target artifacts without lock or RAM thrashing.
+    export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-2}"
+    export CARGO_PROFILE_DEV_DEBUG="${CARGO_PROFILE_DEV_DEBUG:-0}"
+    export CARGO_PROFILE_TEST_DEBUG="${CARGO_PROFILE_TEST_DEBUG:-0}"
     export MOON_CONCURRENCY="${MOON_CONCURRENCY:-1}"
     export NEXTEST_TEST_THREADS="${NEXTEST_TEST_THREADS:-2}"
     export CARGO_INCREMENTAL="${CARGO_INCREMENTAL:-0}"

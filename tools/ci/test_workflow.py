@@ -218,8 +218,10 @@ else:
                 if name == "moon":
                     stub.write_text(
                         '#!/bin/sh\n'
-                        'printf "moon %s MOON_CONCURRENCY=%s NEXTEST_TEST_THREADS=%s CARGO_INCREMENTAL=%s\\n" '
-                        '"$*" "$MOON_CONCURRENCY" "$NEXTEST_TEST_THREADS" "$CARGO_INCREMENTAL" >> "$ORDER_LOG"\n'
+                        'printf "moon %s CARGO_BUILD_JOBS=%s DEV_DEBUG=%s TEST_DEBUG=%s '
+                        'MOON_CONCURRENCY=%s NEXTEST_TEST_THREADS=%s CARGO_INCREMENTAL=%s\\n" '
+                        '"$*" "$CARGO_BUILD_JOBS" "$CARGO_PROFILE_DEV_DEBUG" "$CARGO_PROFILE_TEST_DEBUG" '
+                        '"$MOON_CONCURRENCY" "$NEXTEST_TEST_THREADS" "$CARGO_INCREMENTAL" >> "$ORDER_LOG"\n'
                     )
                 else:
                     stub.write_text(f'#!/bin/sh\nprintf "%s %s\\n" "{name}" "$*" >> "$ORDER_LOG"\n')
@@ -232,7 +234,8 @@ else:
                 order.read_text().splitlines(),
                 [
                     "rustc --version",
-                    "moon run :ci MOON_CONCURRENCY=1 NEXTEST_TEST_THREADS=2 CARGO_INCREMENTAL=0",
+                    "moon run :ci CARGO_BUILD_JOBS=2 DEV_DEBUG=0 TEST_DEBUG=0 "
+                    "MOON_CONCURRENCY=1 NEXTEST_TEST_THREADS=2 CARGO_INCREMENTAL=0",
                 ],
             )
 
