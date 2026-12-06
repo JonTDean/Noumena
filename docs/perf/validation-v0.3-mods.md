@@ -37,14 +37,14 @@ The gate uses nearest-rank p95 over 36 warmed 1,000-row round trips per base bac
 
 ## Release-candidate measurements
 
-The game 0.3.0 release candidate used source `81ed99dfdfbd4c0f6a94f1b43ec6687dfc6596da` and the public authoring tool to rebuild all four components. Forty fresh processes produced 480 measured ticks across paired native and WASM base runs.
+The game 0.3.0 release candidate used source `4f68202f121060d86da0dd3d3ae4ed28b3017301` (`rustc 1.100.1`, `Wasmtime 51.0.1`, Debian Linux 6.12.111, Intel Core i9-7980XE) and the public authoring tool to rebuild all four components. Forty fresh processes produced 480 measured ticks across paired native and WASM base runs. One-minute load was 15.71 at the start and 13.60 at the end; available RAM was approximately 5.19 GiB (`5,440,524 kB`) with 104 kB free swap at the start (`5,251,500 kB` available RAM and 104 kB free swap at the end).
 
-| Base | Median paired overhead | Warm query p95 | Warm maximum | First query by replay |
-| --- | ---: | ---: | ---: | ---: |
-| Native | -0.334% | 34.293 µs | 39.725 µs | 87.091–133.152 µs |
-| WASM | +1.727% | 28.544 µs | 29.524 µs | 94.830–101.842 µs |
+| Base backend | Median control tick | Median three-mod tick | Median paired overhead | Warm query p95 | Warm maximum | First query, cold |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Native | 18.116 ms | 18.854 ms | +4.792% | 29.806 µs | 34.505 µs | 85.925–93.778 µs |
+| WASM | 24.554 ms | 25.038 ms | +2.006% | 26.604 µs | 29.650 µs | 96.531–97.871 µs |
 
-Both backends passed the median overhead limit of 20% and the warm p95 limit of 50 µs. Of 72 individual warmed measurements, 0 exceeded 50 µs. The six cold first-page measurements ranged from 87.091 to 133.152 µs. Native remains the shipped base backend. The raw artifact records each fresh process, its measurements and the hashes of each component, the author CLI, host, cargo locks and base data. Its SHA-256 is `6671d967539db82df0a65ba161d4071b388874b587a2f0e7f60f1b48248f24a7`. [Release-candidate samples](results-v0.3-mods.json)
+Native control used 26.22% less elapsed time than WASM control. All 14 paired slowdowns stayed below 20% (`-3.578%` to `+11.766%` native; `-0.445%` to `+3.980%` WASM). Both backends passed the median overhead limit of 20% and the warm p95 limit of 50 µs. Of 72 individual warmed measurements, 0 exceeded 50 µs. The six cold first-page measurements ranged from 85.925 to 97.871 µs. Every run retained 1,000 pawns, 10,000 animals and 20,000 plants and matched ecology digests `4081d6f1f09fac94` -> `d5ce973e48f5ad35`. Native remains the shipped base backend. The raw artifact records each fresh process, its measurements and the hashes of each component, the author CLI, host, cargo locks and base data. Its SHA-256 is `040b9a58912f258fa5800f6fd9a42f9b5ca11c27c8b6e82807b9665be8ab66fb`. [Release-candidate samples](results-v0.3-mods.json)
 
 ## Pre-version measurements
 

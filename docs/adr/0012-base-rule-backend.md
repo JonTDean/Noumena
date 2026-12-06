@@ -19,4 +19,4 @@ Keep both backend paths covered by equivalence and replacement tests. The produc
 
 The complete workload, raw evidence, source and measurement boundaries accompany this decision. [Performance report](../perf/validation-v0.3-mods.md) · [Decision samples](../perf/v0.3/mods-post-review-qualification.json)
 
-The independent release-candidate rebuild at `81ed99dfdfbd` passed the same native/WASM budgets and retained native as the shipped base. [Final measurements](../perf/validation-v0.3-mods.md#release-candidate-measurements)
+The independent release-candidate rebuild at `4f68202f1210` passed the same native/WASM budgets and retained native as the shipped base. [Final measurements](../perf/validation-v0.3-mods.md#release-candidate-measurements)
