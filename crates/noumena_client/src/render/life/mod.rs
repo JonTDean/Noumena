@@ -66,8 +66,17 @@ impl LifeStore {
         let Some((source, tick, pending)) = &mut self.partial else {
             return;
         };
+        if *tick != page.tick {
+            warn!(
+                serial = page.serial,
+                expected_tick = *tick,
+                received_tick = page.tick,
+                "discarding inconsistent ecology snapshot"
+            );
+            self.partial = None;
+            return;
+        }
         if *source != key
-            || *tick != page.tick
             || pending.len() != page.offset as usize
             || page.occupants.len() > LIFE_PAGE_SIZE
             || (!page.last && page.occupants.len() != LIFE_PAGE_SIZE)

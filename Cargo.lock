@@ -4568,6 +4568,7 @@ dependencies = [
  "noumena_mod_sdk",
  "noumena_server",
  "noumena_sim",
+ "rustix 1.1.6",
  "same-file",
  "serde_json",
  "tar",

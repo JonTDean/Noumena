@@ -165,9 +165,6 @@ impl Host for EngineAdapter {
     fn random(&self, stream: u64, counter: u64) -> HostResult<u64> {
         let (package, system) = (self.invocation.as_ref())
             .ok_or_else(|| HostError::new(FaultCode::Protocol, "no open invocation"))?;
-        if let Some(measurement) = &self.probe {
-            measurement.context();
-        }
         let (seed, tick) = (self.seed, self.tick);
         Ok(deterministic_random(
             seed, package, system, tick, stream, counter,

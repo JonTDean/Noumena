@@ -36,6 +36,16 @@ const MAX_NAME_BYTES: usize = 4 * 32767;
 const MAX_ARCHIVE_BYTES: usize = MAX_PACKAGE_BYTES + MAX_FILES * (MAX_NAME_BYTES + 2048) + 1024;
 
 fn read(path: &Path) -> Result<Package> {
+    #[cfg(unix)]
+    let file = {
+        use rustix::fs::{Mode, OFlags, open};
+        File::from(open(
+            path,
+            OFlags::RDONLY | OFlags::NONBLOCK | OFlags::CLOEXEC,
+            Mode::empty(),
+        )?)
+    };
+    #[cfg(not(unix))]
     let file = File::open(path)?;
     let meta = file.metadata()?;
     if !meta.is_file() || meta.len() > MAX_ARCHIVE_BYTES as u64 {

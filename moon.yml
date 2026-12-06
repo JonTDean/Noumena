@@ -25,7 +25,14 @@ tasks:
 
   test:
     script: 'cargo nextest run --workspace --locked && cargo test --doc --workspace --locked'
-    inputs: ['@group(rust)']
+    inputs: ['@group(rust)', 'content/base/**/*', 'content/examples/**/*', 'crates/noumena_save/tests/**/*.hex']
+
+  mod-budget-test:
+    script: |
+      set -e
+      python3 -B tools/perf/scripts/test_mod_budget.py
+      python3 -B tools/perf/scripts/mod_budget.py docs/perf/results-v0.3-mods.json
+    inputs: ['tools/perf/scripts/*.py', 'tools/perf/guests/**/*', 'docs/perf/results-v0.3-mods.json']
 
   governance:
     command: 'cargo run -q --locked -p noumena_governance -- --workspace .'
@@ -209,7 +216,7 @@ tasks:
       runInCI: false
 
   ci:
-    deps: ['~:fmt', '~:lint', '~:test', '~:governance', '~:deny', '~:reuse', '~:boundary', '~:smoke', '~:lint-infra', '~:ci-parity', '~:ci-backend-test', '~:skill-test', '~:docs-check']
+    deps: ['~:fmt', '~:lint', '~:test', '~:governance', '~:deny', '~:reuse', '~:boundary', '~:smoke', '~:lint-infra', '~:ci-parity', '~:ci-backend-test', '~:skill-test', '~:mod-budget-test', '~:docs-check']
     options:
       runInCI: true
 

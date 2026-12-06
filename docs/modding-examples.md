@@ -33,6 +33,16 @@ ID, position and appearance and selects frame 2 for resting geometry. Draw tint
 uses `0xRRGGBBAA`. A package archive contains only its manifest and declared
 data, assets and compiled components.
 
+## Refresh an existing project
+
+The CLI embeds a matching SDK and WIT snapshot at project creation. To upgrade,
+run the new `noumena-mod new` in a fresh directory, copy its entire `vendor/`
+tree into the existing project in place of the old vendor tree, and compare
+its compiler pin and Cargo manifest with the author project's versions. Preserve
+your mod's source and package manifest. Rebuild and test with the matching host.
+Guests built with the additive plan-footprint import need a host that provides
+it. Updating the CLI executable alone leaves existing vendor files in place.
+
 ## Change the running game
 
 In a development session, change `REST_PERIOD` in the hare source from 4 to 3,
