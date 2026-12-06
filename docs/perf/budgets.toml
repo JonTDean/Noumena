@@ -71,3 +71,6 @@ max_ms = 1.0
 version = "0.2"
 scenario = "ecology-soak"
 min_ticks = 100000
+
+# v0.3 mod acceptance compares paired colonies and actual guest transfers.
+# tools/perf/scripts/mod_budget.py checks the raw evidence and the 20% / 50 µs limits.
