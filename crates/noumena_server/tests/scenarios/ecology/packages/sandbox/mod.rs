@@ -91,8 +91,8 @@ fn package_faults_disable_only_their_system_and_rejected_imports_preserve_live_t
         wat::compile_wat(r#"(component (import "wasi:cli/environment@0.2.0" (instance)))"#);
     fs::write(healthy.join("rule.wasm"), forbidden).unwrap();
     let error = build_configured_server_app(&config)
-        .err()
-        .expect("forbidden import admitted");
+        .map(drop)
+        .expect_err("forbidden import admitted");
     assert!(
         error.contains("wasi:cli/environment") && error.contains("Incompatible"),
         "{error}"
