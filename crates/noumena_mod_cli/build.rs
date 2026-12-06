@@ -25,8 +25,19 @@ fn bundle(source: &Path, dest: &Path, entries: &mut String) {
     } else {
         let name = dest.to_str().unwrap().replace('\\', "/");
         let name = name.strip_suffix(".in").unwrap_or(&name);
-        let source = source.canonicalize().unwrap();
-        writeln!(entries, "({name:?}, include_bytes!({source:?})),").unwrap();
+        if name == "rust-toolchain.toml" {
+            let pin = Path::new("../../rust-toolchain.toml");
+            watch(pin);
+            let pin: Value = toml::from_str(&fs::read_to_string(pin).unwrap()).unwrap();
+            let channel = pin["toolchain"]["channel"].as_str().unwrap();
+            let template = fs::read_to_string(source)
+                .unwrap()
+                .replace("@RUST_CHANNEL@", channel);
+            writeln!(entries, "({name:?}, {template:?}.as_bytes()),").unwrap();
+        } else {
+            let source = source.canonicalize().unwrap();
+            writeln!(entries, "({name:?}, include_bytes!({source:?})),").unwrap();
+        }
     }
 }
 
@@ -78,7 +89,6 @@ fn main() {
         ("../../wit/api", "vendor/wit/api"),
         ("../../LICENSES/MIT.txt", "LICENSES/MIT.txt"),
         ("../../LICENSES/Apache-2.0.txt", "LICENSES/Apache-2.0.txt"),
-        ("../../rust-toolchain.toml", "rust-toolchain.toml"),
     ] {
         bundle(Path::new(source), Path::new(dest), &mut entries);
     }
