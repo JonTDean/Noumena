@@ -1,3 +1,5 @@
+mod output;
+
 use crate::Result;
 use clap::ValueEnum;
 use noumena_mod_host::{
@@ -9,7 +11,6 @@ use std::{
     env,
     ffi::OsStr,
     fs,
-    io::Write,
     path::{Path, PathBuf},
     process::{Command, Stdio},
 };
@@ -28,52 +29,38 @@ pub fn build(project: &Path, requested: Option<World>, guest_manifest: &Path) ->
         (None, None, Some(_)) => World::Client,
         _ => return Err("select a declared --world server or client".into()),
     };
-    let name = match world {
-        World::Server => manifest.server,
-        World::Client => manifest.client,
-    }
-    .ok_or("selected component is missing from package.toml")?;
-    let dest = component_path(project, &name)?;
+    let (name, other) = match world {
+        World::Server => (&manifest.server, &manifest.client),
+        World::Client => (&manifest.client, &manifest.server),
+    };
+    let name = name
+        .as_deref()
+        .ok_or("selected component is missing from package.toml")?;
+    let dest = output::component_path(project, name, &manifest, other.as_deref())?;
     let core = fs::read(compile(&project.join(guest_manifest))?)?;
     let bytes = wit_component::ComponentEncoder::default()
         .module(&core)?
         .validate(true)
         .encode()?;
     let engine = SandboxEngine::new()?;
-    match world {
-        World::Server => {
-            CompiledMod::compile(&engine, &bytes)?;
-        }
-        World::Client => {
-            CompiledClientMod::compile(&engine, &bytes)?;
-        }
-    }
-    let mut temp = tempfile::NamedTempFile::new_in(dest.parent().unwrap())?;
-    temp.write_all(&bytes)?;
-    temp.persist(&dest)?;
+    world.admit(&engine, &bytes)?;
+    output::install(&dest, &bytes, &engine, world)?;
     println!("built {}", dest.display());
     Ok(())
 }
 
-fn component_path(root: &Path, name: &str) -> Result<PathBuf> {
-    if name
-        .split('/')
-        .any(|part| matches!(part, "" | "." | "..") || part.contains(['\\', ':', '\0']))
-    {
-        return Err(format!("invalid component path {name}").into());
-    }
-    let dest = root.join(name);
-    let mut parent = root.to_owned();
-    for part in Path::new(name).parent().unwrap() {
-        parent.push(part);
-        match fs::symlink_metadata(&parent) {
-            Ok(info) if info.is_dir() => (),
-            Ok(_) => return Err(format!("expected directory {}", parent.display()).into()),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => fs::create_dir(&parent)?,
-            Err(e) => return Err(e.into()),
+impl World {
+    fn admit(self, engine: &SandboxEngine, bytes: &[u8]) -> Result<()> {
+        match self {
+            Self::Server => {
+                CompiledMod::compile(engine, bytes)?;
+            }
+            Self::Client => {
+                CompiledClientMod::compile(engine, bytes)?;
+            }
         }
+        Ok(())
     }
-    Ok(dest)
 }
 
 fn compile(manifest: &Path) -> Result<PathBuf> {

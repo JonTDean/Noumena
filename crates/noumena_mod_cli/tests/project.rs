@@ -115,3 +115,60 @@ bindings::export_client!(Presentation with_types_in bindings);
         String::from_utf8_lossy(&result.stderr)
     );
 }
+
+#[test]
+fn build_preserves_author_inputs_and_replaces_a_previous_component() {
+    let temp = tempfile::tempdir().unwrap();
+    let project = temp.path().join("author inputs");
+    assert!(cli("new", &project).status.success());
+    let manifest = project.join("package.toml");
+    let original = fs::read_to_string(&manifest).unwrap();
+    fs::write(project.join("author.wasm"), b"hand-authored input").unwrap();
+    for name in [
+        "package.toml",
+        "creature.toml",
+        "Cargo.toml",
+        "src/lib.rs",
+        "author.wasm",
+    ] {
+        fs::write(&manifest, original.replace("rule.wasm", name)).unwrap();
+        let path = project.join(name);
+        let previous = fs::read(&path).unwrap();
+        let result = cli("build", &project);
+        assert!(
+            !result.status.success(),
+            "build accepted author input {name}"
+        );
+        assert!(fs::read(&path).unwrap() == previous, "changed {name}");
+    }
+
+    fs::write(&manifest, &original).unwrap();
+    assert!(cli("build", &project).status.success());
+    let output = project.join("rule.wasm");
+    let previous = fs::read(&output).unwrap();
+    fs::write(project.join("portrait"), &previous).unwrap();
+    fs::write(
+        &manifest,
+        original
+            .replace("server =", "assets = ['portrait']\nserver =")
+            .replace("rule.wasm", "portrait"),
+    )
+    .unwrap();
+    assert!(
+        !cli("build", &project).status.success(),
+        "overlapping asset accepted"
+    );
+    assert_eq!(fs::read(project.join("portrait")).unwrap(), previous);
+    fs::write(&manifest, &original).unwrap();
+    let source = project.join("src/lib.rs");
+    let changed = fs::read_to_string(&source).unwrap().replace(
+        "host.context()?.tick.to_le_bytes()",
+        "host.context()?.tick.wrapping_add(1).to_le_bytes()",
+    );
+    fs::write(source, changed).unwrap();
+    assert!(cli("build", &project).status.success());
+    assert!(
+        fs::read(output).unwrap() != previous,
+        "old component was retained"
+    );
+}
