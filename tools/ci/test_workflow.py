@@ -222,3 +222,82 @@ else:
                                     cwd=workspace, env=env, capture_output=True, text=True, timeout=20)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(order.read_text().splitlines(), ["rustc --version", "moon run :ci"])
+
+    def test_ci_falls_back_to_writable_rustup_home_when_image_rustup_is_readonly(self):
+        with TemporaryDirectory() as tmp:
+            fixture = Path(tmp)
+            workspace = fixture / "repo"
+            workspace.mkdir()
+            home = fixture / "home"
+            home.mkdir()
+            order = fixture / "order.log"
+            env = {
+                "PATH": f"{fixture}{os.pathsep}{os.environ['PATH']}",
+                "HOME": str(home), "RUSTUP_HOME": "/usr/local/rustup",
+                "GIT_CONFIG_GLOBAL": str(fixture / "gitconfig"), "GIT_CONFIG_NOSYSTEM": "1",
+                "CI_WORKSPACE": str(workspace), "CI_PIPELINE_NUMBER": "181",
+                "CI_PIPELINE_RERUNS": "0", "WORKFLOW_TEST_TOOLS": str(ROOT / "tools/ci"),
+                "ORDER_LOG": str(order),
+            }
+
+            def git(*args):
+                return subprocess.check_output(
+                    ["git", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", *args],
+                    cwd=workspace, env=env, text=True).strip()
+
+            git("init", "-q")
+            (workspace / ".gitignore").write_text("/target/\n")
+            git("add", ".gitignore")
+            git("commit", "-qm", "fixture")
+            head = git("rev-parse", "HEAD")
+            git("update-ref", "refs/remotes/origin/main", head)
+            env["CI_COMMIT_SHA"] = head
+
+            python = fixture / "python3"
+            python.write_text(f"#!{sys.executable}\n" + '''\
+import os, runpy, sys
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.environ["WORKFLOW_TEST_TOOLS"])
+_, _, script, *args = sys.argv
+sys.argv = [script, *args]
+if script == "tools/ci/source.py":
+    runpy.run_path(os.path.join(sys.path[0], "source.py"), run_name="__main__")
+else:
+    raise SystemExit(f"Unexpected Python command: {script}")
+''')
+            python.chmod(0o700)
+            rustc = fixture / "rustc"
+            rustc.write_text(
+                '#!/bin/sh\n'
+                'printf "rustc %s RUSTUP_HOME=%s\\n" "$*" "$RUSTUP_HOME" >> "$ORDER_LOG"\n'
+                'if [ "$RUSTUP_HOME" = "/usr/local/rustup" ]; then exit 1; fi\n'
+            )
+            rustc.chmod(0o700)
+            rustup = fixture / "rustup"
+            rustup.write_text(
+                '#!/bin/sh\n'
+                'printf "rustup %s RUSTUP_HOME=%s\\n" "$*" "$RUSTUP_HOME" >> "$ORDER_LOG"\n'
+                'if [ "$1" = "show" ] && [ "$2" = "active-toolchain" ]; then\n'
+                '  printf "1.100.1-x86_64-unknown-linux-gnu (overridden by rust-toolchain.toml)\\n"\n'
+                'fi\n'
+            )
+            rustup.chmod(0o700)
+            moon = fixture / "moon"
+            moon.write_text('#!/bin/sh\nprintf "moon %s RUSTUP_HOME=%s\\n" "$*" "$RUSTUP_HOME" >> "$ORDER_LOG"\n')
+            moon.chmod(0o700)
+
+            result = subprocess.run(["bash", str(ROOT / "tools/ci/woodpecker.sh"), "ci"],
+                                    cwd=workspace, env=env, capture_output=True, text=True, timeout=20)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            expected_home = str(home / ".rustup")
+            self.assertTrue((home / ".rustup").is_dir())
+            self.assertEqual(
+                order.read_text().splitlines(),
+                [
+                    "rustc --version RUSTUP_HOME=/usr/local/rustup",
+                    f"rustc --version RUSTUP_HOME={expected_home}",
+                    f"rustup show active-toolchain RUSTUP_HOME={expected_home}",
+                    f"rustup default 1.100.1-x86_64-unknown-linux-gnu RUSTUP_HOME={expected_home}",
+                    f"moon run :ci RUSTUP_HOME={expected_home}",
+                ],
+            )
