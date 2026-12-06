@@ -23,11 +23,15 @@ def sample(backend, mods, observed):
 def report():
     rows = [dict(sample(backend, mods, obs), repeat=i) for obs in (False,True)
             for i in range(3 if obs else 7) for backend in ("native","wasm") for mods in (False,True)]
-    hashes = {name:"0"*64 for name in ["base.wasm","census","payroll","herd","native_data","wasm_data","binary","cargo_lock"]}
+    hashes = {name:"0"*64 for name in ["base.wasm","census","payroll","herd","native_data","wasm_data","binary","cargo_lock",
+                                       "cli","census_lock","herd_lock","payroll_lock"]}
     hashes.update(census="1"*64, payroll="2"*64, herd="3"*64)
     trees = {path:"0"*40 for path in ("content/base/rules","crates/noumena_mod_sdk","wit/api","tools/perf/guests")}
     return dict(provenance=dict(source_trees=trees,source="0"*40, compiler="rustc 1", profile="release", features="default",
-                                machine="cpu", load="live", command="run", hashes=hashes), samples=rows)
+                                machine="cpu", cargo="cargo 1", utc="2026-12-05T00:00:00Z",
+                                load="live", load_end="live", command="run", hashes=hashes,
+                                environment=dict(CARGO_BUILD_JOBS="1", CARGO_INCREMENTAL="0",
+                                                 RUSTFLAGS=None, RAYON_NUM_THREADS=None, CARGO_TARGET_DIR="/target")), samples=rows)
 
 
 class ModBudget(unittest.TestCase):
@@ -54,6 +58,54 @@ class ModBudget(unittest.TestCase):
     def test_cold_observations_retain_guest_boundary_evidence(self):
         data = report()
         data["samples"][-1]["cold"]["census"] = None
+        with self.assertRaises(ValueError):
+            validate(data)
+
+    def test_host_response_cannot_stand_in_for_the_full_guest_interval(self):
+        for phase in ("cold", "trace"):
+            data = report()
+            for row in data["samples"]:
+                if row["observed"] and row["mods"]:
+                    for tick in ([row["cold"]] if phase == "cold" else row["trace"]):
+                        census = tick["census"]
+                        census["ns"] = census["host_response_ns"]
+            with self.subTest(phase=phase), self.assertRaises(ValueError):
+                validate(data)
+
+    def test_wrong_final_populations(self):
+        for rows in ("single", "all"):
+            data = report()
+            for row in (data["samples"][:1] if rows == "single" else data["samples"]):
+                row["final_counts"] = [1000, 1, 1]
+            with self.subTest(rows=rows), self.assertRaises(ValueError):
+                validate(data)
+
+    def test_census_cannot_exceed_tick_traffic(self):
+        for phase in ("cold", "trace"):
+            for field in ("calls", "bytes"):
+                data = report()
+                row = data["samples"][-1]
+                tick = row["cold"] if phase == "cold" else row["trace"][0]
+                tick["guest_" + field] = tick["census"][field] - 1
+                with self.subTest(phase=phase, field=field), self.assertRaises(ValueError):
+                    validate(data)
+
+    def test_require_recorded_build_provenance(self):
+        fields = {"environment": report()["provenance"]["environment"],
+                  "hashes": ("cli", "census_lock", "herd_lock", "payroll_lock")}
+        for section, keys in fields.items():
+            for field in keys:
+                data = report()
+                del data["provenance"][section][field]
+                with self.subTest(section=section, field=field), self.assertRaises(ValueError):
+                    validate(data)
+        for field in ("environment", "cargo", "utc", "load_end"):
+            data = report()
+            del data["provenance"][field]
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                validate(data)
+        data = report()
+        data["provenance"]["environment"]["RUSTFLAGS"] = False
         with self.assertRaises(ValueError):
             validate(data)
 

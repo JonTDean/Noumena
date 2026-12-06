@@ -25,14 +25,20 @@ def p95(values):
 
 
 def provenance(info):
-    for key in ("machine", "load", "compiler", "command", "features", "profile"):
+    for key in ("machine", "load", "load_end", "compiler", "cargo", "utc", "command", "features", "profile"):
         require(isinstance(info[key], str) and info[key].strip(), f"missing {key}")
+    environment = info["environment"]
+    require(isinstance(environment, dict), "missing build environment")
+    for key in ("CARGO_BUILD_JOBS", "CARGO_INCREMENTAL", "RUSTFLAGS", "RAYON_NUM_THREADS", "CARGO_TARGET_DIR"):
+        value = environment[key]
+        require(value is None or isinstance(value, str), f"invalid build environment value for {key}")
     require(info["profile"] == "release", "optimized profile required")
     require(re.fullmatch("[0-9a-f]{40}", info["source"]), "missing source revision")
     for path in ("content/base/rules","crates/noumena_mod_sdk","wit/api","tools/perf/guests"):
         require(re.fullmatch("[0-9a-f]{40}",info["source_trees"][path]), "missing source tree")
     hashes = info["hashes"]
-    for key in ("base.wasm","census","herd","payroll","native_data","wasm_data","binary","cargo_lock"):
+    for key in ("base.wasm","census","herd","payroll","native_data","wasm_data","binary","cargo_lock",
+                "cli","census_lock","herd_lock","payroll_lock"):
         require(re.fullmatch("[0-9a-f]{64}", hashes[key]), f"invalid {key} hash")
     require(hashes["native_data"] == hashes["wasm_data"], "different base data")
     require(len({hashes[k] for k in ("census","herd","payroll")}) == 3, "duplicate workloads")
@@ -57,9 +63,13 @@ def check_trace(row, intervals):
             q = w["census"]
             require(q and positive(q["ns"]) and positive(q["invoke_ns"])
                     and q["ns"] <= q["invoke_ns"] <= w["guest_ns"], "missing guest interval")
-            require(0 < q["host_response_ns"] <= q["ns"], "missing host response measurement")
+            require(positive(q["host_response_ns"]) and q["host_response_ns"] < q["ns"],
+                    "missing host response or guest return interval")
             require(positive(q["fuel"]) and positive(q["memory"]), "native timing surrogate")
-            require(q["calls"] == 4 and q["bytes"] >= 20016 + 72 + 32, "missing census transfer")
+            require(positive(q["calls"]) and q["calls"] == 4 and positive(q["bytes"])
+                    and q["bytes"] >= 20016 + 72 + 32, "missing census transfer")
+            require(q["calls"] <= w["guest_calls"] and q["bytes"] <= w["guest_bytes"],
+                    "census transfer exceeds whole-tick guest traffic")
             if index > 0:
                 intervals[row["backend"]].append(q["ns"])
         else:
@@ -82,8 +92,8 @@ def _validate(report):
         backend, mods, observed = row["backend"], row["mods"], row["observed"]
         require(backend in ("native","wasm") and type(mods) is type(observed) is bool, "invalid arm")
         require(row["warmup"] == 4 and row["founders"] == [1000,10000,20000], "incorrect start")
-        require(len(row["final_counts"]) == 3 and row["final_counts"][0] == 1000, "lost pawns")
-        require(all(positive(n) for n in row["final_counts"]), "lost ecology")
+        require(row["final_counts"] == row["founders"] and all(positive(n) for n in row["final_counts"]),
+                "incorrect final populations")
         require(positive(row["setup_ns"]), "missing setup timing")
         for key, values in (("initial_ecology", initial), ("final_ecology", final)):
             require(re.fullmatch("[0-9a-f]{16}",row[key]), "missing ecology digest")
