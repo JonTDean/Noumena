@@ -42,6 +42,38 @@ fn repeated_committed_pages_follow_writes_and_never_expose_another_transaction()
     let committed = |store: &ComponentStore| page(store, &Transaction::new(1));
     let baseline = committed(&store);
     assert_eq!(baseline.1.unwrap().get(), 64);
+
+    // A staged update to the cached page followed by a refused batch poisons only the
+    // transaction. The committed cache must still return its original rows.
+    let mut refused = Transaction::new(1);
+    let held = EntityId::new(1).unwrap();
+    refused
+        .submit(
+            &store,
+            &events,
+            reg,
+            &[Command::Put {
+                entity: held,
+                component: note,
+                payload: b"x",
+            }],
+        )
+        .unwrap();
+    assert_eq!(page(&store, &refused).0[0].1, b"x");
+    assert!(
+        refused
+            .submit(
+                &store,
+                &events,
+                reg,
+                &[Command::Despawn {
+                    entity: EntityId::new(1000).unwrap(),
+                }]
+            )
+            .is_err()
+    );
+    assert!(refused.validate(&store, &events, reg).is_err());
+    assert_eq!(committed(&store), baseline);
     let independent = store.clone();
     let first = EntityId::new(1).unwrap();
     for bytes in [&[99u8][..], &[97, 98]] {

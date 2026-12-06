@@ -51,6 +51,12 @@ class ModBudget(unittest.TestCase):
             with self.subTest(key=key), self.assertRaises(ValueError):
                 validate(data)
 
+    def test_cold_observations_retain_guest_boundary_evidence(self):
+        data = report()
+        data["samples"][-1]["cold"]["census"] = None
+        with self.assertRaises(ValueError):
+            validate(data)
+
     def test_paired_overhead_budget(self):
         data = report()
         for row in data["samples"]:

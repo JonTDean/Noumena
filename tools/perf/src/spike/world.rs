@@ -100,8 +100,10 @@ pub(super) fn receipts(
         let actual: Vec<_> = bytes
             .get(4..)
             .ok_or("missing guest receipt")?
-            .chunks_exact(8)
-            .map(|v| u64::from_le_bytes(v.try_into().unwrap()))
+            .as_chunks::<8>()
+            .0
+            .iter()
+            .map(|v| u64::from_le_bytes(*v))
             .collect();
         if bytes.len() != 36 || actual != expected {
             return Err(

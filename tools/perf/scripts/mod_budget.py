@@ -45,7 +45,8 @@ def check_trace(row, intervals):
     trace = row["trace"]
     require(len(trace) == (MEASURED_TICKS if row["observed"] else 0), "missing invocation trace")
     require((row["cold"] is not None) == row["observed"], "missing cold invocation trace")
-    for w in trace:
+    cold = [row["cold"]] if row["observed"] else []
+    for index, w in enumerate(cold + trace):
         require(w["plans"] == w["runs"] == expected_systems, "incomplete rule schedule")
         require(w["guest_instances"] == instances, "incorrect fresh guest instance count")
         require(type(w["base_visits"]) is int and w["base_visits"] >= 0, "missing query work")
@@ -54,11 +55,13 @@ def check_trace(row, intervals):
             require(positive(w["guest_calls"]) and positive(w["guest_bytes"]), "missing guest traffic")
         if mods:
             q = w["census"]
-            require(q and 0 < q["ns"] <= q["invoke_ns"] <= w["guest_ns"], "missing guest interval")
+            require(q and positive(q["ns"]) and positive(q["invoke_ns"])
+                    and q["ns"] <= q["invoke_ns"] <= w["guest_ns"], "missing guest interval")
             require(0 < q["host_response_ns"] <= q["ns"], "missing host response measurement")
             require(positive(q["fuel"]) and positive(q["memory"]), "native timing surrogate")
-            require(q["calls"] >= 3 and q["bytes"] >= 20016 + 72 + 32, "missing census transfer")
-            intervals[row["backend"]].append(q["ns"])
+            require(q["calls"] == 4 and q["bytes"] >= 20016 + 72 + 32, "missing census transfer")
+            if index > 0:
+                intervals[row["backend"]].append(q["ns"])
         else:
             require(w["census"] is None, "unexpected census")
 
