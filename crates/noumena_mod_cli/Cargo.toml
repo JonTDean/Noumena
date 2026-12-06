@@ -20,6 +20,7 @@ noumena_mod_host = { path = "../noumena_mod_host" }
 serde_json.workspace = true
 wit-component.workspace = true
 tempfile.workspace = true
+tar = { version = "0.4.46", default-features = false }
 
 [build-dependencies]
 toml.workspace = true

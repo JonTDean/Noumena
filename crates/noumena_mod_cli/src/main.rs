@@ -1,12 +1,7 @@
 mod build;
 
 use clap::{Parser, Subcommand};
-use std::{
-    error::Error,
-    fs,
-    path::{Path, PathBuf},
-    process::ExitCode,
-};
+use std::{error::Error, path::PathBuf, process::ExitCode};
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
@@ -34,20 +29,9 @@ enum Action {
     },
 }
 
-fn new(directory: &Path) -> Result<()> {
-    const FILES: &[(&str, &[u8])] = include!(concat!(env!("OUT_DIR"), "/bundle.rs"));
-    fs::create_dir(directory).map_err(|e| format!("create {}: {e}", directory.display()))?;
-    for (name, bytes) in FILES {
-        let path = directory.join(name);
-        fs::create_dir_all(path.parent().unwrap())?;
-        fs::write(path, bytes)?;
-    }
-    Ok(())
-}
-
 fn main() -> ExitCode {
     let result = match Cli::parse().command {
-        Action::New { directory } => new(&directory),
+        Action::New { directory } => noumena_mod_cli::new(&directory),
         Action::Build { directory, world } => build::build(&directory, world),
     };
     match result {
