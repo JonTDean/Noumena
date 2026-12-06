@@ -23,6 +23,10 @@ release_source() {
 case "${1:?workflow action required}" in
   ci)
     git branch --force main refs/remotes/origin/main
+    # Warm rust-toolchain.toml serially before Moon fans out parallel Cargo tasks,
+    # avoiding concurrent rustup download races when a PR updates targets/components
+    # ahead of the pinned CI image digest.
+    rustc --version
     exec moon run :ci
     ;;
   dco)

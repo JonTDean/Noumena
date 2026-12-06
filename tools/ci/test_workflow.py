@@ -172,3 +172,53 @@ else:
     def test_main_image_keeps_the_existing_id(self):
         image, = self.run_workflow("main-image")
         self.assertEqual(image["run"], "158-1-main-image")
+
+    def test_ci_warms_rust_toolchain_serially_before_moon(self):
+        with TemporaryDirectory() as tmp:
+            fixture = Path(tmp)
+            workspace = fixture / "repo"
+            workspace.mkdir()
+            order = fixture / "order.log"
+            env = {
+                "PATH": f"{fixture}{os.pathsep}{os.environ['PATH']}",
+                "GIT_CONFIG_GLOBAL": str(fixture / "gitconfig"), "GIT_CONFIG_NOSYSTEM": "1",
+                "CI_WORKSPACE": str(workspace), "CI_PIPELINE_NUMBER": "180",
+                "CI_PIPELINE_RERUNS": "0", "WORKFLOW_TEST_TOOLS": str(ROOT / "tools/ci"),
+                "ORDER_LOG": str(order),
+            }
+
+            def git(*args):
+                return subprocess.check_output(
+                    ["git", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", *args],
+                    cwd=workspace, env=env, text=True).strip()
+
+            git("init", "-q")
+            (workspace / ".gitignore").write_text("/target/\n")
+            git("add", ".gitignore")
+            git("commit", "-qm", "fixture")
+            head = git("rev-parse", "HEAD")
+            git("update-ref", "refs/remotes/origin/main", head)
+            env["CI_COMMIT_SHA"] = head
+
+            python = fixture / "python3"
+            python.write_text(f"#!{sys.executable}\n" + '''\
+import os, runpy, sys
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.environ["WORKFLOW_TEST_TOOLS"])
+_, _, script, *args = sys.argv
+sys.argv = [script, *args]
+if script == "tools/ci/source.py":
+    runpy.run_path(os.path.join(sys.path[0], "source.py"), run_name="__main__")
+else:
+    raise SystemExit(f"Unexpected Python command: {script}")
+''')
+            python.chmod(0o700)
+            for name in ("rustc", "moon"):
+                stub = fixture / name
+                stub.write_text(f'#!/bin/sh\nprintf "%s %s\\n" "{name}" "$*" >> "$ORDER_LOG"\n')
+                stub.chmod(0o700)
+
+            result = subprocess.run(["bash", str(ROOT / "tools/ci/woodpecker.sh"), "ci"],
+                                    cwd=workspace, env=env, capture_output=True, text=True, timeout=20)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(order.read_text().splitlines(), ["rustc --version", "moon run :ci"])
