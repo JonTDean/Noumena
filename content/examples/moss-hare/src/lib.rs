@@ -1,8 +1,9 @@
 #![forbid(unsafe_code)]
+mod animal_page;
 use noumena_mod_sdk::{
     Chunk, ComponentId, EntityId, FaultCode, Host, HostError, HostResult, MigrationHost, PlanHost,
     Query, Rule,
-    abi::{Command, Records},
+    abi::Command,
     schema::{Activity, Animal, DefinitionKey, DefinitionKind, SpeciesDefinition},
 };
 
@@ -34,12 +35,7 @@ fn next_animal(
         due: None,
         bounds: None,
     })?;
-    let records = Records::decode(&batch.bytes)?;
-    records
-        .iter()
-        .next()
-        .map(|r| Ok((r.entity, Animal::decode(r.payload)?)))
-        .transpose()
+    animal_page::first(&batch.bytes, component)
 }
 
 fn saved_id(state: &[u8]) -> HostResult<EntityId> {

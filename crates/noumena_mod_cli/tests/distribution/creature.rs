@@ -13,6 +13,9 @@ use noumena_sim::{
 };
 use std::fs;
 
+#[path = "../../../../content/examples/moss-hare/src/animal_page.rs"]
+mod animal_page;
+
 const HARE: &str = "example.creature:moss_hare";
 
 #[test]
@@ -22,7 +25,12 @@ fn moss_hare_replays_and_reloads_in_a_replacement_world() {
     let project = project(
         root,
         "moss-hare",
-        &["src/lib.rs", "package.toml", "creature.toml"],
+        &[
+            "src/lib.rs",
+            "src/animal_page.rs",
+            "package.toml",
+            "creature.toml",
+        ],
     );
     let config = ServerConfig {
         seed: 42,
@@ -149,4 +157,40 @@ fn moss_hare_replays_and_reloads_in_a_replacement_world() {
         }
         assert_eq!(status(&mut live).unwrap(), status(&mut resumed).unwrap());
     }
+}
+
+#[test]
+fn moss_hare_checks_query_component_and_schema_even_on_empty_pages() {
+    use noumena_mod_sdk::{
+        ComponentId, EntityId, FaultCode,
+        abi::{Record, encode_records},
+    };
+    let requested = ComponentId(8);
+    let record = Record {
+        entity: EntityId::new(7).unwrap(),
+        payload: &[0; 61],
+    };
+    for rows in [&[record][..], &[][..]] {
+        let matched = encode_records(requested, 1, rows).unwrap();
+        let first = animal_page::first(&matched, requested).unwrap();
+        assert_eq!(first.map(|(id, _)| id), rows.first().map(|r| r.entity));
+        for (component, version) in [(ComponentId(9), 1), (requested, 2)] {
+            let page = encode_records(component, version, rows).unwrap();
+            assert_eq!(
+                animal_page::first(&page, requested).unwrap_err().code,
+                FaultCode::Incompatible
+            );
+        }
+    }
+
+    // A future payload may have a different layout. Its header decides compatibility first.
+    let future = Record {
+        payload: b"future layout",
+        ..record
+    };
+    let page = encode_records(requested, 2, &[future]).unwrap();
+    assert_eq!(
+        animal_page::first(&page, requested).unwrap_err().code,
+        FaultCode::Incompatible
+    );
 }
