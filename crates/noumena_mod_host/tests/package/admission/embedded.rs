@@ -34,14 +34,22 @@ fn archive_package_resolves_against_dependencies_and_rejects_duplicate_identity(
     assert!(
         PackageSet::load(&[])
             .unwrap()
-            .with_package(guest.clone())
+            .with_package(guest.clone(), &[])
             .is_err()
     );
     let base = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content/base");
-    let set = PackageSet::load(&[base])
-        .unwrap()
-        .with_package(guest.clone())
-        .unwrap();
+    let base = PackageSet::load(&[base]).unwrap();
+    let set = base.clone().with_package(guest.clone(), &[]).unwrap();
     assert_eq!(set.package_order(), ["noumena.base", "example.guest"]);
-    assert!(set.with_package(guest).is_err());
+    let external = tempfile::tempdir().unwrap();
+    std::fs::write(external.path().join("package.toml"),
+        "id='example.related'\nversion='1.0.0'\napi={major=0,minor=1}\ndependencies={'example.guest'='*'}\n").unwrap();
+    let all = base
+        .with_package(guest.clone(), &[external.path().to_owned()])
+        .unwrap();
+    assert_eq!(
+        all.package_order(),
+        ["noumena.base", "example.guest", "example.related"]
+    );
+    assert!(set.with_package(guest, &[]).is_err());
 }

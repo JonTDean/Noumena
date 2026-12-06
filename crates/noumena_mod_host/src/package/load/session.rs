@@ -1,4 +1,4 @@
-use super::{PackageError, PackageSet};
+use super::{PackageError, PackageSet, Registry, registry};
 use crate::runtime::RuntimeState;
 use noumena_mod_sdk::abi::MAX_STATE_BYTES;
 use noumena_save::mods;
@@ -7,6 +7,18 @@ use std::collections::BTreeSet;
 use xxhash_rust::xxh3::Xxh3;
 
 impl PackageSet {
+    /// Bind saved names to their original IDs before resolving species and appearance references.
+    /// Additional names take the next available IDs in stable name order.
+    pub fn restore_names(&mut self, names: &[String]) -> Result<(), PackageError> {
+        let records = self
+            .packages
+            .iter()
+            .map(|(id, pkg)| Ok((id.clone(), registry::parse(pkg)?)))
+            .collect::<Result<_, PackageError>>()?;
+        self.registry = Registry::build(&self.packages, records, names)?;
+        Ok(())
+    }
+
     /// Apply persisted world settings to a candidate's public definitions. Package bytes and
     /// content fingerprints remain immutable. The rule's initializer validates effective values.
     pub fn set_profile_parameters(

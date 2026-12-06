@@ -151,13 +151,19 @@ impl PackageSet {
         Self::assemble(candidates)
     }
 
-    /// Add one already admitted archive or directory to a candidate, resolving its references
-    /// against all selected dependencies using the same registry and schedule as directory loads.
-    pub fn with_package(self, package: Package) -> Result<Self, PackageError> {
-        if self.packages.len() >= MAX_PACKAGES {
+    /// Resolve an admitted primary package and all selected directory roots together. A root
+    /// can refer to the primary package or another root regardless of their argument order.
+    pub fn with_package(self, package: Package, roots: &[PathBuf]) -> Result<Self, PackageError> {
+        if roots.len() >= MAX_PACKAGES - self.packages.len() {
             return Err(PackageError::Limit("package count".into()));
         }
-        Self::assemble(self.packages.into_values().chain([package]).map(Ok))
+        Self::assemble(
+            self.packages
+                .into_values()
+                .chain([package])
+                .map(Ok)
+                .chain(roots.iter().map(|path| Package::load(path))),
+        )
     }
 
     fn assemble(
@@ -182,18 +188,6 @@ impl PackageSet {
             systems,
             registry,
         })
-    }
-
-    /// Bind saved names to their original IDs before resolving species and appearance references.
-    /// Additional names take the next available IDs in stable name order.
-    pub fn restore_names(&mut self, names: &[String]) -> Result<(), PackageError> {
-        let records = self
-            .packages
-            .iter()
-            .map(|(id, pkg)| Ok((id.clone(), registry::parse(pkg)?)))
-            .collect::<Result<_, PackageError>>()?;
-        self.registry = Registry::build(&self.packages, records, names)?;
-        Ok(())
     }
 
     /// Dependency-first order with ties broken by package ID.

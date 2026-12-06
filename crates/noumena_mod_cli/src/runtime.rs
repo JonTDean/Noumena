@@ -11,7 +11,7 @@ use noumena_sim::{
 use std::path::PathBuf;
 
 pub fn candidate(package: &Package, dependencies: &[PathBuf]) -> Result<PackageSet> {
-    Ok(base_packages(dependencies)?.with_package(package.clone())?)
+    Ok(base_packages(&[])?.with_package(package.clone(), dependencies)?)
 }
 
 pub fn test(package: &Package, set: PackageSet) -> Result<()> {
