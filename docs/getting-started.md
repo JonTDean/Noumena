@@ -76,6 +76,9 @@ its Cargo manifest relative to the package, such as `--manifest-path ui/Cargo.to
 Pass `--dependency DIRECTORY` for each additional package used by `package` or `test`.
 The embedded base game is available to both commands.
 
+Build a creature that ages in the world and a presentation component that tints resting
+animals by following the [example mod walkthrough](modding-examples.md).
+
 ## Run with mods
 
 Pass `--mod DIRECTORY` once per external package. Each directory contains its own

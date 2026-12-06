@@ -81,3 +81,6 @@ fn project(root: &Path, name: &str, files: &[&str]) -> PathBuf {
 
 #[path = "distribution/creature.rs"]
 mod creature;
+
+#[path = "distribution/presentation.rs"]
+mod presentation;
