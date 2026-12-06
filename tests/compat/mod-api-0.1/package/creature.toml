@@ -1,0 +1,6 @@
+[[definitions]]
+id = "example.creature:moss_hare"
+kind = "species"
+component = "noumena.base:animal"
+appearance = "noumena.base:meadow_grazer_appearance"
+profile = { name = "example.creature:moss_hare", parameters = {} }
