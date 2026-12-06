@@ -3,7 +3,7 @@ mod guards;
 mod inputs;
 mod limits;
 
-use crate::fixtures::{STUB_ENTRYPOINTS, TestHost, compile_wat, server_wat};
+use crate::fixtures::{STUB_ENTRYPOINTS, TestHost, compile_wat, faults, server_wat};
 use noumena_mod_host::runtime::{CompiledMod, HostSlot, InvocationMeta, SandboxEngine};
 use noumena_mod_sdk::FaultCode;
 
@@ -18,19 +18,7 @@ pub(super) fn meta() -> InvocationMeta<'static> {
 #[test]
 fn infinite_loop_traps_with_deterministic_fuel_and_watchdog_is_distinct() {
     let engine = SandboxEngine::new().expect("sandbox engine");
-    let loop_wasm = server_wat(
-        "",
-        "",
-        "",
-        "",
-        &format!(
-            "{STUB_ENTRYPOINTS}
-            (func (export \"run\") (param i32 i32 i32 i32) (result i32)
-              (loop $inf (br $inf))
-              (i32.const 0))"
-        ),
-        None,
-    );
+    let loop_wasm = faults::looping();
     let compiled = CompiledMod::compile(&engine, &loop_wasm).expect("compile loop mod");
     let mut slot = HostSlot::new(TestHost::with_population(4));
 
@@ -55,20 +43,7 @@ fn infinite_loop_traps_with_deterministic_fuel_and_watchdog_is_distinct() {
 #[test]
 fn rejects_single_and_multi_memory_growth_above_64_mib() {
     let engine = SandboxEngine::new().expect("sandbox engine");
-    let single_mem = server_wat(
-        "",
-        "",
-        "",
-        "",
-        &format!(
-            "{STUB_ENTRYPOINTS}
-            (func (export \"run\") (param i32 i32 i32 i32) (result i32)
-              (if (i32.eq (memory.grow (i32.const 1025)) (i32.const -1))
-                (then unreachable))
-              (call $pub_state (i32.const 0) (i32.const 0)))"
-        ),
-        None,
-    );
+    let single_mem = faults::memory_growth();
     let compiled_single = CompiledMod::compile(&engine, &single_mem).expect("compile single mem");
     let mut slot = HostSlot::new(TestHost::with_population(2));
     let err = compiled_single
@@ -105,17 +80,7 @@ fn rejects_single_and_multi_memory_growth_above_64_mib() {
 #[test]
 fn panic_trap_leaves_second_mod_running_and_rejects_forbidden_imports() {
     let engine = SandboxEngine::new().expect("sandbox engine");
-    let trap_wasm = server_wat(
-        "",
-        "",
-        "",
-        "",
-        &format!(
-            "{STUB_ENTRYPOINTS}
-            (func (export \"run\") (param i32 i32 i32 i32) (result i32) unreachable)"
-        ),
-        None,
-    );
+    let trap_wasm = faults::trap();
     let ok_wasm = server_wat(
         "",
         "",

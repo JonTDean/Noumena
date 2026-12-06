@@ -8,6 +8,7 @@ mod admission;
 mod candidate;
 mod guest;
 mod resume;
+mod sandbox;
 #[allow(dead_code)]
 #[path = "../../../../../noumena_mod_host/tests/runtime/fixtures/wat.rs"]
 mod wat;

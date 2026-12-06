@@ -84,3 +84,6 @@ mod creature;
 
 #[path = "distribution/presentation.rs"]
 mod presentation;
+
+#[path = "distribution/rust_panic.rs"]
+mod rust_panic;

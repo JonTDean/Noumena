@@ -1,3 +1,4 @@
+pub mod faults;
 pub mod packages;
 pub mod store;
 mod wat;
