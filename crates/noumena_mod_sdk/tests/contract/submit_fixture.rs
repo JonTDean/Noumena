@@ -43,6 +43,11 @@ impl Rule for SubmitContract {
         Ok(vec![])
     }
     fn run(&self, host: &mut dyn Host, system: &str, state: &[u8]) -> HostResult<Vec<u8>> {
+        if system.ends_with(":state_ceiling") {
+            let size = noumena_mod_sdk::abi::MAX_STATE_BYTES;
+            leave_bytes(host, system, state, size)?;
+            return Ok(vec![0xa5; size]);
+        }
         if system.ends_with(":oversized_state") {
             leave_bytes(host, system, state, 20)?;
             return Ok(vec![0; noumena_mod_sdk::abi::MAX_STATE_BYTES + 1]);
