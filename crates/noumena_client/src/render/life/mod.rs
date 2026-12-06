@@ -164,3 +164,6 @@ impl LifeStore {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

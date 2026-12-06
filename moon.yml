@@ -9,6 +9,7 @@ fileGroups:
     - 'rust-toolchain.toml'
     # Cargo embeds these authoring sources in the installed mod tool.
     - 'crates/noumena_mod_sdk/src/**/*'
+    - 'content/base/**/*'
     - 'content/mod-template/**/*'
     - 'wit/api/**/*'
     - 'LICENSES/Apache-2.0.txt'
@@ -25,7 +26,7 @@ tasks:
 
   test:
     script: 'cargo nextest run --workspace --locked && cargo test --doc --workspace --locked'
-    inputs: ['@group(rust)', 'content/base/**/*', 'content/examples/**/*', 'crates/noumena_save/tests/**/*.hex']
+    inputs: ['@group(rust)', 'content/examples/**/*', 'crates/noumena_save/tests/**/*.hex', 'crates/noumena_client/tests/render/creature/input.wat', 'docs/perf/budgets.toml', 'docs/perf/results-v0.2.json']
 
   mod-budget-test:
     script: |

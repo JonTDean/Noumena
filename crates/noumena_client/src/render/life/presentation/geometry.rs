@@ -79,6 +79,7 @@ impl Presentation {
                     if frame == 2 {
                         bottom = quad.resting_bottom.unwrap_or(bottom);
                     }
+                    let (top, bottom) = (top.min(bottom), top.max(bottom));
                     let rgba = std::array::from_fn(|i| {
                         ((u16::from(quad.rgba[i]) * u16::from(tint[i]) + 127) / 255) as u8
                     });

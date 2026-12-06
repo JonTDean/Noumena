@@ -111,3 +111,22 @@ fn deep_archive_names_share_only_complete_keys_and_collisions_ignore_input_order
         assert!(super::extraction_paths(names.into_iter()).is_err());
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn rejects_unix_fifo_without_blocking() {
+    let temp = tempfile::tempdir().unwrap();
+    let fifo = temp.path().join("mod.tar");
+    let status = std::process::Command::new("mkfifo")
+        .arg(&fifo)
+        .status()
+        .unwrap();
+    assert!(status.success(), "mkfifo failed");
+    let dest = temp.path().join("installed");
+    let err = unpack(&fifo, &dest).unwrap_err();
+    assert!(
+        err.to_string().contains("invalid mod archive"),
+        "unexpected error: {err}"
+    );
+    assert!(!dest.exists());
+}

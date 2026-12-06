@@ -50,7 +50,34 @@ impl Quad {
             .all(|n| (0.0..=1.0).contains(&n))
             && left < right
             && top < bottom
+            // Non-zero vertical extent for frame 1/2 overrides; inverted endpoints
+            // (such as shipped meadow_grass.toml's v0.2 parity depleted_top = 0.66 > 0.64)
+            // are normalized to positive-winding quads by the client renderer.
             && self.depleted_top != Some(bottom)
             && self.resting_bottom != Some(top)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Quad;
+
+    fn quad(depleted_top: Option<f32>, resting_bottom: Option<f32>) -> Quad {
+        Quad {
+            bounds: [0.19, 0.25, 0.34, 0.64],
+            rgba: [164, 192, 68, 255],
+            depleted_top,
+            resting_bottom,
+        }
+    }
+
+    #[test]
+    fn quad_valid_rejects_degenerate_frames_and_admits_v02_grass_bounds() {
+        assert!(quad(None, None).valid());
+        assert!(quad(Some(0.54), Some(0.5)).valid());
+        // Matches shipped content/base/assets/meadow_grass.toml v0.2 parity.
+        assert!(quad(Some(0.66), None).valid());
+        assert!(!quad(Some(0.64), None).valid());
+        assert!(!quad(None, Some(0.25)).valid());
     }
 }
