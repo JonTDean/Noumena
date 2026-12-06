@@ -2,14 +2,14 @@
 use crate::Result;
 use noumena_mod_host::package::{MAX_FILES, MAX_PACKAGE_BYTES, Package};
 use std::{
-    collections::BTreeSet,
+    borrow::Cow,
     fs::{self, File},
     io::{Read, Write},
-    path::{Path, PathBuf},
+    path::Path,
 };
 
 pub fn write(package: &Package, output: &Path) -> Result<()> {
-    extraction_paths(package)?;
+    extraction_paths(package.files().map(|(path, _)| path))?;
     let parent = output
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
@@ -81,37 +81,39 @@ fn read(path: &Path) -> Result<Package> {
         .map(|(n, b)| (n.as_str(), b.as_slice()))
         .collect();
     let package = Package::from_embedded(&refs)?;
-    extraction_paths(&package)?;
+    extraction_paths(package.files().map(|(path, _)| path))?;
     Ok(package)
 }
 
-fn extraction_paths(package: &Package) -> Result<()> {
-    let mut files = BTreeSet::new();
-    let mut directories = BTreeSet::new();
-    for (path, _) in package.files() {
+// Sorting by components places a file immediately before its first descendant.
+// Each complete normalized name is indexed once regardless of its nesting depth.
+fn archive_paths<'a>(paths: impl Iterator<Item = &'a str>) -> Result<Vec<Cow<'a, str>>> {
+    let mut names = Vec::new();
+    for path in paths {
         if path.len() > MAX_NAME_BYTES {
             return Err("archive name exceeds the maximum length".into());
         }
-        let mut prefix = PathBuf::new();
-        let mut parts = path.split('/').peekable();
-        while let Some(part) = parts.next() {
-            #[cfg(windows)]
-            if !windows_filename(part) {
-                return Err(format!("invalid Windows archive path {path}").into());
-            }
-            if cfg!(any(windows, target_os = "macos")) {
-                prefix.push(part.to_lowercase());
-            } else {
-                prefix.push(part);
-            }
-            if files.contains(&prefix) {
-                return Err(format!("archive path collision {path}").into());
-            }
-            if parts.peek().is_some() {
-                directories.insert(prefix.clone());
-            } else if directories.contains(&prefix) || !files.insert(prefix.clone()) {
-                return Err(format!("archive path collision {path}").into());
-            }
+        #[cfg(windows)]
+        if !path.split('/').all(windows_filename) {
+            return Err(format!("invalid Windows archive path {path}").into());
+        }
+        names.push(if cfg!(any(windows, target_os = "macos")) {
+            Cow::Owned(path.to_lowercase())
+        } else {
+            Cow::Borrowed(path)
+        });
+    }
+    names.sort_unstable_by(|a, b| a.split('/').cmp(b.split('/')));
+    Ok(names)
+}
+
+fn extraction_paths<'a>(paths: impl Iterator<Item = &'a str>) -> Result<()> {
+    let names = archive_paths(paths)?;
+    for pair in names.windows(2) {
+        if let Some(suffix) = pair[1].strip_prefix(pair[0].as_ref())
+            && (suffix.is_empty() || suffix.starts_with('/'))
+        {
+            return Err(format!("archive path collision {}", pair[0]).into());
         }
     }
     Ok(())

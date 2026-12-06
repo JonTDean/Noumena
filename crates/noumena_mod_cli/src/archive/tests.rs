@@ -88,3 +88,26 @@ fn long_utf8_names_round_trip_through_tar_and_the_directory_loader() {
     assert_eq!(installed.fingerprint(), package.fingerprint());
     assert_eq!(installed.file(&asset), Some(b"portrait".as_slice()));
 }
+
+#[test]
+fn deep_archive_names_share_only_complete_keys_and_collisions_ignore_input_order() {
+    let base = "q/".repeat(64);
+    let parent = format!("{base}asset");
+    let child = format!("{parent}/child");
+    // Raw string sorting inserts this sibling between the parent and child.
+    let sibling = format!("{parent}-extra");
+    let leaf = format!("{base}unrelated");
+    let names = [leaf.as_str(), sibling.as_str(), child.as_str()];
+    let sorted = super::archive_paths(names.into_iter()).unwrap();
+    assert_eq!(sorted.len(), names.len());
+    assert_eq!(
+        sorted.iter().map(|path| path.len()).sum::<usize>(),
+        names.iter().map(|path| path.len()).sum::<usize>()
+    );
+    for names in [
+        [parent.as_str(), sibling.as_str(), child.as_str()],
+        [child.as_str(), sibling.as_str(), parent.as_str()],
+    ] {
+        assert!(super::extraction_paths(names.into_iter()).is_err());
+    }
+}
