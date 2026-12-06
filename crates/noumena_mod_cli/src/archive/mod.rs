@@ -9,6 +9,7 @@ use std::{
 };
 
 pub fn write(package: &Package, output: &Path) -> Result<()> {
+    extraction_paths(package)?;
     let parent = output
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
@@ -88,6 +89,9 @@ fn extraction_paths(package: &Package) -> Result<()> {
     let mut files = BTreeSet::new();
     let mut directories = BTreeSet::new();
     for (path, _) in package.files() {
+        if path.len() > MAX_NAME_BYTES {
+            return Err("archive name exceeds the maximum length".into());
+        }
         let mut prefix = PathBuf::new();
         let mut parts = path.split('/').peekable();
         while let Some(part) = parts.next() {

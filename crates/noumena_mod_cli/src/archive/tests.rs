@@ -69,3 +69,22 @@ fn rejects_file_limit_and_declared_data_size_before_writing() {
     );
     refuses(temp.path(), tar);
 }
+
+#[test]
+fn long_utf8_names_round_trip_through_tar_and_the_directory_loader() {
+    let root = tempfile::tempdir().unwrap();
+    let asset = format!("portraits/{}.toml", "é".repeat(60));
+    let manifest = format!(
+        "id='example.test'\nversion='0.1.0'\napi={{major=0,minor=1}}\nassets=['{asset}']\n"
+    );
+    let package = noumena_mod_host::package::Package::from_embedded(&[
+        ("package.toml", manifest.as_bytes()),
+        (&asset, b"portrait"),
+    ])
+    .unwrap();
+    let archive = root.path().join("guest.tar");
+    super::write(&package, &archive).unwrap();
+    let installed = unpack(&archive, &root.path().join("installed")).unwrap();
+    assert_eq!(installed.fingerprint(), package.fingerprint());
+    assert_eq!(installed.file(&asset), Some(b"portrait".as_slice()));
+}
