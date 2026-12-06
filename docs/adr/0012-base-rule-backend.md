@@ -17,4 +17,6 @@ The median unmodded tick took 18.527 ms natively and 25.378 ms as WASM. Native b
 
 Keep both backend paths covered by equivalence and replacement tests. The production replacement scenario suppresses the selected original phase and exercises the remaining base phase. External guests keep their fresh-instance sandbox and deterministic limits. Native base execution avoids its own per-invocation store and instance setup. The measured scope is a fresh ambient colony through tick 16. Longer runs, other hardware and other mod workloads can produce different ratios.
 
-The complete workload, raw evidence, source and measurement boundaries accompany this decision. [Performance report](../perf/validation-v0.3-mods.md) · [Raw samples](../perf/results-v0.3-mods.json)
+The complete workload, raw evidence, source and measurement boundaries accompany this decision. [Performance report](../perf/validation-v0.3-mods.md) · [Decision samples](../perf/v0.3/mods-post-review-qualification.json)
+
+The independent release-candidate rebuild at `81ed99dfdfbd` passed the same native/WASM budgets and retained native as the shipped base. [Final measurements](../perf/validation-v0.3-mods.md#release-candidate-measurements)

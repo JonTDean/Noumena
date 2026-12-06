@@ -35,7 +35,18 @@ Three additional instrumented replays per arm capture individual transfer measur
 
 The gate uses nearest-rank p95 over 36 warmed 1,000-row round trips per base backend. Each frame has 20,016 bytes, with 16 header bytes and 1,000 records of 8-byte ID, 4-byte length and 8-byte balance. Invocation traffic also charges context calls, query arguments, state and publication. The first tick of each instrumented run records the cold page separately. One session-wide derived cache retains up to 64 KiB of frame bytes and at most 4,096 ID/offset pairs. A same-width committed overwrite patches its bytes. Inserts, removals and width changes affecting the page invalidate it. Transactions with staged commands bypass the cache. Every call still transfers the frame into the fresh guest.
 
-## Measurements
+## Release-candidate measurements
+
+The game 0.3.0 release candidate used source `81ed99dfdfbd4c0f6a94f1b43ec6687dfc6596da` and the public authoring tool to rebuild all four components. Forty fresh processes produced 480 measured ticks across paired native and WASM base runs.
+
+| Base | Median paired overhead | Warm query p95 | Warm maximum | First query by replay |
+| --- | ---: | ---: | ---: | ---: |
+| Native | -0.334% | 34.293 µs | 39.725 µs | 87.091–133.152 µs |
+| WASM | +1.727% | 28.544 µs | 29.524 µs | 94.830–101.842 µs |
+
+Both backends passed the median overhead limit of 20% and the warm p95 limit of 50 µs. Of 72 individual warmed measurements, 0 exceeded 50 µs. The six cold first-page measurements ranged from 87.091 to 133.152 µs. Native remains the shipped base backend. The raw artifact records each fresh process, its measurements and the hashes of each component, the author CLI, host, cargo locks and base data. Its SHA-256 is `6671d967539db82df0a65ba161d4071b388874b587a2f0e7f60f1b48248f24a7`. [Release-candidate samples](results-v0.3-mods.json)
+
+## Pre-version measurements
 
 Source `142226a36cd310d0e9a6b6afcfaeb3bb02d0d039` used rustc 1.100.1 and Wasmtime 51.0.1 on Debian Linux 6.12.111, Intel Core i9-7980XE. One-minute load was 18.82 at the start and 16.92 at the end. The workstation had approximately 3.4 GiB available RAM and 32 KiB free swap at the start.
 
@@ -50,8 +61,8 @@ The median census invocation, including fresh-instance setup, took 143.077 µs w
 
 Every run started at ecology digest `4081d6f1f09fac94`, ended at `d5ce973e48f5ad35`, and retained all three populations. At tick 16 census saved 500,515, herd saved 1,350,485, and payroll left the first pawn’s balance at 17. Each warm census invocation used 88,721 fuel and 1,179,648 bytes of linear memory and charged 20,225 bytes across four host calls. Native query inspection ranged from 30,870 to 33,450 index entries and committed records per tick. The sparse regression covers empty and one-record deadline and chunk selections at a maximum of two inspections out of 1,024 records. Broad unfiltered reads still inspect their records.
 
-The raw file includes all 480 measured tick durations from 40 processes, with instrumented observations clearly marked. [Raw samples](results-v0.3-mods.json) · [Backend decision](../adr/0012-base-rule-backend.md)
+The raw file includes all 480 measured tick durations from 40 processes, with instrumented observations clearly marked. [Pre-version samples](v0.3/mods-post-review-qualification.json) · [Backend decision](../adr/0012-base-rule-backend.md)
 
 Two earlier 40-process qualifications retain their original bytes and pass the current validator. At `4e99fb2`, warm p95 was 28.130 and 24.019 µs with zero warm exceedances. At `969df28`, warm p95 was 29.688 and 27.574 µs. One WASM-base warm observation reached 91.277 µs, including a 75.209 µs host-response prefix. The complete SDK record header still takes the fast path in the current run, and truncated input now preserves the public fault-code order. All four rebuilt components, the benchmark host and CLI have different hashes from the pre-review run. The guest and workspace lockfiles and both copies of the base data match across the runs. [First qualification](v0.3/mods-first-qualification.json) · [Pre-review qualification](v0.3/mods-pre-review-qualification.json)
 
-These measurements qualify the recorded pre-version source on this machine. Task 13 owns final source/version reconciliation and artifact qualification. Merge, hosted CI and publication remain pending.
+The pre-version measurements above qualify their recorded revisions. The release-candidate measurements use the 0.3.0 source. Hosted acceptance and publication remain pending.
