@@ -5,6 +5,7 @@ pub struct EntityId(u64);
 impl EntityId {
     /// Exclusive lower bound for the first page. Never an issued identity.
     pub const START: Self = Self(0);
+    #[inline]
     pub fn new(raw: u64) -> HostResult<Self> {
         if raw == 0 {
             Err(HostError::new(FaultCode::InvalidId, "zero entity identity"))

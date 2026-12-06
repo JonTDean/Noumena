@@ -15,6 +15,7 @@ impl<'a> Reader<'a> {
         }
         Ok(r)
     }
+    #[inline]
     pub fn take(&mut self, n: usize) -> HostResult<&'a [u8]> {
         let (part, rest) = self
             .0

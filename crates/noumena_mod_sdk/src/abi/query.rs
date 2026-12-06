@@ -6,10 +6,15 @@ pub struct Record<'a> {
     pub payload: &'a [u8],
 }
 
+#[inline]
 fn record<'a>(r: &mut Reader<'a>) -> HostResult<Record<'a>> {
+    // ID and length are adjacent in NQ01. Check their combined header once.
+    let header = r.take(12)?;
+    let id = u64::from_le_bytes(header[..8].try_into().expect("eight-byte ID"));
+    let size = u32::from_le_bytes(header[8..].try_into().expect("four-byte length"));
     Ok(Record {
-        entity: r.id()?,
-        payload: r.payload()?,
+        entity: EntityId::new(id)?,
+        payload: r.take(size as usize)?,
     })
 }
 
@@ -44,6 +49,7 @@ impl<'a> Records<'a> {
             body,
         })
     }
+    #[inline]
     pub fn iter(&self) -> impl ExactSizeIterator<Item = Record<'a>> {
         let mut r = self.body;
         (0..self.count).map(move |_| record(&mut r).expect("validated record frame"))
