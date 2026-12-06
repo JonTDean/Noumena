@@ -7,6 +7,12 @@ fileGroups:
     - '**/Cargo.toml'
     - 'Cargo.lock'
     - 'rust-toolchain.toml'
+    # Cargo embeds these authoring sources in the installed mod tool.
+    - 'crates/noumena_mod_sdk/src/**/*'
+    - 'content/mod-template/**/*'
+    - 'wit/api/**/*'
+    - 'LICENSES/Apache-2.0.txt'
+    - 'LICENSES/MIT.txt'
 
 tasks:
   fmt:
@@ -195,6 +201,7 @@ tasks:
   # and uv and kubectl come from the system.
   setup:
     script: |
+      rustup target add wasm32-unknown-unknown
       xargs cargo install --locked < tools/cargo-tools.txt
       tools/install-linters.sh
     options:

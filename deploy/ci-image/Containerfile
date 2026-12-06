@@ -25,9 +25,11 @@ WORKDIR /tmp/toolchain
 COPY rust-toolchain.toml ./
 RUN cargo --version \
     && rustup default "$(rustup show active-toolchain | cut -d' ' -f1)" \
+    && rustup target add wasm32-unknown-unknown \
     && rustup component add llvm-tools-preview
 WORKDIR /
 # The same pinned list `moon run root:setup` and the GitHub workflows install from.
+ARG CARGO_BUILD_JOBS
 COPY tools/cargo-tools.txt /tmp/cargo-tools.txt
 RUN rm -rf /tmp/toolchain \
     && xargs cargo install --locked < /tmp/cargo-tools.txt \
