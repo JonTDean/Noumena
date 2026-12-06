@@ -4495,7 +4495,7 @@ checksum = "61807f77802ff30975e01f4f071c8ba10c022052f98b3294119f3e615d13e5be"
 
 [[package]]
 name = "noumena_base_rules"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "noumena_mod_sdk",
  "postcard",
@@ -4506,7 +4506,7 @@ dependencies = [
 
 [[package]]
 name = "noumena_client"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "bevy",
  "clap",
@@ -4527,7 +4527,7 @@ dependencies = [
 
 [[package]]
 name = "noumena_core"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "bevy_ecs",
  "proptest",
@@ -4538,7 +4538,7 @@ dependencies = [
 
 [[package]]
 name = "noumena_governance"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "assert_cmd",
  "clap",
@@ -4548,7 +4548,7 @@ dependencies = [
 
 [[package]]
 name = "noumena_liquid"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "bevy_app",
  "bevy_ecs",
@@ -4561,7 +4561,7 @@ dependencies = [
 
 [[package]]
 name = "noumena_mod_cli"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "clap",
  "noumena_mod_host",
@@ -4580,7 +4580,7 @@ dependencies = [
 
 [[package]]
 name = "noumena_mod_host"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "noumena_mod_sdk",
  "noumena_save",
@@ -4600,7 +4600,7 @@ dependencies = [
 
 [[package]]
 name = "noumena_mod_sdk"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "wit-bindgen",
  "wit-parser 0.263.0",
@@ -4608,7 +4608,7 @@ dependencies = [
 
 [[package]]
 name = "noumena_navigation"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "bevy_math",
  "noumena_save",
@@ -4618,7 +4618,7 @@ dependencies = [
 
 [[package]]
 name = "noumena_perf"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "bevy_app",
  "bevy_ecs",
@@ -4640,7 +4640,7 @@ dependencies = [
 
 [[package]]
 name = "noumena_release"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "clap",
  "semver",
@@ -4650,7 +4650,7 @@ dependencies = [
 
 [[package]]
 name = "noumena_save"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "criterion",
  "insta",
@@ -4662,7 +4662,7 @@ dependencies = [
 
 [[package]]
 name = "noumena_server"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "assert_cmd",
  "bevy_app",
@@ -4689,7 +4689,7 @@ dependencies = [
 
 [[package]]
 name = "noumena_sim"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "bevy_app",
  "bevy_ecs",
@@ -4714,7 +4714,7 @@ dependencies = [
 
 [[package]]
 name = "noumena_world"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "bevy_ecs",
  "bevy_math",
