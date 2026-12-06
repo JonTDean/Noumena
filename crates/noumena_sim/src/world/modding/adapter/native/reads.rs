@@ -10,7 +10,7 @@ use noumena_mod_sdk::{
     abi::{Record, encode_records},
     schema::{Activity, Animal, Plant, SchemaKind},
 };
-use std::ops::Bound::{Excluded, Unbounded};
+mod index;
 
 /// A record found: its ID and payload.
 type Found = (LifeId, HostResult<Vec<u8>>);
@@ -22,6 +22,7 @@ pub(in super::super) fn query(
     staged: Option<&Transaction>,
     registry: &Registry,
     query: Query,
+    visits: Option<&std::cell::Cell<usize>>,
 ) -> HostResult<Batch> {
     query.validate()?;
     let unknown = || HostError::new(FaultCode::InvalidId, "unknown component");
@@ -32,19 +33,23 @@ pub(in super::super) fn query(
         let due = query.due.is_none_or(|due| next_update <= due);
         due && query.bounds.is_none_or(|bounds| bounds.contains(position))
     };
-    let wanted =
-        |species, position, next_update| bound(species) && filters(coord(position), next_update);
+    let wanted = |species, position, next_update| {
+        if let Some(counter) = visits {
+            counter.set(counter.get() + 1);
+        }
+        bound(species) && filters(coord(position), next_update)
+    };
     let (after, limit) = (query.after.get(), query.limit as usize);
-    let range = (Excluded(after), Unbounded);
+    let ids = ecology.and_then(|e| index::select(e, schema.kind, query, visits));
     let committed: Box<dyn Iterator<Item = Found>> = match (ecology, schema.kind) {
         (None, _) => Box::new(std::iter::empty()),
         (Some(ecology), SchemaKind::Plant) => Box::new(
-            (ecology.plants().range(range))
+            index::records(ecology.plants(), after, ids)
                 .filter(|(_, p)| wanted(p.species, p.position, p.next_update))
                 .map(|(&id, p)| (id, Ok(plant_record(p).to_vec()))),
         ),
         (Some(ecology), _) => Box::new(
-            (ecology.animals().range(range))
+            index::records(ecology.animals(), after, ids)
                 .filter(|(_, a)| wanted(a.species, a.position, a.next_update))
                 .map(|(&id, a)| (id, animal_record(a).map(|record| record.to_vec()))),
         ),
@@ -153,3 +158,6 @@ pub(super) fn coord(position: IVec3) -> Coord {
 pub(super) fn entity(id: LifeId) -> HostResult<EntityId> {
     EntityId::new(id)
 }
+
+#[cfg(test)]
+mod tests;

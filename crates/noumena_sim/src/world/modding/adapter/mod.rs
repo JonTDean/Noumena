@@ -94,6 +94,9 @@ impl EngineAdapter {
 
 impl PlanHost for EngineAdapter {
     fn context(&self) -> HostResult<Context> {
+        if let Some(measurement) = &self.probe {
+            measurement.context();
+        }
         let (seed, tick) = (self.seed, self.tick);
         Ok(Context { seed, tick })
     }
@@ -115,12 +118,17 @@ impl PlanHost for EngineAdapter {
         let (store, registry) = (&self.storage.components, self.packages.registry());
         if store.is_native(query.component) {
             let (ecology, staged) = (self.ecology.as_ref(), self.staged.as_ref());
-            return native::reads::query(ecology, staged, registry, query);
+            let visits = self.probe.as_ref().map(|probe| &probe.visits);
+            return native::reads::query(ecology, staged, registry, query, visits);
         }
-        match &self.staged {
+        let batch = match &self.staged {
             Some(txn) => txn.query(store, registry, query),
             None => store.query(registry, query),
+        }?;
+        if let Some(measurement) = &self.probe {
+            measurement.queried();
         }
+        Ok(batch)
     }
 }
 
@@ -157,6 +165,9 @@ impl Host for EngineAdapter {
     fn random(&self, stream: u64, counter: u64) -> HostResult<u64> {
         let (package, system) = (self.invocation.as_ref())
             .ok_or_else(|| HostError::new(FaultCode::Protocol, "no open invocation"))?;
+        if let Some(measurement) = &self.probe {
+            measurement.context();
+        }
         let (seed, tick) = (self.seed, self.tick);
         Ok(deterministic_random(
             seed, package, system, tick, stream, counter,

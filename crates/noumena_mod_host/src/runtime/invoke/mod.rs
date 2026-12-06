@@ -141,6 +141,9 @@ impl<H: InvocationHost + 'static> PreparedMod<H> {
             }
         };
         let data = guard.store_mut().data_mut();
+        if let Some(host) = &data.host {
+            host.instance_ready();
+        }
         if let Some(fault) = data.latched_fault.take() {
             guard.finish();
             return Err(meta.host_fault(fault));

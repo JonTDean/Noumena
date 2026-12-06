@@ -153,6 +153,13 @@ impl EcologyState {
         self.herd.index.near(position, radius)
     }
 
+    pub(crate) fn due_animal_ids(&self, through: u64) -> impl Iterator<Item = LifeId> + '_ {
+        self.herd
+            .due
+            .range(..=(through, LifeId::MAX))
+            .map(|&(_, id)| id)
+    }
+
     /// The animals' spatial buckets.
     pub(crate) fn animal_buckets(&self) -> &BTreeMap<ChunkCoord, BTreeSet<LifeId>> {
         self.herd.index.buckets()

@@ -9,6 +9,14 @@ use std::{cell::Cell, sync::atomic::Ordering::Relaxed};
 #[derive(Debug, Default)]
 pub struct ModWork {
     pub elapsed: std::time::Duration,
+    /// Time between the only two context imports, when the guest brackets a workload.
+    pub context_interval: Option<std::time::Duration>,
+    /// Time from the first context import through the host building its query response.
+    pub query_prepared: Option<std::time::Duration>,
+    /// Elapsed from invocation begin through store setup and successful instantiation.
+    pub instance_setup: Option<std::time::Duration>,
+    /// Native ecology ID-index entries and committed records inspected by component queries.
+    pub native_query_visits: usize,
     pub calls: usize,
     pub transferred: usize,
     pub commands: usize,
@@ -33,6 +41,12 @@ pub(in super::super) struct Measurement {
     before: (usize, usize),
     start: std::time::Instant,
     searches: Cell<(usize, usize)>,
+    context_count: Cell<usize>,
+    first_context: Cell<Option<std::time::Instant>>,
+    query_prepared: Cell<Option<std::time::Duration>>,
+    context_interval: Cell<Option<std::time::Duration>>,
+    instance_setup: Cell<Option<std::time::Duration>>,
+    pub(in super::super) visits: Cell<usize>,
 }
 impl Measurement {
     pub(in super::super) fn new(probe: ModProbe) -> Self {
@@ -41,12 +55,42 @@ impl Measurement {
             before: (0, 0),
             start: std::time::Instant::now(),
             searches: Cell::default(),
+            context_count: Cell::default(),
+            first_context: Cell::default(),
+            query_prepared: Cell::default(),
+            context_interval: Cell::default(),
+            instance_setup: Cell::default(),
+            visits: Cell::default(),
         }
     }
     pub(in super::super) fn begin(&mut self) {
         self.start = std::time::Instant::now();
         self.before = (self.probe.allocation_counters)();
         self.searches.set((0, 0));
+        self.context_count.set(0);
+        self.first_context.set(None);
+        self.query_prepared.set(None);
+        self.context_interval.set(None);
+        self.instance_setup.set(None);
+        self.visits.set(0);
+    }
+    pub(in super::super) fn context(&self) {
+        let count = self.context_count.get();
+        self.context_count.set(count + 1);
+        match count {
+            0 => self.first_context.set(Some(std::time::Instant::now())),
+            1 => self
+                .context_interval
+                .set(self.first_context.take().map(|t| t.elapsed())),
+            _ => self.context_interval.set(None),
+        }
+    }
+    pub(in super::super) fn queried(&self) {
+        self.query_prepared
+            .set(self.first_context.get().map(|t| t.elapsed()));
+    }
+    pub(in super::super) fn instance_ready(&self) {
+        self.instance_setup.set(Some(self.start.elapsed()));
     }
     pub(in super::super) fn search(&self, nodes: usize) {
         let (n, work) = self.searches.get();
@@ -75,6 +119,10 @@ impl EngineAdapter {
             phase,
             ModWork {
                 elapsed: m.start.elapsed(),
+                context_interval: m.context_interval.get(),
+                instance_setup: m.instance_setup.get(),
+                query_prepared: m.query_prepared.get(),
+                native_query_visits: m.visits.get(),
                 calls: budget.calls(),
                 transferred: budget.bytes(),
                 commands: tx.command_count(),

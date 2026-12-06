@@ -32,6 +32,8 @@ pub fn deterministic_random(
 /// fail. Any failure, or a panic while staged, calls `abort` instead, discarding every delta.
 pub trait InvocationHost: Host {
     fn submit_migration(&mut self, commands: &[Command<'_>]) -> HostResult<()>;
+    /// Successful fresh store setup and component instantiation, before entering guest code.
+    fn instance_ready(&self) {}
     /// Optional host-side observer. The counters are observational and never part of mod state.
     fn observe(&self, _: super::PhaseKind, _: &super::CallBudget, _: Option<(u64, usize)>) {}
     fn begin(&mut self, meta: InvocationMeta<'_>);

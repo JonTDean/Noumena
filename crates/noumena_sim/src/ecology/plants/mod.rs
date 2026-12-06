@@ -20,6 +20,13 @@ impl From<Plant> for noumena_mod_sdk::schema::Plant {
     }
 }
 impl EcologyState {
+    pub(crate) fn due_plant_ids(&self, through: u64) -> impl Iterator<Item = LifeId> + '_ {
+        let end = (through, ChunkCoord(bevy_math::IVec3::MAX));
+        self.batches
+            .range(..=end)
+            .flat_map(|(_, batch)| batch.iter().copied())
+    }
+
     /// Apply a direct base grass grazing edit using the same profile method as the public rule.
     pub fn consume(&mut self, id: LifeId, requested: u16, t: u64, config: &EcologyConfig) -> u16 {
         let Some(p) = self.plants.get_mut(&id) else {

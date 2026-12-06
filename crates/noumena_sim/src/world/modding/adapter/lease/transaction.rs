@@ -37,6 +37,11 @@ impl InvocationHost for EngineAdapter {
         )
     }
 
+    fn instance_ready(&self) {
+        if let Some(measurement) = &self.probe {
+            measurement.instance_ready();
+        }
+    }
     fn observe(
         &self,
         phase: noumena_mod_host::runtime::PhaseKind,
