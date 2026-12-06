@@ -234,7 +234,7 @@ else:
                 order.read_text().splitlines(),
                 [
                     "rustc --version",
-                    "moon run :ci CARGO_BUILD_JOBS=2 DEV_DEBUG=0 TEST_DEBUG=0 "
+                    "moon run :ci CARGO_BUILD_JOBS=3 DEV_DEBUG=0 TEST_DEBUG=0 "
                     "MOON_CONCURRENCY=1 NEXTEST_TEST_THREADS=2 CARGO_INCREMENTAL=0",
                 ],
             )

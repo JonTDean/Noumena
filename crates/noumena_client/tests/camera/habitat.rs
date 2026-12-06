@@ -11,7 +11,9 @@ fn startup_subscribes_to_fresh_focus_and_resends_it_on_reset() {
     use noumena_client::camera::CameraPlugin;
     use noumena_client::render::slices::SliceStore;
     use noumena_client::render::{RenderPlugin, RenderView};
-    use noumena_client::{ClientMode, HudPlugin, LocalServerHandle, build_client_app};
+    use noumena_client::{
+        ClientMode, HudPlugin, LatestServerStatus, LocalServerHandle, build_client_app,
+    };
     use noumena_server::{ClientMessage, ServerConfig};
     use noumena_world::ChunkCoord;
 
@@ -34,6 +36,7 @@ fn startup_subscribes_to_fresh_focus_and_resends_it_on_reset() {
             }
         }
         if let Some(at) = focus
+            && app.world().resource::<LatestServerStatus>().0.is_some()
             && app
                 .world()
                 .resource::<SliceStore>()
