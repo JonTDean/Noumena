@@ -215,13 +215,26 @@ else:
             python.chmod(0o700)
             for name in ("rustc", "moon"):
                 stub = fixture / name
-                stub.write_text(f'#!/bin/sh\nprintf "%s %s\\n" "{name}" "$*" >> "$ORDER_LOG"\n')
+                if name == "moon":
+                    stub.write_text(
+                        '#!/bin/sh\n'
+                        'printf "moon %s MOON_CONCURRENCY=%s NEXTEST_TEST_THREADS=%s CARGO_INCREMENTAL=%s\\n" '
+                        '"$*" "$MOON_CONCURRENCY" "$NEXTEST_TEST_THREADS" "$CARGO_INCREMENTAL" >> "$ORDER_LOG"\n'
+                    )
+                else:
+                    stub.write_text(f'#!/bin/sh\nprintf "%s %s\\n" "{name}" "$*" >> "$ORDER_LOG"\n')
                 stub.chmod(0o700)
 
             result = subprocess.run(["bash", str(ROOT / "tools/ci/woodpecker.sh"), "ci"],
                                     cwd=workspace, env=env, capture_output=True, text=True, timeout=20)
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertEqual(order.read_text().splitlines(), ["rustc --version", "moon run :ci"])
+            self.assertEqual(
+                order.read_text().splitlines(),
+                [
+                    "rustc --version",
+                    "moon run :ci MOON_CONCURRENCY=1 NEXTEST_TEST_THREADS=2 CARGO_INCREMENTAL=0",
+                ],
+            )
 
     def test_ci_falls_back_to_writable_rustup_home_when_image_rustup_is_readonly(self):
         with TemporaryDirectory() as tmp:

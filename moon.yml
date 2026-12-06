@@ -40,7 +40,7 @@ tasks:
     inputs: ['@group(rust)']
 
   deny:
-    command: 'cargo deny check'
+    command: 'cargo deny check --hide-inclusion-graph'
     inputs: ['@group(rust)', 'deny.toml']
     options:
       # New security advisories appear without any input changing, so never replay a result.
