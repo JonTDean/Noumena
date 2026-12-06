@@ -16,6 +16,9 @@ workspace = true
 
 [dependencies]
 clap.workspace = true
+noumena_mod_host = { path = "../noumena_mod_host" }
+serde_json.workspace = true
+wit-component.workspace = true
 tempfile.workspace = true
 
 [build-dependencies]

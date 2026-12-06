@@ -30,3 +30,35 @@ fn new_installs_guest_sources_and_refuses_existing_directories() {
     assert!(!cli("new", &project).status.success());
     assert_eq!(fs::read(source).unwrap(), b"hand edits");
 }
+
+#[test]
+fn builds_a_real_component_and_preserves_it_on_compiler_failure() {
+    let temp = tempfile::tempdir().unwrap();
+    let project = temp.path().join("guest with spaces");
+    assert!(cli("new", &project).status.success());
+    let result = cli("build", &project);
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let bytes = fs::read(project.join("rule.wasm")).unwrap();
+    assert_eq!(&bytes[..8], b"\0asm\x0d\0\x01\0");
+    fs::write(
+        project.join("src/lib.rs"),
+        "compile_error!(\"broken guest\");",
+    )
+    .unwrap();
+    let result = cli("build", &project);
+    assert!(!result.status.success());
+    assert!(String::from_utf8_lossy(&result.stderr).contains("broken guest"));
+    assert_eq!(fs::read(project.join("rule.wasm")).unwrap(), bytes);
+    let result = Command::new(env!("CARGO_BIN_EXE_noumena-mod"))
+        .env("CARGO", project.join("missing cargo"))
+        .arg("build")
+        .arg(&project)
+        .output()
+        .unwrap();
+    assert!(!result.status.success());
+    assert!(String::from_utf8_lossy(&result.stderr).contains("missing cargo"));
+}

@@ -1,3 +1,5 @@
+mod build;
+
 use clap::{Parser, Subcommand};
 use std::{
     error::Error,
@@ -23,6 +25,13 @@ struct Cli {
 enum Action {
     /// Create a Rust guest project in a new directory.
     New { directory: PathBuf },
+    /// Compile the Rust cdylib and admit it against the declared component interface.
+    Build {
+        #[arg(default_value = ".")]
+        directory: PathBuf,
+        #[arg(long, value_enum)]
+        world: Option<build::World>,
+    },
 }
 
 fn new(directory: &Path) -> Result<()> {
@@ -39,6 +48,7 @@ fn new(directory: &Path) -> Result<()> {
 fn main() -> ExitCode {
     let result = match Cli::parse().command {
         Action::New { directory } => new(&directory),
+        Action::Build { directory, world } => build::build(&directory, world),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
