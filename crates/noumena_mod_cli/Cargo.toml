@@ -17,10 +17,14 @@ workspace = true
 [dependencies]
 clap.workspace = true
 noumena_mod_host = { path = "../noumena_mod_host" }
+noumena_mod_sdk = { path = "../noumena_mod_sdk" }
+noumena_server = { path = "../noumena_server" }
+noumena_sim = { path = "../noumena_sim" }
 serde_json.workspace = true
+tar = { version = "0.4.46", default-features = false }
+xxhash-rust.workspace = true
 wit-component.workspace = true
 tempfile.workspace = true
-tar = { version = "0.4.46", default-features = false }
 
 [build-dependencies]
 toml.workspace = true

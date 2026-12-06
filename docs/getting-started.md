@@ -47,6 +47,34 @@ and optionally `--bench-screenshot /tmp/view.png`. The client waits for the
 full default view and warmup before measuring. Headless performance results
 can import this JSON with `noumena-perf run --include /tmp/view.json`.
 
+## Create a Rust mod
+
+Desktop release archives include `noumena-mod`. From a source checkout, install it with
+`cargo install --locked --path crates/noumena_mod_cli`. Install rustup for the platform
+that will compile the guest. The generated project selects the pinned Rust toolchain and
+its `wasm32-unknown-unknown` target.
+
+```sh
+noumena-mod new "Moss hare"
+noumena-mod build "Moss hare"
+noumena-mod package "Moss hare" --output moss-hare.tar
+noumena-mod test moss-hare.tar
+```
+
+The project contains the SDK, WIT interfaces, licence texts and a species definition.
+The example system writes the current tick into its private state. Edit `src/lib.rs`
+to change its behaviour. Give your package and its definitions and systems a unique
+namespace in `package.toml` and `creature.toml`. Cargo fetches public Rust dependencies
+on the first build and records the resolution in `Cargo.lock`.
+
+`build` writes the admitted component to the path declared in `package.toml`. For a
+presentation-only crate declare `client`. When the manifest declares both interfaces,
+select `--world server` or `--world client` for the guest being compiled.
+`package` writes a fresh tar archive containing the exact manifest and declared files.
+`test` accepts a package directory or archive and compares two fresh guest runs.
+Pass `--dependency DIRECTORY` for each additional package used by `package` or `test`.
+The embedded base game is available to both commands.
+
 ## Run with mods
 
 Pass `--mod DIRECTORY` once per external package. Each directory contains its own

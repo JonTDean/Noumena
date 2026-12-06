@@ -62,3 +62,36 @@ fn builds_a_real_component_and_preserves_it_on_compiler_failure() {
     assert!(!result.status.success());
     assert!(String::from_utf8_lossy(&result.stderr).contains("missing cargo"));
 }
+
+#[test]
+fn client_bindings_export_from_the_external_forbid_unsafe_guest() {
+    let temp = tempfile::tempdir().unwrap();
+    let project = temp.path().join("presentation");
+    assert!(cli("new", &project).status.success());
+    fs::write(
+        project.join("package.toml"),
+        "id='example.client'\nversion='0.1.0'\napi={major=0,minor=1}\nclient='client.wasm'\n",
+    )
+    .unwrap();
+    let source = r#"#![forbid(unsafe_code)]
+use noumena_mod_sdk::guest::bindings::client as bindings;
+use bindings::noumena::api::types::{Instance, InputEvent};
+struct Presentation;
+impl bindings::Guest for Presentation {
+    fn present(_: u64, _: Vec<Instance>, _: Vec<InputEvent>) -> u32 {
+        let bytes = noumena_mod_sdk::schema::encode_draws(&[]).unwrap();
+        bindings::noumena::api::client::publish_draws(&bytes)
+    }
+}
+bindings::export_client!(Presentation with_types_in bindings);
+"#;
+    fs::write(project.join("src/lib.rs"), source).unwrap();
+    for cmd in ["build", "test"] {
+        let result = cli(cmd, &project);
+        assert!(
+            result.status.success(),
+            "{}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+    }
+}

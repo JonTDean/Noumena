@@ -4565,11 +4565,15 @@ version = "0.2.0"
 dependencies = [
  "clap",
  "noumena_mod_host",
+ "noumena_mod_sdk",
+ "noumena_server",
+ "noumena_sim",
  "serde_json",
  "tar",
  "tempfile",
  "toml",
  "wit-component 0.263.0",
+ "xxhash-rust",
 ]
 
 [[package]]
