@@ -1,3 +1,5 @@
+use super::manifest::{MANIFEST, MAX_DATA_BYTES};
+use xxhash_rust::xxh3::Xxh3;
 mod path;
 mod platform;
 mod reload;
@@ -5,20 +7,15 @@ mod session;
 
 use super::order::{self, SystemOrder};
 
-use super::{
-    Manifest, PackageError, Registry,
-    manifest::{MANIFEST, MAX_DATA_BYTES},
-    registry,
-};
+use super::{Manifest, PackageError, Registry, registry};
 use std::{
     collections::BTreeMap,
     path::{Path, PathBuf},
 };
-use xxhash_rust::xxh3::Xxh3;
 
 const MAX_PACKAGES: usize = 64;
-const MAX_FILES: usize = 256;
-const MAX_PACKAGE_BYTES: usize = 64 << 20;
+pub const MAX_FILES: usize = 256;
+pub const MAX_PACKAGE_BYTES: usize = 64 << 20;
 
 /// The exact validated bytes of a package, indexed by canonical manifest path.
 #[derive(Clone, Debug)]
@@ -48,9 +45,38 @@ impl Package {
         self.fingerprint
     }
 
-    fn load(root: &Path) -> Result<Self, PackageError> {
+    pub fn load(root: &Path) -> Result<Self, PackageError> {
         let root = path::PackageRoot::open(root)?;
         Self::from_reader(|relative, limit| root.read(relative, limit))
+    }
+
+    /// Admit an exact in-memory file set under the directory reader's manifest and size rules.
+    pub fn from_embedded(files: &[(&str, &[u8])]) -> Result<Self, PackageError> {
+        if files.len() > MAX_FILES {
+            return Err(PackageError::Limit("embedded file count".into()));
+        }
+        let mut contents = BTreeMap::new();
+        for &(name, bytes) in files {
+            path::relative_path(name)?;
+            if contents.insert(name, bytes).is_some() {
+                return Err(PackageError::Manifest(format!(
+                    "duplicate embedded file {name}"
+                )));
+            }
+        }
+        let package = Package::from_reader(|name, limit| {
+            let bytes = contents
+                .get(name)
+                .ok_or_else(|| PackageError::Path(name.to_owned()))?;
+            if bytes.len() > limit {
+                return Err(PackageError::Limit(format!("bytes in {name}")));
+            }
+            Ok(bytes.to_vec())
+        })?;
+        if package.files.len() != contents.len() {
+            return Err(PackageError::Manifest("undeclared embedded file".into()));
+        }
+        Ok(package)
     }
 
     fn from_reader(
@@ -111,40 +137,34 @@ impl PackageSet {
         if files.len() > MAX_FILES || paths.len() >= MAX_PACKAGES {
             return Err(PackageError::Limit("embedded file or package count".into()));
         }
-        let mut contents = BTreeMap::new();
-        for &(name, bytes) in files {
-            path::relative_path(name)?;
-            if contents.insert(name, bytes).is_some() {
-                return Err(PackageError::Manifest(format!(
-                    "duplicate embedded file {name}"
-                )));
-            }
-        }
-        let package = Package::from_reader(|name, limit| {
-            let bytes = contents
-                .get(name)
-                .ok_or_else(|| PackageError::Path(name.to_owned()))?;
-            if bytes.len() > limit {
-                return Err(PackageError::Limit(format!("bytes in {name}")));
-            }
-            Ok(bytes.to_vec())
-        })?;
-        if package.files.len() != contents.len() {
-            return Err(PackageError::Manifest("undeclared embedded file".into()));
-        }
-        Self::from_packages(paths, Some(package))
+        Self::from_packages(paths, Some(Package::from_embedded(files)?))
     }
 
     fn from_packages(paths: &[PathBuf], embedded: Option<Package>) -> Result<Self, PackageError> {
         if paths.len() > MAX_PACKAGES {
             return Err(PackageError::Limit("package count".into()));
         }
-        let mut packages = BTreeMap::new();
-        let mut records = BTreeMap::new();
         let candidates = embedded
             .into_iter()
             .map(Ok)
             .chain(paths.iter().map(|p| Package::load(p)));
+        Self::assemble(candidates)
+    }
+
+    /// Add one already admitted archive or directory to a candidate, resolving its references
+    /// against all selected dependencies using the same registry and schedule as directory loads.
+    pub fn with_package(self, package: Package) -> Result<Self, PackageError> {
+        if self.packages.len() >= MAX_PACKAGES {
+            return Err(PackageError::Limit("package count".into()));
+        }
+        Self::assemble(self.packages.into_values().chain([package]).map(Ok))
+    }
+
+    fn assemble(
+        candidates: impl Iterator<Item = Result<Package, PackageError>>,
+    ) -> Result<Self, PackageError> {
+        let mut packages = BTreeMap::new();
+        let mut records = BTreeMap::new();
         for package in candidates {
             let package = package?;
             let id = package.manifest().id.clone();

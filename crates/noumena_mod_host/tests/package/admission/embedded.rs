@@ -25,3 +25,23 @@ fn embedded_files_use_the_same_validation_and_fingerprint_as_disk() {
     ));
     assert!(PackageSet::with_embedded(&files, &[base()]).is_err());
 }
+
+#[test]
+fn archive_package_resolves_against_dependencies_and_rejects_duplicate_identity() {
+    use noumena_mod_host::package::Package;
+    let bytes = b"id = 'example.guest'\nversion = '1.0.0'\napi = { major = 0, minor = 1 }\ndependencies = { 'noumena.base' = '*' }\n";
+    let guest = Package::from_embedded(&[("package.toml", bytes)]).unwrap();
+    assert!(
+        PackageSet::load(&[])
+            .unwrap()
+            .with_package(guest.clone())
+            .is_err()
+    );
+    let base = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content/base");
+    let set = PackageSet::load(&[base])
+        .unwrap()
+        .with_package(guest.clone())
+        .unwrap();
+    assert_eq!(set.package_order(), ["noumena.base", "example.guest"]);
+    assert!(set.with_package(guest).is_err());
+}

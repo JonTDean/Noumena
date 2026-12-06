@@ -4,7 +4,7 @@ mod manifest;
 mod order;
 mod registry;
 
-pub use load::{Package, PackageSet};
+pub use load::{MAX_FILES, MAX_PACKAGE_BYTES, Package, PackageSet};
 pub use manifest::{ApiVersion, Manifest};
 pub use order::{Phase, System};
 pub use registry::{Appearance, EcologyConfig, Material, Quad, Registry};
