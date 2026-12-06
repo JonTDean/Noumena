@@ -36,7 +36,16 @@ pub fn build(project: &Path, requested: Option<World>, guest_manifest: &Path) ->
     let name = name
         .as_deref()
         .ok_or("selected component is missing from package.toml")?;
-    let dest = output::component_path(project, name, &manifest, other.as_deref())?;
+    let inputs = std::iter::once("package.toml")
+        .chain(
+            manifest
+                .data
+                .iter()
+                .chain(&manifest.assets)
+                .map(String::as_str),
+        )
+        .chain(other.as_deref());
+    let dest = output::component_path(project, name, inputs.clone())?;
     let core = fs::read(compile(&project.join(guest_manifest))?)?;
     let bytes = wit_component::ComponentEncoder::default()
         .module(&core)?
@@ -44,7 +53,13 @@ pub fn build(project: &Path, requested: Option<World>, guest_manifest: &Path) ->
         .encode()?;
     let engine = SandboxEngine::new()?;
     world.admit(&engine, &bytes)?;
-    output::install(&dest, &bytes, &engine, world)?;
+    output::install(
+        &dest,
+        &bytes,
+        &engine,
+        world,
+        inputs.map(|input| project.join(input)),
+    )?;
     println!("built {}", dest.display());
     Ok(())
 }

@@ -171,4 +171,24 @@ fn build_preserves_author_inputs_and_replaces_a_previous_component() {
         fs::read(output).unwrap() != previous,
         "old component was retained"
     );
+
+    let asset = "caf\u{e9}.wasm";
+    let alias = "cafe\u{301}.wasm";
+    fs::write(project.join(asset), &previous).unwrap();
+    if !project.join(alias).try_exists().unwrap() {
+        // Use the same file identity on filesystems that distinguish these spellings.
+        fs::hard_link(project.join(asset), project.join(alias)).unwrap();
+    }
+    fs::write(
+        &manifest,
+        original
+            .replace("server =", &format!("assets = ['{asset}']\nserver ="))
+            .replace("rule.wasm", alias),
+    )
+    .unwrap();
+    let rejected = cli("build", &project);
+    assert!(!rejected.status.success(), "replaced the aliased asset");
+    assert!(String::from_utf8_lossy(&rejected.stderr).contains("conflicts with package input"));
+    assert!(fs::read(project.join(asset)).unwrap() == previous);
+    assert!(fs::read(project.join(alias)).unwrap() == previous);
 }

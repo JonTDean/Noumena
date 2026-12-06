@@ -4568,6 +4568,7 @@ dependencies = [
  "noumena_mod_sdk",
  "noumena_server",
  "noumena_sim",
+ "same-file",
  "serde_json",
  "tar",
  "tempfile",

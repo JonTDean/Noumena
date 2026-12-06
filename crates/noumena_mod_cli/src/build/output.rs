@@ -1,8 +1,6 @@
 use super::{Result, World};
-use noumena_mod_host::{
-    package::Manifest,
-    runtime::{MAX_COMPONENT_BYTES, SandboxEngine},
-};
+use noumena_mod_host::runtime::{MAX_COMPONENT_BYTES, SandboxEngine};
+use same_file::Handle;
 use std::{
     fs,
     io::{Read, Write},
@@ -17,29 +15,25 @@ fn comparable(name: &str) -> PathBuf {
     }
 }
 
-pub(super) fn component_path(
-    root: &Path,
-    name: &str,
-    manifest: &Manifest,
-    other: Option<&str>,
-) -> Result<PathBuf> {
+fn check_path(name: &str) -> Result<()> {
     if name
         .split('/')
         .any(|part| matches!(part, "" | "." | "..") || part.contains(['\\', ':', '\0']))
     {
-        return Err(format!("invalid component path {name}").into());
+        return Err(format!("invalid package path {name}").into());
     }
-    let inputs = std::iter::once("package.toml")
-        .chain(
-            manifest
-                .data
-                .iter()
-                .chain(&manifest.assets)
-                .map(String::as_str),
-        )
-        .chain(other);
+    Ok(())
+}
+
+pub(super) fn component_path<'a>(
+    root: &Path,
+    name: &str,
+    inputs: impl Iterator<Item = &'a str>,
+) -> Result<PathBuf> {
+    check_path(name)?;
     let output = comparable(name);
     for input in inputs {
+        check_path(input)?;
         let input = comparable(input);
         if output.starts_with(&input) || input.starts_with(&output) {
             return Err(format!(
@@ -68,6 +62,7 @@ pub(super) fn install(
     bytes: &[u8],
     engine: &SandboxEngine,
     world: World,
+    inputs: impl Iterator<Item = PathBuf>,
 ) -> Result<()> {
     let mut temp = tempfile::NamedTempFile::new_in(dest.parent().unwrap())?;
     temp.write_all(bytes)?;
@@ -87,10 +82,29 @@ pub(super) fn install(
     if !info.is_file() || info.len() > MAX_COMPONENT_BYTES as u64 {
         return Err(refusal().into());
     }
+    let existing = Handle::from_path(dest)?;
+    // The filesystem can resolve distinct Unicode spellings or hard links to one file.
+    for input in inputs {
+        match fs::metadata(&input) {
+            Ok(info) if info.is_file() && Handle::from_path(&input)? == existing => {
+                return Err(format!(
+                    "component output {} conflicts with package input {}",
+                    dest.display(),
+                    input.display()
+                )
+                .into());
+            }
+            Ok(_) => (),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
+            Err(e) => return Err(e.into()),
+        }
+    }
     let mut original = Vec::new();
-    fs::File::open(dest)?
+    existing
+        .as_file()
         .take(MAX_COMPONENT_BYTES as u64 + 1)
         .read_to_end(&mut original)?;
+    drop(existing);
     world.admit(engine, &original).map_err(|_| refusal())?;
     temp.persist(dest)?;
     Ok(())

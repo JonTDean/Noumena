@@ -20,6 +20,7 @@ noumena_mod_host = { path = "../noumena_mod_host" }
 noumena_mod_sdk = { path = "../noumena_mod_sdk" }
 noumena_server = { path = "../noumena_server" }
 noumena_sim = { path = "../noumena_sim" }
+same-file = "1.0.6"
 serde_json.workspace = true
 tar = { version = "0.4.46", default-features = false }
 xxhash-rust.workspace = true
