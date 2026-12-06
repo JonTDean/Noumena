@@ -14,14 +14,14 @@ def run(cluster, opts, sha):
     native = opts.target == X86
     image = os.environ["NOUMENA_RELEASE_IMAGE" if native else "NOUMENA_CI_IMAGE"]
     pod = workspace(cluster, "release", image, sha)
-    packages = ["noumena-server", "noumena-client"] if native else ["noumena-server"]
+    packages = ["noumena-server", "noumena-client", "noumena-mod"] if native else ["noumena-server"]
     target = opts.target if native else ARM + ".2.28"
     args = ["cargo", "build" if native else "zigbuild", "--release", "--locked", "--target", target]
     jobs = os.environ.get("CARGO_BUILD_JOBS")
     if jobs is not None:
         args.extend(["--jobs", jobs])
     for package in packages:
-        args.extend(["-p", package.replace("-", "_")])
+        args.extend(["-p", "noumena_mod_cli" if package == "noumena-mod" else package.replace("-", "_")])
     cluster.execute(pod, *args, stdout=None)
     output = Path(opts.out)
     output.mkdir(exist_ok=True, parents=True)

@@ -20,7 +20,7 @@ class ReleaseMetadataTests(TestCase):
             root = Path(directory)
             binaries = root / "bin"
             binaries.mkdir()
-            for name in ("noumena-client", "noumena-server"):
+            for name in ("noumena-client", "noumena-server", "noumena-mod"):
                 (binaries / name).write_bytes(binary(X86))
             archive = pack(tag, SHA, X86, binaries, root / "dist")
             self.assertEqual(archive.name, "noumena-1.2.3-rc.1+build.7-linux-x86_64.tar.gz")

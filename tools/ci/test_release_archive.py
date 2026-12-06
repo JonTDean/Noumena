@@ -34,8 +34,8 @@ class ReleaseArchiveTests(TestCase):
 
     def package(self, platform):
         names = {
-            X86: ("noumena-client", "noumena-server"), ARM: ("noumena-server",),
-            WINDOWS: ("noumena-client.exe",), MAC: ("noumena-client",),
+            X86: ("noumena-client", "noumena-server", "noumena-mod"), ARM: ("noumena-server",),
+            WINDOWS: ("noumena-client.exe", "noumena-mod.exe"), MAC: ("noumena-client", "noumena-mod"),
         }[platform]
         for name in names:
             (self.binaries / name).write_bytes(binary(platform))
@@ -79,12 +79,15 @@ class ReleaseArchiveTests(TestCase):
                 if platform == WINDOWS:
                     with zipfile.ZipFile(archive) as zipped:
                         names = zipped.namelist()
-                        self.assertEqual(names, sorted(names))
                         for name in base:
                             self.assertEqual(zipped.read(f"{prefix}/{name}"), (REPO / name).read_bytes())
                 else:
                     with tarfile.open(archive) as tar:
                         names = tar.getnames()
-                        self.assertEqual(names, sorted(names))
                         for name in base:
                             self.assertEqual(tar.extractfile(f"{prefix}/{name}").read(), (REPO / name).read_bytes())
+                self.assertEqual(names, sorted(names))
+                tool = "noumena-mod.exe" if platform == WINDOWS else "noumena-mod"
+                self.assertIn(f"{prefix}/{tool}", names)
+                for license_id in ("MIT", "Apache-2.0"):
+                    self.assertIn(f"{prefix}/LICENSES/{license_id}.txt", names)

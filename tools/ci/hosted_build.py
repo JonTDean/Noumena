@@ -10,10 +10,10 @@ from release_archive import pack
 from source import source
 
 TARGETS = {
-    "linux-x86_64": ("x86_64-unknown-linux-gnu", ("noumena_server", "noumena_client")),
+    "linux-x86_64": ("x86_64-unknown-linux-gnu", ("noumena_server", "noumena_client", "noumena_mod_cli")),
     "linux-aarch64-server": ("aarch64-unknown-linux-gnu", ("noumena_server",)),
-    "windows-x86_64": ("x86_64-pc-windows-msvc", ("noumena_client",)),
-    "macos-aarch64": ("aarch64-apple-darwin", ("noumena_client",)),
+    "windows-x86_64": ("x86_64-pc-windows-msvc", ("noumena_client", "noumena_mod_cli")),
+    "macos-aarch64": ("aarch64-apple-darwin", ("noumena_client", "noumena_mod_cli")),
 }
 
 

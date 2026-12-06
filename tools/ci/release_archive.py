@@ -16,12 +16,12 @@ from source import release_version
 LINUX = ("linux-x86_64", "linux-aarch64-server")
 NATIVE = ("windows-x86_64", "macos-aarch64")
 BINARIES = {
-    LINUX[0]: ("noumena-client", "noumena-server"),
+    LINUX[0]: ("noumena-client", "noumena-mod", "noumena-server"),
     LINUX[1]: ("noumena-server",),
-    NATIVE[0]: ("noumena-client.exe",),
-    NATIVE[1]: ("noumena-client",),
+    NATIVE[0]: ("noumena-client.exe", "noumena-mod.exe"),
+    NATIVE[1]: ("noumena-client", "noumena-mod"),
 }
-DOCS = ("LICENSE", "LICENSE-EXCEPTION.md", "README.md")
+DOCS = ("LICENSE", "LICENSE-EXCEPTION.md", "LICENSES/MIT.txt", "LICENSES/Apache-2.0.txt", "README.md")
 REPO = Path(__file__).resolve().parents[2]
 IDENTITY = "release.json"
 BASE = "content/base"
@@ -155,10 +155,10 @@ def check_contents(members, opener, tag, sha, platform):
                     raise ValueError(f"archive source or tag differs: {prefix}")
             elif relative in BINARIES[platform]:
                 check_binary(stream, name, platform)
-            elif relative in base:
+            elif relative in base or relative in DOCS:
                 source = REPO / relative
                 if size != source.stat().st_size or hashlib.file_digest(stream, "sha256").hexdigest() != digest(source):
-                    raise ValueError(f"bundled base package differs: {name}")
+                    raise ValueError(f"bundled source differs: {name}")
 
 
 def inspect_archive(path, tag, sha, platform):
