@@ -80,3 +80,9 @@ min_ticks = 100000
 version = "0.4"
 scenario = "pawns-1k"
 min_ticks_per_second = 180.0
+
+# v0.5 events and emergence gate: 200 concurrent events on a v0.4 colony (<= 10% overhead + >= 180 TPS).
+[[budget]]
+version = "0.5"
+scenario = "events-200"
+min_ticks_per_second = 180.0

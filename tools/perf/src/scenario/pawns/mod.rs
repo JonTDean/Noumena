@@ -1,5 +1,7 @@
 //! `pawns-1k` v0.4 scale scenario: 1,000 working pawns alongside v0.2 ecology at >= 3x speed.
 
+pub(crate) mod events;
+
 use super::{PerfResult, Scenario, ScenarioError};
 use bevy_math::IVec3;
 use noumena_mod_sdk::{
@@ -135,7 +137,7 @@ pub(super) fn run(scenario: &Scenario, seed: u64) -> Result<PerfResult, Scenario
     Ok(result)
 }
 
-fn find_surface(app: &mut bevy_app::App) -> IVec3 {
+pub(crate) fn find_surface(app: &mut bevy_app::App) -> IVec3 {
     app.world_mut()
         .resource_scope(|world, mut store: bevy_ecs::prelude::Mut<ChunkStore>| {
             let wg = world.resource::<WorldGen>();

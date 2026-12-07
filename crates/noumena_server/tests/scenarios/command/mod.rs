@@ -1,5 +1,7 @@
 use super::*;
 
+#[path = "../life/events.rs"]
+mod events;
 #[path = "pawns.rs"]
 mod pawns;
 #[path = "../life/pawns_soak.rs"]

@@ -1,0 +1,14 @@
+[
+  {
+    "scenario": "events-200",
+    "ticks": 512,
+    "elapsed_ms": 467.68654999999995,
+    "ticks_per_second": 1094.750319417995,
+    "details": {
+      "active_events": 200,
+      "baseline_us": 465315,
+      "events_us": 467686,
+      "overhead_bps": 51
+    }
+  }
+]
