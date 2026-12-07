@@ -90,7 +90,16 @@ pub(in crate::render) fn spawn_or_update(
     mut rendered: ResMut<RenderedSlices>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<ColorMaterial>>,
+    debug: Option<Res<crate::menu::debug::DebugState>>,
+    mut last_hillshade: Local<Option<bool>>,
 ) {
+    let hillshade_on = debug.as_ref().is_none_or(|d| d.enable_hillshade);
+    if *last_hillshade != Some(hillshade_on) {
+        if last_hillshade.is_some() {
+            store.mark_all_terrain_dirty();
+        }
+        *last_hillshade = Some(hillshade_on);
+    }
     let reset = rendered.generation != store.generation;
     rendered.generation = store.generation;
     rendered.layers.retain(|(key, _), layer| {
@@ -135,9 +144,9 @@ pub(in crate::render) fn spawn_or_update(
                     if !changes.terrain && layer.shading_matches(heights.as_ref(), tiles) {
                         continue;
                     }
-                    let mesh = heights
-                        .as_ref()
-                        .and_then(|heights| heights.mesh(tiles, &store.colors));
+                    let mesh = heights.as_ref().and_then(|heights| {
+                        heights.mesh_shaded(tiles, &store.colors, hillshade_on)
+                    });
                     layer.heights = heights.map(Box::new);
                     mesh
                 }

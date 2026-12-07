@@ -23,7 +23,7 @@ pub struct CameraPlugin;
 pub(crate) struct CameraUpdate;
 
 #[derive(Component)]
-struct WorldCamera;
+pub(crate) struct WorldCamera;
 
 #[derive(Resource, Default)]
 pub(crate) struct CameraState {
@@ -46,6 +46,21 @@ impl CameraState {
         self.sent = None;
     }
 
+    pub(crate) fn center_tile(&self) -> IVec3 {
+        self.center.floor().as_ivec2().extend(self.level)
+    }
+
+    pub(crate) fn apply_diorama_view(&mut self, pos: IVec3, zoom: f32) {
+        self.center = self.clamp_center(pos.xy().as_vec2());
+        self.level = clamp_level(pos.z, self.config.levels);
+        self.zoom = zoom;
+    }
+
+    pub(crate) fn drift_diorama(&mut self, delta: Vec2) {
+        let next = self.center + delta;
+        self.center = self.clamp_center(next);
+    }
+
     fn clamp_center(&self, center: Vec2) -> Vec2 {
         let last_tile = Vec2::new(
             (self.config.width - 1) as f32,
@@ -63,20 +78,24 @@ impl Plugin for CameraPlugin {
             })
             .add_systems(
                 Update,
-                (apply_reset, input::navigate, input::change_speed, sync_view)
+                (
+                    apply_reset,
+                    apply_debug_requests,
+                    input::navigate,
+                    input::change_speed,
+                    sync_view,
+                )
                     .chain()
                     .after(RenderReceipt)
                     .before(RenderUpdate)
                     .in_set(CameraUpdate),
+            )
+            .add_systems(
+                Update,
+                input::breach.after(RenderReceipt).before(CameraUpdate),
             );
         #[cfg(feature = "dev")]
-        app.add_systems(
-            Update,
-            (
-                input::breach.after(RenderReceipt).before(CameraUpdate),
-                send_startup_breach.after(CameraUpdate),
-            ),
-        );
+        app.add_systems(Update, send_startup_breach.after(CameraUpdate));
     }
 }
 
@@ -85,6 +104,39 @@ fn apply_reset(accepted: Res<AcceptedWorld>, mut state: ResMut<CameraState>) {
         && let Some(world) = &accepted.0
     {
         state.reset(world.seed, &world.config, world.saved_view);
+    }
+}
+
+fn apply_debug_requests(
+    mut state: ResMut<CameraState>,
+    accepted: Res<AcceptedWorld>,
+    mut debug: Option<ResMut<crate::menu::debug::DebugState>>,
+) {
+    let Some(debug) = debug.as_deref_mut() else {
+        return;
+    };
+    if state.seed.is_none() {
+        return;
+    }
+    if debug.pending_level_delta != 0 {
+        let delta = std::mem::take(&mut debug.pending_level_delta);
+        state.level = clamp_level(state.level.saturating_add(delta), state.config.levels);
+    }
+    if std::mem::take(&mut debug.pending_zoom_reset) {
+        state.zoom = DEFAULT_ZOOM;
+    }
+    if std::mem::take(&mut debug.pending_focus_habitat)
+        && let Some(world) = &accepted.0
+    {
+        let anchor = world
+            .saved_view
+            .unwrap_or_else(|| default_view_anchor(&state.config));
+        state.center = state.clamp_center(anchor.xy().as_vec2());
+        state.level = clamp_level(anchor.z, state.config.levels);
+    }
+    if let Some(pos) = debug.pending_jump.take() {
+        state.center = state.clamp_center(pos.xy().as_vec2());
+        state.level = clamp_level(pos.z, state.config.levels);
     }
 }
 

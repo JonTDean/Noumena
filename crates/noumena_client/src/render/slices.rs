@@ -31,21 +31,47 @@ pub struct SliceStore {
     slices: HashMap<SliceKey, ReceivedSlice>,
     generation: u64,
     colors: Vec<[u8; 3]>,
+    names: Vec<String>,
     accept_slices: bool,
 }
 
 impl Default for SliceStore {
     fn default() -> Self {
+        let base = base_materials();
         Self {
             slices: HashMap::new(),
             generation: 0,
-            colors: base_materials().into_iter().map(|def| def.color).collect(),
+            colors: base.iter().map(|def| def.color).collect(),
+            names: base.into_iter().map(|def| def.id).collect(),
             accept_slices: true,
         }
     }
 }
 
 impl SliceStore {
+    #[must_use]
+    pub fn slice_count(&self) -> usize {
+        self.slices.len()
+    }
+
+    #[must_use]
+    pub fn material_name(&self, index: MaterialIndex) -> &str {
+        self.names
+            .get(usize::from(index.0))
+            .map_or("unknown", String::as_str)
+    }
+
+    #[must_use]
+    pub fn tile_at(&self, position: IVec3) -> Option<Tile> {
+        self.stack(position.z).tile_at(position)
+    }
+
+    pub(super) fn mark_all_terrain_dirty(&mut self) {
+        for slice in self.slices.values_mut() {
+            slice.changes.terrain = true;
+        }
+    }
+
     #[must_use]
     pub fn tiles(&self, coord: ChunkCoord, level: i32) -> Option<&[Tile]> {
         self.slices
@@ -83,6 +109,7 @@ impl SliceStore {
         self.slices.clear();
         self.generation = self.generation.wrapping_add(1);
         self.colors = colors;
+        self.names = materials.to_vec();
         self.accept_slices = true;
         true
     }

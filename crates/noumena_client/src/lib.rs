@@ -74,6 +74,7 @@ pub fn build_client_app(mode: ClientMode, server: ServerConfig) -> App {
 #[derive(Default)]
 pub struct WindowedOptions {
     pub benchmark: Option<camera::ViewBenchmark>,
+    pub start_on_title: bool,
     #[cfg(feature = "dev")]
     pub breach: Option<IVec3>,
 }
@@ -100,6 +101,9 @@ pub fn build_windowed_app(server: ServerConfig, options: WindowedOptions) -> App
     if let Some(benchmark) = options.benchmark {
         camera::benchmark::install(&mut app, benchmark);
     } else {
+        if options.start_on_title {
+            app.insert_resource(menu::TitleState::for_phase(menu::AppPhase::Title));
+        }
         app.add_plugins(menu::MenuPlugin);
     }
     #[cfg(feature = "dev")]

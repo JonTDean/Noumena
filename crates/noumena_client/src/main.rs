@@ -43,12 +43,17 @@ fn main() -> ExitCode {
         eprintln!("noumena-client: the benchmark result and screenshot need different paths.");
         return ExitCode::FAILURE;
     }
+    let smart_bypass = cli.load.is_some() || cli.seed.is_some() || cli.bench_view.is_some();
     let seed = match cli.seed {
         Some(seed) => seed_from_text(&seed),
         None if cli.bench_view.is_some() => seed_from_text("noumena"),
-        None => SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |d| d.as_secs()),
+        None => {
+            let now = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map_or(0, |d| d.as_nanos() as u64);
+            let entropy = format!("{now}:{}", std::process::id());
+            seed_from_text(&entropy)
+        }
     };
     let options = WindowedOptions {
         benchmark: cli.bench_view.map(|seconds| ViewBenchmark {
@@ -56,6 +61,7 @@ fn main() -> ExitCode {
             output: cli.bench_out,
             screenshot: cli.bench_screenshot,
         }),
+        start_on_title: !smart_bypass,
         #[cfg(feature = "dev")]
         breach: cli.breach,
     };
@@ -63,6 +69,7 @@ fn main() -> ExitCode {
         mod_paths: cli.mod_paths,
         startup_save: cli.load,
         seed,
+        allow_debug_commands: true,
         ..ServerConfig::default()
     };
     let result = build_windowed_app(server, options).run();

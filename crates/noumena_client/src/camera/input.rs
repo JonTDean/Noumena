@@ -18,6 +18,7 @@ const PAN_TILES_PER_SECOND: f32 = 32.0;
 pub(super) struct Controls<'w> {
     keys: Res<'w, ButtonInput<KeyCode>>,
     menu: Option<Res<'w, crate::menu::MenuState>>,
+    title: Option<Res<'w, crate::menu::TitleState>>,
     benchmark: Option<Res<'w, super::ViewBenchmark>>,
 }
 
@@ -25,6 +26,7 @@ impl Controls<'_> {
     fn allowed(&self, state: &CameraState) -> bool {
         state.seed.is_some()
             && self.benchmark.is_none()
+            && !self.title.as_ref().is_some_and(|title| title.is_title())
             && !self.menu.as_ref().is_some_and(|menu| menu.captures_input())
     }
 }
@@ -36,11 +38,17 @@ pub(super) fn navigate(
     mut keyboard: MessageReader<KeyboardInput>,
     scroll: Res<AccumulatedMouseScroll>,
     scroll_ratio: Res<MouseScrollPixelsPerLine>,
+    settings: Option<Res<crate::menu::settings::ClientSettings>>,
 ) {
     if !controls.allowed(&state) {
         keyboard.clear();
         return;
     }
+    let pan_speed = settings
+        .as_ref()
+        .map_or(PAN_TILES_PER_SECOND, |s| s.pan_speed);
+    let zoom_sens = settings.as_ref().map_or(1.0, |s| s.zoom_sensitivity);
+    let invert_zoom = settings.as_ref().is_some_and(|s| s.invert_zoom);
     let keys = &controls.keys;
     let axis = |positive, negative| {
         i32::from(keys.any_pressed(positive)) - i32::from(keys.any_pressed(negative))
@@ -57,10 +65,11 @@ pub(super) fn navigate(
     );
     if pan != Vec2::ZERO {
         state.center = state.clamp_center(
-            state.center + pan.normalize() * PAN_TILES_PER_SECOND * time.delta_secs() * state.zoom,
+            state.center + pan.normalize() * pan_speed * time.delta_secs() * state.zoom,
         );
     }
-    let zoom_steps = scroll.to_lines(&scroll_ratio).delta.y;
+    let raw_scroll = scroll.to_lines(&scroll_ratio).delta.y;
+    let zoom_steps = if invert_zoom { -raw_scroll } else { raw_scroll } * zoom_sens;
     if zoom_steps != 0.0 {
         state.zoom = clamp_zoom(state.zoom * 0.8_f32.powf(zoom_steps));
     }
@@ -85,11 +94,15 @@ pub(super) fn change_speed(
     controls: Controls,
     server: Res<LocalServerHandle>,
     latest: Res<LatestServerStatus>,
+    charter: Option<Res<crate::menu::SessionCharter>>,
     mut resume: Local<SimSpeed>,
 ) {
     if !controls.allowed(&state) {
         return;
     }
+    let avatar_digits = charter.as_ref().is_some_and(|c| {
+        !c.roster.is_empty() && c.control_mode == crate::menu::ControlMode::Avatar
+    });
     let keys = &controls.keys;
     let speed = if keys.just_pressed(KeyCode::Space) {
         let current = latest.0.map_or(SimSpeed::X1, |status| status.speed);
@@ -99,11 +112,11 @@ pub(super) fn change_speed(
             *resume = current;
             Some(SimSpeed::Paused)
         }
-    } else if keys.any_just_pressed([KeyCode::Digit1, KeyCode::Numpad1]) {
+    } else if !avatar_digits && keys.any_just_pressed([KeyCode::Digit1, KeyCode::Numpad1]) {
         Some(SimSpeed::X1)
-    } else if keys.any_just_pressed([KeyCode::Digit2, KeyCode::Numpad2]) {
+    } else if !avatar_digits && keys.any_just_pressed([KeyCode::Digit2, KeyCode::Numpad2]) {
         Some(SimSpeed::X2)
-    } else if keys.any_just_pressed([KeyCode::Digit3, KeyCode::Numpad3]) {
+    } else if !avatar_digits && keys.any_just_pressed([KeyCode::Digit3, KeyCode::Numpad3]) {
         Some(SimSpeed::X3)
     } else {
         None
@@ -115,22 +128,29 @@ pub(super) fn change_speed(
     }
 }
 
-#[cfg(feature = "dev")]
+#[allow(clippy::too_many_arguments)]
 pub(super) fn breach(
     controls: Controls,
     state: Res<CameraState>,
     accepted: Res<crate::render::AcceptedWorld>,
-    camera: Single<(&Camera, &GlobalTransform), With<super::WorldCamera>>,
-    window: Single<&Window, With<bevy::window::PrimaryWindow>>,
+    settings: Option<Res<crate::menu::settings::ClientSettings>>,
+    debug: Option<Res<crate::menu::debug::DebugState>>,
+    mouse: Option<Res<ButtonInput<MouseButton>>>,
+    cameras: Query<(&Camera, &GlobalTransform), With<super::WorldCamera>>,
+    windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
     server: Res<LocalServerHandle>,
 ) {
-    if !controls.allowed(&state)
-        || !controls.keys.just_pressed(KeyCode::KeyB)
-        || accepted.is_changed()
-    {
+    let debug_armed = settings.as_ref().is_some_and(|s| s.debug_enabled)
+        && debug.as_ref().is_some_and(|d| d.cursor_breach_armed);
+    let key_b = controls.keys.just_pressed(KeyCode::KeyB)
+        && (cfg!(feature = "dev") || settings.as_ref().is_some_and(|s| s.debug_enabled));
+    let clicked = debug_armed && mouse.is_some_and(|m| m.just_pressed(MouseButton::Left));
+    if !controls.allowed(&state) || !(key_b || clicked) || accepted.is_changed() {
         return;
     }
-    let (camera, transform) = *camera;
+    let (Ok((camera, transform)), Ok(window)) = (cameras.single(), windows.single()) else {
+        return;
+    };
     if let Some(cursor) = window.cursor_position()
         && let Ok(world) = camera.viewport_to_world_2d(transform, cursor)
     {
