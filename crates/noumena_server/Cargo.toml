@@ -17,6 +17,7 @@ dev = []
 
 [dependencies]
 noumena_mod_host = { path = "../noumena_mod_host" }
+noumena_mod_sdk = { path = "../noumena_mod_sdk" }
 noumena_core = { path = "../noumena_core" }
 noumena_liquid = { path = "../noumena_liquid" }
 noumena_save = { path = "../noumena_save" }

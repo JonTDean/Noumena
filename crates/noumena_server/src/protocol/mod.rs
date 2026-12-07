@@ -1,5 +1,7 @@
 //! Messages shared by the embedded server and its client.
 
+pub mod colony;
+pub use colony::{ColonySnapshot, embark_world, inject_player_command, project_colony};
 mod handler;
 mod life;
 pub use life::{
@@ -51,6 +53,16 @@ pub enum ClientMessage {
         seed: u64,
         config: WorldConfig,
     },
+    /// Creates a new world at `site` and queues encoded [`noumena_mod_sdk::schema::PawnCommand`] founders.
+    Embark {
+        seed: u64,
+        config: WorldConfig,
+        site: IVec3,
+        avatar_mode: bool,
+        founders: Vec<Vec<u8>>,
+    },
+    /// Encoded [`noumena_mod_sdk::schema::PawnCommand`] injected into the next simulation tick.
+    PlayerCommand(Vec<u8>),
     DebugBreach(IVec3),
     /// Advance the simulation by `1..=100` ticks while paused (requires local/dev debug access).
     StepTicks(u64),
@@ -97,6 +109,7 @@ pub enum ServerMessage {
     },
     CommandRejected(String),
     EcologyPage(EcologyPage),
+    ColonySnapshot(ColonySnapshot),
     ReloadResult {
         request: ReloadRequestId,
         result: Result<crate::Reloaded, String>,
@@ -159,6 +172,9 @@ pub fn add_protocol(app: &mut App, rx: Receiver<ClientMessage>, tx: Sender<Serve
                 Err(_) => world.resource_scope(|world, mut stream: Mut<Stream>| {
                     stream.report_error(world, &tx);
                 }),
+            }
+            if let Some(snapshot) = colony::project_colony(world) {
+                let _ = tx.send(ServerMessage::ColonySnapshot(snapshot));
             }
         }
     });

@@ -4,6 +4,7 @@ use noumena_client::render::{LifeBatch, RenderView};
 use noumena_server::{EcologyPage, Inhabitant, LifeState, ServerMessage};
 
 fn page(x: i32, z: i32, serial: u64, ids: &[u64]) -> EcologyPage {
+    let (species, appearance) = super::meadow_grass_ids();
     EcologyPage {
         coord: coord(x, z),
         level: z,
@@ -16,8 +17,8 @@ fn page(x: i32, z: i32, serial: u64, ids: &[u64]) -> EcologyPage {
             .map(|&id| Inhabitant {
                 id,
                 tile: 5,
-                species: 12,
-                appearance: 13,
+                species,
+                appearance,
                 kind: LifeState::Plant { biomass: 10 },
             })
             .collect(),

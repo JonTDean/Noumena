@@ -183,17 +183,15 @@ pub(crate) fn update_telemetry(
             ServerMessage::EcologyPage(page) => {
                 format!("EcologyPage z={} n={}", page.level, page.occupants.len())
             }
-            ServerMessage::SaveResult(Ok(())) => "SaveResult Ok".into(),
-            ServerMessage::SaveResult(Err(e)) => format!("SaveResult Err({e})"),
+            ServerMessage::SaveResult(r) => format!("SaveResult {r:?}"),
             ServerMessage::LoadProgress { loaded, total } => {
                 format!("LoadProgress {loaded}/{total}")
             }
-            ServerMessage::LoadResult(Ok(())) => "LoadResult Ok".into(),
-            ServerMessage::LoadResult(Err(e)) => format!("LoadResult Err({e})"),
-            ServerMessage::ReloadResult { result, .. } => match result {
-                Ok(_) => "ReloadResult Ok".into(),
-                Err(e) => format!("ReloadResult Err({e})"),
-            },
+            ServerMessage::LoadResult(r) => format!("LoadResult {r:?}"),
+            ServerMessage::ReloadResult { result, .. } => format!("ReloadResult {result:?}"),
+            ServerMessage::ColonySnapshot(s) => {
+                format!("ColonySnapshot t={} p={}", s.tick, s.pawns.len())
+            }
             ServerMessage::CommandRejected(reason) => format!("Rejected: {reason}"),
         };
         debug.push_log(summary);

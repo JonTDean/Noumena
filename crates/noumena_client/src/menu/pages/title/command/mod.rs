@@ -3,6 +3,7 @@
 pub(crate) mod avatar_hud;
 pub(crate) mod colony_hud;
 pub(crate) mod sync;
+pub(crate) mod world_input;
 
 use bevy::prelude::*;
 use bevy::ui_widgets::Activate;
@@ -106,12 +107,15 @@ pub enum CommandAction {
     IssueWc3Command(usize),
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn activate_command(
     event: On<Activate>,
     actions: Query<&CommandAction>,
     mut charter: ResMut<SessionCharter>,
     mut hud: ResMut<CommandHudState>,
     mut menu: ResMut<MenuState>,
+    colony: Option<Res<crate::render::life::pawns::ColonyView>>,
+    server: Option<Res<crate::LocalServerHandle>>,
 ) {
     let Ok(&action) = actions.get(event.entity) else {
         return;
@@ -159,6 +163,7 @@ pub(crate) fn activate_command(
             hud.active_command = Some(idx);
             let (hk, lbl) = WC3_COMMANDS[idx.min(8)];
             menu.notice = format!("Order [{hk}]: {lbl}");
+            world_input::send_wc3_order(idx, &charter, colony.as_deref(), server.as_deref());
         }
     }
 }

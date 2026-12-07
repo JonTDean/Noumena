@@ -4,6 +4,7 @@
 mod grass;
 mod grazer;
 mod location;
+pub mod pawns;
 pub mod profile;
 pub use location::{chunk, wander};
 mod rules;

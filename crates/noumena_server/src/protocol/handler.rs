@@ -42,6 +42,28 @@ pub(super) fn handle(world: &mut World, tx: &Sender<ServerMessage>, message: Cli
                 let _ = tx.send(ServerMessage::CommandRejected(error));
             }
         },
+        ClientMessage::Embark {
+            seed,
+            config,
+            site,
+            avatar_mode,
+            founders,
+        } => match super::colony::embark_world(world, seed, config, site, avatar_mode, founders) {
+            Ok(()) => {
+                announce_world(world, tx);
+                world.resource_mut::<Stream>().reset_status = true;
+            }
+            Err(error) => {
+                let _ = tx.send(ServerMessage::CommandRejected(error));
+            }
+        },
+        ClientMessage::PlayerCommand(payload) => {
+            if let Err(error) = super::colony::inject_player_command(world, payload) {
+                let _ = tx.send(ServerMessage::CommandRejected(error));
+            } else {
+                world.resource_mut::<Stream>().reset_status = true;
+            }
+        }
         ClientMessage::ReloadMods {
             request,
             expected_content,
