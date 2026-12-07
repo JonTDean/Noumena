@@ -86,3 +86,9 @@ min_ticks_per_second = 180.0
 version = "0.5"
 scenario = "events-200"
 min_ticks_per_second = 180.0
+
+# v0.6 multiplayer gate: 8 clients + v0.5 colony/events (>= 120 TPS = 1x speed with 50% headroom, <= 256 kbit/s/client).
+[[budget]]
+version = "0.6"
+scenario = "multiplayer-8"
+min_ticks_per_second = 120.0

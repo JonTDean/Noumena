@@ -1,0 +1,13 @@
+[
+  {
+    "scenario": "multiplayer-8",
+    "ticks": 256,
+    "elapsed_ms": 165.733477,
+    "ticks_per_second": 1544.6487012397622,
+    "details": {
+      "clients": 8,
+      "kbps_per_client_x100": 8292,
+      "steady_tx_bytes": 353779
+    }
+  }
+]

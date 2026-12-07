@@ -4,6 +4,7 @@ mod idle;
 mod life;
 mod liquid;
 mod load;
+mod multiplayer;
 mod pawns;
 mod world;
 
@@ -23,6 +24,10 @@ pub struct Scenario {
 
 /// Every scenario the harness runs. Each version adds the scale scenarios its budgets name.
 pub const SCENARIOS: &[Scenario] = &[
+    Scenario {
+        name: "multiplayer-8",
+        ticks: 256,
+    },
     Scenario {
         name: "events-200",
         ticks: 512,
@@ -116,6 +121,7 @@ impl PerfResult {
 /// Runs the named scenario. Startup is included only in first-view/load measurements.
 pub fn run(scenario: &Scenario, seed: u64) -> Result<PerfResult, ScenarioError> {
     match scenario.name {
+        "multiplayer-8" => multiplayer::run(scenario, seed),
         "events-200" => pawns::events::run(scenario, seed),
         "pawns-1k" => pawns::run(scenario, seed),
         "path-cross-level" => life::routes(seed),
