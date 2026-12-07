@@ -1,8 +1,8 @@
 id = "noumena.base"
 name = "Noumena base game"
 license = "CC-BY-SA-4.0"
-version = "0.5.0"
-api = { major = 0, minor = 3 }
+version = "0.6.0"
+api = { major = 0, minor = 4 }
 data = ["data/materials.toml", "data/ecology.toml", "data/pawns.toml", "data/events.toml"]
 assets = ["assets/meadow_grass.toml", "assets/meadow_grazer.toml", "assets/colonist.toml"]
 

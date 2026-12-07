@@ -57,7 +57,7 @@ tasks:
   # The simulation and server must never depend on rendering or windowing crates.
   boundary:
     script: |
-      tree=$(cargo tree --locked -p noumena_core -p noumena_sim -p noumena_server -p noumena_world -p noumena_liquid -p noumena_save -p noumena_navigation -e normal --prefix none) || exit 2
+      tree=$(cargo tree --locked -p noumena_core -p noumena_sim -p noumena_server -p noumena_net -p noumena_world -p noumena_liquid -p noumena_save -p noumena_navigation -e normal --prefix none) || exit 2
       bad=$(printf '%s\n' "$tree" | grep -E '^(bevy|bevy_render|bevy_window|bevy_winit|bevy_ui|winit|wgpu) ' | sort -u)
       if [ -n "$bad" ]; then
         echo "boundary: simulation crates depend on rendering crates:"

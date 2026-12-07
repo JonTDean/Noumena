@@ -15,8 +15,8 @@ pub struct ApiVersion {
 }
 
 impl ApiVersion {
-    /// Major and minor from the public `noumena:api@0.3.0` WIT package.
-    pub const SUPPORTED: Self = Self { major: 0, minor: 3 };
+    /// Major and minor from the public `noumena:api@0.4.0` WIT package.
+    pub const SUPPORTED: Self = Self { major: 0, minor: 4 };
 
     /// Accepts minor versions `1..=SUPPORTED.minor` on the same major API.
     #[must_use]

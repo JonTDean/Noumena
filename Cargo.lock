@@ -4514,9 +4514,11 @@ dependencies = [
  "noumena_core",
  "noumena_mod_host",
  "noumena_mod_sdk",
+ "noumena_net",
  "noumena_server",
  "noumena_sim",
  "noumena_world",
+ "postcard",
  "serde",
  "serde_json",
  "tempfile",
@@ -4618,6 +4620,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "noumena_net"
+version = "0.3.0"
+dependencies = [
+ "postcard",
+ "serde",
+ "tempfile",
+ "xxhash-rust",
+ "zstd",
+]
+
+[[package]]
 name = "noumena_perf"
 version = "0.3.0"
 dependencies = [
@@ -4629,10 +4642,12 @@ dependencies = [
  "noumena_mod_host",
  "noumena_mod_sdk",
  "noumena_navigation",
+ "noumena_net",
  "noumena_save",
  "noumena_server",
  "noumena_sim",
  "noumena_world",
+ "postcard",
  "serde",
  "serde_json",
  "tempfile",
@@ -4676,6 +4691,7 @@ dependencies = [
  "noumena_liquid",
  "noumena_mod_host",
  "noumena_mod_sdk",
+ "noumena_net",
  "noumena_save",
  "noumena_sim",
  "noumena_world",
