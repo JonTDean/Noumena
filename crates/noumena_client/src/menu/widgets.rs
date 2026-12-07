@@ -1,21 +1,25 @@
-//! Text, buttons, and editable fields shared by the menu pages.
+//! Architectural 0px editorial buttons, layout primitives, and themed text bundles.
 
-use bevy::input_focus::tab_navigation::TabIndex;
 use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
-use bevy::text::{EditableText, TextCursorStyle};
-use bevy::ui_widgets::{Button, TextInput};
+use bevy::ui_widgets::Button;
 
-use super::actions::{Action, Field, activate};
+use super::actions::{Action, activate};
+use super::debug::actions::{DebugAction, activate_debug};
+use super::pages::settings::{SettingsAction, activate_settings};
+use super::pages::title::{TitleAction, activate_title};
+pub(super) use super::settings::ledger::{ledger_header, ledger_row, spawn_input};
+use super::settings::{FontRole, PaletteRgba, ThemeBorder, ThemeText};
 
-pub(super) const INK: Color = Color::srgb(0.93, 0.95, 0.91);
-pub(super) const MUTED: Color = Color::srgb(0.72, 0.79, 0.76);
-pub(super) const PANEL: Color = Color::srgb(0.10, 0.15, 0.17);
-const FIELD: Color = Color::srgb(0.05, 0.09, 0.11);
-pub(super) const BUTTON: Color = Color::srgb(0.22, 0.32, 0.33);
-pub(super) const HOVER: Color = Color::srgb(0.29, 0.41, 0.41);
+#[derive(Component, Clone, Copy, Default)]
+pub(crate) struct ButtonVisual {
+    pub active: bool,
+    pub accent: bool,
+    pub danger: bool,
+    pub ghost: bool,
+}
 
-pub(super) fn column(gap_px: u32) -> Node {
+pub(crate) fn column(gap_px: u32) -> Node {
     Node {
         flex_direction: FlexDirection::Column,
         row_gap: px(gap_px),
@@ -23,69 +27,168 @@ pub(super) fn column(gap_px: u32) -> Node {
     }
 }
 
-pub(super) fn label(text: &str, size: f32, color: Color) -> impl Bundle {
+pub(crate) fn row(gap_px: u32) -> Node {
+    Node {
+        flex_direction: FlexDirection::Row,
+        align_items: AlignItems::Center,
+        column_gap: px(gap_px),
+        row_gap: px(gap_px),
+        flex_wrap: FlexWrap::Wrap,
+        ..default()
+    }
+}
+
+pub(crate) fn text_bundle(
+    text: &str,
+    size: f32,
+    role: ThemeText,
+    font_role: FontRole,
+    p: PaletteRgba,
+) -> impl Bundle {
+    let color = match role {
+        ThemeText::Primary => p.ink_primary,
+        ThemeText::Muted => p.ink_muted,
+        ThemeText::Accent => p.accent,
+        ThemeText::OnAccent => p.ink_on_accent,
+        ThemeText::Positive => p.positive,
+        ThemeText::Danger => p.danger,
+    };
     (
         Text::new(text),
         TextFont {
             font_size: FontSize::Px(size),
             ..default()
         },
-        TextColor(color),
+        TextColor(PaletteRgba::color(color)),
+        role,
+        font_role,
     )
 }
 
-pub(super) fn spawn_input(
-    parent: &mut ChildSpawnerCommands,
-    name: &'static str,
-    field: Field,
-    value: &str,
-) {
-    parent.spawn((
-        Name::new(name),
-        field,
-        TextInput,
-        TabIndex(0),
-        EditableText {
-            max_characters: Some(128),
-            ..EditableText::new(value)
-        },
-        TextFont {
-            font_size: FontSize::Px(17.0),
-            ..default()
-        },
-        TextColor(INK),
-        TextCursorStyle::default(),
-        TextLayout::no_wrap(),
-        Node {
-            width: percent(100),
-            min_height: px(34),
-            padding: px(8).all(),
-            overflow: Overflow::clip(),
-            ..default()
-        },
-        BackgroundColor(FIELD),
-    ));
-}
-
-pub(super) fn spawn_button(
-    parent: &mut ChildSpawnerCommands,
+pub(crate) fn btn_shell(
     caption: &'static str,
-    action: Action,
-) {
-    parent
-        .spawn((
+    visual: ButtonVisual,
+    p: PaletteRgba,
+) -> (impl Bundle, ThemeText) {
+    let text_role = if visual.accent {
+        ThemeText::OnAccent
+    } else if visual.danger {
+        ThemeText::Danger
+    } else {
+        ThemeText::Primary
+    };
+    let border = if visual.ghost {
+        UiRect::bottom(px(1))
+    } else {
+        px(1).all()
+    };
+    let padding = if visual.ghost {
+        UiRect::axes(px(4), px(10))
+    } else {
+        UiRect::axes(px(10), px(6))
+    };
+    let bg = if visual.ghost {
+        Color::NONE
+    } else {
+        PaletteRgba::color(p.button)
+    };
+    (
+        (
             Name::new(caption),
-            action,
+            visual,
             Button,
             Hovered::default(),
             Node {
-                padding: UiRect::axes(px(11), px(8)),
+                padding,
+                border,
                 ..default()
             },
-            BackgroundColor(BUTTON),
-        ))
+            BackgroundColor(bg),
+            BorderColor::all(PaletteRgba::color(p.border)),
+            ThemeBorder::Subtle,
+        ),
+        text_role,
+    )
+}
+
+pub(super) fn spawn_nav_btn(
+    parent: &mut ChildSpawnerCommands,
+    caption: &'static str,
+    action: Action,
+    visual: ButtonVisual,
+    p: PaletteRgba,
+) {
+    let (shell, role) = btn_shell(caption, visual, p);
+    let font = if visual.ghost {
+        FontRole::Display
+    } else {
+        FontRole::Body
+    };
+    parent
+        .spawn((shell, action))
         .observe(activate)
-        .with_children(|button| {
-            button.spawn((label(caption, 16.0, INK), Pickable::IGNORE));
+        .with_children(|b| {
+            b.spawn((text_bundle(caption, 14.5, role, font, p), Pickable::IGNORE));
+        });
+}
+
+pub(super) fn spawn_settings_btn<T: Bundle>(
+    parent: &mut ChildSpawnerCommands,
+    caption: &'static str,
+    action: SettingsAction,
+    tag: T,
+    visual: ButtonVisual,
+    p: PaletteRgba,
+) {
+    let (shell, role) = btn_shell(caption, visual, p);
+    parent
+        .spawn((shell, action))
+        .observe(activate_settings)
+        .with_children(|b| {
+            b.spawn((
+                text_bundle(caption, 13.5, role, FontRole::Mono, p),
+                tag,
+                Pickable::IGNORE,
+            ));
+        });
+}
+
+pub(super) fn spawn_debug_btn<T: Bundle>(
+    parent: &mut ChildSpawnerCommands,
+    caption: &'static str,
+    action: DebugAction,
+    tag: T,
+    visual: ButtonVisual,
+    p: PaletteRgba,
+) {
+    let (shell, role) = btn_shell(caption, visual, p);
+    parent
+        .spawn((shell, action))
+        .observe(activate_debug)
+        .with_children(|b| {
+            b.spawn((
+                text_bundle(caption, 13.5, role, FontRole::Mono, p),
+                tag,
+                Pickable::IGNORE,
+            ));
+        });
+}
+
+pub(super) fn spawn_title_btn(
+    parent: &mut ChildSpawnerCommands,
+    caption: &'static str,
+    action: TitleAction,
+    visual: ButtonVisual,
+    p: PaletteRgba,
+) {
+    let (shell, role) = btn_shell(caption, visual, p);
+    parent
+        .spawn((shell, action))
+        .observe(activate_title)
+        .with_children(|b| {
+            b.spawn((
+                text_bundle(caption, 13.5, role, FontRole::Mono, p),
+                Pickable::IGNORE,
+            ));
         });
 }
