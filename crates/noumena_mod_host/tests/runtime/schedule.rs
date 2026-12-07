@@ -170,8 +170,8 @@ fn every_phase_runs_once_in_tick_order_and_none_is_skipped() {
     assert!(plants.is_empty());
     assert!(!rule.log.lock().unwrap().contains(&"t.b:graze".to_owned()));
     assert!(refused(run(&foreign, Phase::Plants)), "nor rerun");
-    for phase in [Phase::Animals, Phase::Liquids, Phase::Lifecycle] {
-        assert!(run(&foreign, phase).expect("the next phase").is_empty());
+    for p in Phase::ALL.into_iter().skip(1) {
+        assert!(run(&foreign, p).expect("the next phase").is_empty());
     }
     assert!(refused(run(&planned, Phase::Lifecycle)));
     assert_eq!(rule.log.lock().unwrap().len(), 4, "each system once");

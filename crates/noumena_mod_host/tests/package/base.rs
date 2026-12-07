@@ -13,15 +13,26 @@ fn base_package_preserves_v02_materials_and_ecology_defaults() {
     assert_eq!(set.package_order(), ["noumena.base"]);
     assert_eq!(
         set.systems(),
-        ["noumena.base:plants", "noumena.base:animals"]
+        [
+            "noumena.base:plants",
+            "noumena.base:animals",
+            "noumena.base:pawns",
+            "noumena.base:jobs"
+        ]
     );
-    assert_eq!(
-        set.system("noumena.base:plants").unwrap().phase,
-        Phase::Plants
-    );
-    assert_eq!(
-        set.system("noumena.base:animals").unwrap().phase,
-        Phase::Animals
+    for (id, phase) in [
+        ("noumena.base:plants", Phase::Plants),
+        ("noumena.base:animals", Phase::Animals),
+        ("noumena.base:pawns", Phase::Pawns),
+        ("noumena.base:jobs", Phase::Pawns),
+    ] {
+        assert_eq!(set.system(id).unwrap().phase, phase);
+    }
+    assert!(
+        set.appearance_catalog()
+            .unwrap()
+            .values()
+            .any(|a| a.character.is_some())
     );
     let registry = set.registry();
     let expected = [

@@ -1,4 +1,5 @@
 pub(in crate::package) mod appearance;
+pub(in crate::package) mod character_schema;
 use crate::package::{
     Package, PackageError,
     manifest::{identifier, stable_name},

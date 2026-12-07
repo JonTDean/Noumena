@@ -11,15 +11,17 @@ const MAX_SYSTEMS: usize = 128;
 pub enum Phase {
     Plants,
     Animals,
+    Pawns,
     Liquids,
     Lifecycle,
 }
 
 impl Phase {
     /// Every phase, in tick order.
-    pub const ALL: [Phase; 4] = [
+    pub const ALL: [Phase; 5] = [
         Phase::Plants,
         Phase::Animals,
+        Phase::Pawns,
         Phase::Liquids,
         Phase::Lifecycle,
     ];
@@ -165,11 +167,12 @@ mod tests {
         let place = |phase| match phase {
             Phase::Plants => 0,
             Phase::Animals => 1,
-            Phase::Liquids => 2,
-            Phase::Lifecycle => 3,
+            Phase::Pawns => 2,
+            Phase::Liquids => 3,
+            Phase::Lifecycle => 4,
         };
         let places: Vec<usize> = Phase::ALL.into_iter().map(place).collect();
-        assert_eq!(places, [0, 1, 2, 3]);
+        assert_eq!(places, [0, 1, 2, 3, 4]);
         assert!(Phase::ALL.is_sorted(), "`Ord` follows the tick");
     }
 }

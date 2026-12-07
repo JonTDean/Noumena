@@ -7,7 +7,10 @@ mod registry;
 pub use load::{MAX_FILES, MAX_PACKAGE_BYTES, Package, PackageSet};
 pub use manifest::{ApiVersion, Manifest};
 pub use order::{Phase, System};
-pub use registry::{Appearance, EcologyConfig, Material, Quad, Registry};
+pub use registry::{
+    Appearance, EcologyConfig, Material, ProceduralAppearance, Quad, Registry, SpriteAnimation,
+    SpriteLayer,
+};
 
 use std::{error::Error, fmt, io, path::PathBuf};
 

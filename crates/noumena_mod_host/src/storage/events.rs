@@ -86,6 +86,27 @@ impl EventLog {
         self.current.items.len()
     }
 
+    /// Injects one validated host-originated event into the current tick's event stream.
+    pub fn push_host_event(
+        &mut self,
+        registry: &Registry,
+        topic: u32,
+        payload: Vec<u8>,
+    ) -> HostResult<()> {
+        if !registry.is_event(topic) {
+            return Err(HostError::new(FaultCode::InvalidId, "unknown event topic"));
+        }
+        let charge = event_charge(payload.len());
+        if self.current.bytes.saturating_add(charge) > MAX_TICK_EVENT_BYTES {
+            return Err(HostError::new(
+                FaultCode::Limit,
+                "host event exceeds tick event byte budget",
+            ));
+        }
+        self.commit_current(vec![(topic, payload)]);
+        Ok(())
+    }
+
     pub(super) fn commit_current(&mut self, staged: Vec<(u32, Vec<u8>)>) {
         for (topic, payload) in staged {
             let charge = event_charge(payload.len());

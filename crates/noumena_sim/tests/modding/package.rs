@@ -72,18 +72,18 @@ fn the_embedded_base_is_identical_to_its_disk_package_and_accepts_addons() {
 }
 
 #[test]
-fn embedded_base_reports_0_3_0_and_admits_caret_0_3_dependency() {
+fn embedded_base_reports_0_4_0_and_admits_caret_0_4_dependency() {
     let dir = tempfile::tempdir().unwrap();
     let addon = dir.path().join("dep.mod");
     fs::create_dir_all(&addon).unwrap();
     fs::write(
         addon.join("package.toml"),
-        "id = 'dep.mod'\nversion = '0.1.0'\napi = { major = 0, minor = 1 }\n\
-         dependencies = { 'noumena.base' = '^0.3' }\n",
+        "id = 'dep.mod'\nversion = '0.1.0'\napi = { major = 0, minor = 2 }\n\
+         dependencies = { 'noumena.base' = '^0.4' }\n",
     )
     .unwrap();
     let set = noumena_sim::base_packages(&[addon]).unwrap();
     let base = set.package("noumena.base").unwrap();
-    assert_eq!(base.manifest().version.to_string(), "0.3.0");
+    assert_eq!(base.manifest().version.to_string(), "0.4.0");
     assert!(set.package("dep.mod").is_some());
 }

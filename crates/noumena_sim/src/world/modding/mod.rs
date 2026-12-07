@@ -35,6 +35,7 @@ use std::sync::Arc;
 pub enum ModSet {
     Plants,
     Animals,
+    Pawns,
     Liquids,
     Lifecycle,
 }
@@ -81,6 +82,7 @@ impl Plugin for ModPlugin {
             WorldSet::Plants,
             ModSet::Animals,
             WorldSet::Animals,
+            ModSet::Pawns,
             ModSet::Liquids,
             WorldSet::Liquids,
             ModSet::Lifecycle,
@@ -97,6 +99,7 @@ impl Plugin for ModPlugin {
                 (
                     plants.in_set(ModSet::Plants),
                     animals.in_set(ModSet::Animals),
+                    pawns.in_set(ModSet::Pawns),
                     liquids.in_set(ModSet::Liquids),
                     lifecycle.in_set(ModSet::Lifecycle),
                 ),
@@ -213,6 +216,10 @@ fn plants(world: &mut World) {
 
 fn animals(world: &mut World) {
     run_phase(world, Phase::Animals);
+}
+
+fn pawns(world: &mut World) {
+    run_phase(world, Phase::Pawns);
 }
 
 fn liquids(world: &mut World) {

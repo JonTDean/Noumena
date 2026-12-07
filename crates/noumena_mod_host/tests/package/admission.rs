@@ -46,7 +46,8 @@ impl Package {
 fn manifest_validation_rejects_incompatible_api_and_invalid_ids() {
     for manifest in [
         "id = 'test.bad'\nversion = '1.0.0'\napi = { major = 1, minor = 1 }",
-        "id = 'test.bad'\nversion = '1.0.0'\napi = { major = 0, minor = 2 }",
+        "id = 'test.bad'\nversion = '1.0.0'\napi = { major = 0, minor = 0 }",
+        "id = 'test.bad'\nversion = '1.0.0'\napi = { major = 0, minor = 3 }",
         "id = 'test.bad'\nversion = 'not a version'\napi = { major = 0, minor = 1 }",
         "id = 'testbad'\nversion = '1.0.0'\napi = { major = 0, minor = 1 }",
         "id = 'test:bad'\nversion = '1.0.0'\napi = { major = 0, minor = 1 }",

@@ -15,8 +15,16 @@ pub struct ApiVersion {
 }
 
 impl ApiVersion {
-    /// Major and minor from the public `noumena:api@0.1.0` WIT package.
-    pub const SUPPORTED: Self = Self { major: 0, minor: 1 };
+    /// Major and minor from the public `noumena:api@0.2.0` WIT package.
+    pub const SUPPORTED: Self = Self { major: 0, minor: 2 };
+
+    /// Accepts minor versions `1..=SUPPORTED.minor` on the same major API.
+    #[must_use]
+    pub const fn is_supported(self) -> bool {
+        self.major == Self::SUPPORTED.major
+            && self.minor >= 1
+            && self.minor <= Self::SUPPORTED.minor
+    }
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -62,7 +70,7 @@ impl Manifest {
                 manifest.id
             )));
         }
-        if manifest.api != ApiVersion::SUPPORTED {
+        if !manifest.api.is_supported() {
             return Err(PackageError::Manifest(format!(
                 "unsupported API for {}",
                 manifest.id

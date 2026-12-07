@@ -3,6 +3,7 @@ mod data;
 mod lookup;
 
 pub use data::appearance::{Appearance, Quad};
+pub use data::character_schema::{ProceduralAppearance, SpriteAnimation, SpriteLayer};
 pub(super) use data::parse;
 pub use data::{EcologyConfig, Material};
 use noumena_mod_sdk::{

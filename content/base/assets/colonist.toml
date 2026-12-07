@@ -1,0 +1,4 @@
+[character]
+race = "human"
+sex = "male"
+colors = ["#c48b65", "#607147", "#493325", "#d5bb82", "#527366", "#f5be52", "#463a2b"]

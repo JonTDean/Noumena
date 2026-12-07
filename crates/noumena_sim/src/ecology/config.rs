@@ -53,15 +53,13 @@ impl BaseSpecies {
 
 impl Default for BaseSpecies {
     fn default() -> Self {
-        Self {
-            grass: SpeciesId(GRASS_ID),
-            grazer: SpeciesId(GRAZER_ID),
-        }
+        static BASE: std::sync::OnceLock<BaseSpecies> = std::sync::OnceLock::new();
+        *BASE.get_or_init(|| {
+            let set = crate::base_packages(&[]).expect("embedded base package");
+            Self::from_registry(set.registry()).expect("embedded base species")
+        })
     }
 }
-
-const GRASS_ID: u32 = 12;
-const GRAZER_ID: u32 = 14;
 
 impl super::EcologyState {
     /// Binds this ecology to `base`, the base species' IDs in the registry mods run with, and
