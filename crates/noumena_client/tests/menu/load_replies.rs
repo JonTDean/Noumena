@@ -1,9 +1,10 @@
 use bevy::input::InputPlugin;
 use bevy::window::{PrimaryWindow, WindowResolution};
-use noumena_server::ServerConfig;
+use noumena_server::{ServerConfig, ServerMessage};
 use noumena_world::{WorldConfig, base_materials};
 
 use super::*;
+use crate::ServerMessages;
 use crate::camera::CameraPlugin;
 use crate::render::{RenderPlugin, RenderView};
 use crate::{ClientMode, build_client_app};
