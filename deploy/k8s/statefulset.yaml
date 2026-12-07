@@ -19,6 +19,8 @@ spec:
             - configMapRef:
                 name: noumena-server-config
           ports:
+            - name: game
+              containerPort: 7777
             - name: health
               containerPort: 8080
           readinessProbe:

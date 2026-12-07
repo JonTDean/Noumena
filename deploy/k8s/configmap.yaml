@@ -5,4 +5,8 @@ metadata:
 data:
   NOUMENA_SEED: "0"
   NOUMENA_TPS: "60"
+  NOUMENA_MAX_PLAYERS: "8"
+  NOUMENA_COOP: "false"
+  NOUMENA_SOURCE_URL: "https://git.obaven.org/jdean/Noumena"
+  NOUMENA_LISTEN_ADDR: "0.0.0.0:7777"
   NOUMENA_HEALTH_ADDR: "0.0.0.0:8080"

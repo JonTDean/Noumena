@@ -1,0 +1,27 @@
+image:
+  repository: registry.internal.obaven.org/noumena/noumena-server
+  tag: "0.6.0"
+  pullPolicy: IfNotPresent
+
+server:
+  seed: "0"
+  tps: "60"
+  maxPlayers: "8"
+  coop: "false"
+  sourceUrl: "https://git.obaven.org/jdean/Noumena"
+  listenPort: 7777
+  healthPort: 8080
+
+service:
+  type: ClusterIP
+
+persistence:
+  size: 1Gi
+
+resources:
+  requests:
+    cpu: 250m
+    memory: 256Mi
+  limits:
+    cpu: "2"
+    memory: 1Gi
