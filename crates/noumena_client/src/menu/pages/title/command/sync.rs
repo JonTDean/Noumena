@@ -2,12 +2,15 @@
 
 use bevy::prelude::*;
 
-use super::avatar_hud::{CommandReadout, HudPart, RosterChipNode, ToolSlotNode};
+use super::avatar_hud::{
+    CommandReadout, DossierPortraitImage, HudPart, RosterChipNode, ToolSlotNode,
+};
 use super::{AvatarDrawer, CommandHudState};
 use crate::menu::MenuState;
 use crate::menu::pages::title::TitleState;
 use crate::menu::pages::title::charter::{ControlMode, SessionCharter};
 use crate::menu::widgets::ButtonVisual;
+use crate::render::character::CharacterAtlasCache;
 
 pub(crate) fn command_hotkeys(
     keys: Res<ButtonInput<KeyCode>>,
@@ -63,6 +66,9 @@ pub(crate) fn sync_command_huds(
     mut chips: Query<(&RosterChipNode, &mut Node, &mut ButtonVisual), Without<HudPart>>,
     mut slots: Query<(&ToolSlotNode, &mut ButtonVisual), Without<RosterChipNode>>,
     mut readouts: Query<(&CommandReadout, &mut Text)>,
+    mut portraits: Query<&mut ImageNode, With<DossierPortraitImage>>,
+    mut atlas: Option<ResMut<CharacterAtlasCache>>,
+    mut images: Option<ResMut<Assets<Image>>>,
 ) {
     let show_game_hud = !title.is_title() && !menu.captures_input() && !charter.roster.is_empty();
     let is_avatar = charter.control_mode == ControlMode::Avatar;
@@ -103,6 +109,16 @@ pub(crate) fn sync_command_huds(
     }
 
     let unit = charter.active_unit();
+    if let (Some(u), Some(atlas), Some(images)) =
+        (unit, atlas.as_deref_mut(), images.as_deref_mut())
+    {
+        let handle = atlas.portrait_for(&u.appearance, images);
+        for mut node in &mut portraits {
+            if node.image != handle {
+                node.image = handle.clone();
+            }
+        }
+    }
     for (kind, mut text) in &mut readouts {
         let next = match kind {
             CommandReadout::DossierKicker => {

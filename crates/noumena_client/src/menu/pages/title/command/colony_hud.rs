@@ -2,12 +2,43 @@
 
 use bevy::prelude::*;
 
-use super::avatar_hud::{CommandReadout, HudPart, RosterChipNode};
 use super::{ArchitectTab, CommandAction, WC3_COMMANDS, spawn_cmd_btn};
 use crate::menu::settings::{FontRole, PaletteRgba, ThemeBg, ThemeBorder, ThemeText};
 use crate::menu::widgets::{column, row, text_bundle};
 
 pub const MAX_ROSTER_CHIPS: usize = 5;
+
+#[derive(Component, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum HudPart {
+    Dossier,
+    AvatarBar,
+    AvatarDrawerBox,
+    ColonyRoster,
+    ColonyArchitect,
+    ArchitectDrawerBox,
+    ColonyWc3Card,
+}
+
+#[derive(Component, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum CommandReadout {
+    DossierKicker,
+    DossierName,
+    DossierVitals,
+    DossierSkills,
+    ModeToggleLabel,
+    AvatarDrawerText,
+    ArchitectDrawerText,
+    RosterChip(usize),
+}
+
+#[derive(Component, Clone, Copy)]
+pub(crate) struct RosterChipNode(pub usize);
+
+#[derive(Component, Clone, Copy)]
+pub(crate) struct ToolSlotNode(pub usize);
+
+#[derive(Component)]
+pub(crate) struct DossierPortraitImage;
 
 pub(crate) fn spawn_colony_hud(commands: &mut Commands, p: PaletteRgba) {
     // Top-center RimWorld Colonist Roster bar.

@@ -130,7 +130,20 @@ fn new_game_wizard_embark_and_dual_mode_hud_switching() {
     assert_eq!(app.world().resource::<SessionCharter>().roster.len(), 3);
 
     click_btn(&mut app, "Next Founder");
+    let before_race = app.world().resource::<SessionCharter>().roster[1]
+        .appearance
+        .race;
+    click_btn(&mut app, "Race >");
+    click_btn(&mut app, "Action >");
     click_btn(&mut app, "Designate Hero");
+    app.update();
+    assert_ne!(
+        app.world().resource::<SessionCharter>().roster[1]
+            .appearance
+            .race,
+        before_race,
+        "Race > button must customize founder appearance live"
+    );
     click_btn(&mut app, "Next Step");
     app.update();
     assert_eq!(

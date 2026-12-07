@@ -15,6 +15,7 @@ use crate::menu::{MenuState, Page};
 pub(crate) fn install_title_systems(app: &mut App) {
     app.init_resource::<SessionCharter>()
         .init_resource::<super::charter::site::ContinentPreview>()
+        .init_resource::<super::charter::preview::CharacterPreviewState>()
         .init_resource::<super::command::CommandHudState>()
         .add_systems(
             Update,
@@ -22,7 +23,9 @@ pub(crate) fn install_title_systems(app: &mut App) {
                 sync_title_screen,
                 super::charter::wizard::sync::sync_wizard,
                 super::charter::site::sync_continent_preview,
+                super::charter::preview::sync_character_preview,
                 super::command::sync::command_hotkeys,
+                super::command::world_input::drive_dual_mode_world,
                 super::command::sync::sync_command_huds,
                 super::diorama::drive_diorama_camera,
             )
@@ -30,6 +33,12 @@ pub(crate) fn install_title_systems(app: &mut App) {
                 .after(crate::LocalServerPoll)
                 .after(crate::render::RenderReceipt)
                 .before(crate::camera::CameraUpdate),
+        )
+        .add_systems(
+            Update,
+            super::command::world_input::draw_colony_overlays
+                .run_if(resource_exists::<GizmoConfigStore>)
+                .after(crate::render::RenderUpdate),
         );
 }
 

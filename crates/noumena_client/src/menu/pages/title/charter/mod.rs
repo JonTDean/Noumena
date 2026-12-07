@@ -1,10 +1,24 @@
 //! New Game origin, calling, focus, and step enums for the SessionCharter.
 
+pub mod preview;
 pub mod roster;
 pub mod site;
 pub(crate) mod wizard;
 
 pub use roster::{FounderUnit, SessionCharter, generate_roster};
+
+pub fn apply_calling_attire(spec: &mut crate::render::character::CharacterSpec, calling: Calling) {
+    let (chest, waist, cloak) = match calling {
+        Calling::Wayfarer => ("quilted-jacket", "leather-belt", "short-cape"),
+        Calling::Stonewright => ("leather-jerkin", "leather-belt", "leather-harness"),
+        Calling::Arcanist => ("rune-stitched", "rune-girdle", "rune-cloak"),
+        Calling::Forager => ("linen-tunic", "cloth-belt", "open-mantle"),
+        Calling::Warden => ("scale-armor", "plate-faulds", "chain-mantle"),
+    };
+    spec.outfit.insert("chest".into(), chest.into());
+    spec.outfit.insert("waist".into(), waist.into());
+    spec.outfit.insert("upper_back".into(), cloak.into());
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum PlayOrigin {

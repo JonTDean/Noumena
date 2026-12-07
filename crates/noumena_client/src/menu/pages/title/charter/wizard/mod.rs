@@ -112,6 +112,7 @@ pub(crate) fn activate_charter(
             let idx = charter.selected_idx;
             if let Some(unit) = charter.roster.get_mut(idx) {
                 unit.calling = calling;
+                super::roster::apply_calling_attire(&mut unit.appearance, calling);
             }
         }
         CharterAction::DesignateHero => {

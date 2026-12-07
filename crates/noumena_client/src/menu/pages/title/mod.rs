@@ -142,10 +142,8 @@ pub(crate) fn activate_title(
                     charter::ControlMode::Colony
                 }
             };
-            if server
-                .send(ClientMessage::NewWorld { seed, config })
-                .is_ok()
-            {
+            let msg = charter::roster::build_embark_message(&charter, seed, config);
+            if server.send(msg).is_ok() {
                 menu.pending = Some(Pending::New(seed));
                 menu.notice = format!("Weaving \"{word}\"...");
                 title.pending_speed = Some(title.draft.start_speed);

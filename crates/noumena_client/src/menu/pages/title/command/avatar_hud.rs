@@ -6,37 +6,19 @@ use super::{AvatarDrawer, CommandAction, TOOLBELT_LABELS, spawn_cmd_btn};
 use crate::menu::settings::{FontRole, PaletteRgba, ThemeBg, ThemeBorder, ThemeText};
 use crate::menu::widgets::{ButtonVisual, column, row, text_bundle};
 
-#[derive(Component, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum HudPart {
-    Dossier,
-    AvatarBar,
-    AvatarDrawerBox,
-    ColonyRoster,
-    ColonyArchitect,
-    ArchitectDrawerBox,
-    ColonyWc3Card,
-}
-
-#[derive(Component, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum CommandReadout {
-    DossierKicker,
-    DossierName,
-    DossierVitals,
-    DossierSkills,
-    ModeToggleLabel,
-    AvatarDrawerText,
-    ArchitectDrawerText,
-    RosterChip(usize),
-}
-
-#[derive(Component, Clone, Copy)]
-pub(crate) struct RosterChipNode(pub usize);
-
-#[derive(Component, Clone, Copy)]
-pub(crate) struct ToolSlotNode(pub usize);
+pub(crate) use super::colony_hud::{
+    CommandReadout, DossierPortraitImage, HudPart, RosterChipNode, ToolSlotNode,
+};
 
 pub(crate) fn spawn_avatar_and_dossier(commands: &mut Commands, p: PaletteRgba) {
-    // Bottom-left Active Avatar / Selected Unit Dossier (shared cleanly across both modes).
+    let hud_bg = BackgroundColor(PaletteRgba::color(p.surface_hud));
+    let field_bg = BackgroundColor(PaletteRgba::color(p.surface_field));
+    let strong_bd = BorderColor::all(PaletteRgba::color(p.border_strong));
+    let subtle_bd = BorderColor::all(PaletteRgba::color(p.border));
+    let accent_btn = ButtonVisual {
+        accent: true,
+        ..default()
+    };
     commands
         .spawn((
             Node {
@@ -49,22 +31,53 @@ pub(crate) fn spawn_avatar_and_dossier(commands: &mut Commands, p: PaletteRgba) 
                 display: Display::None,
                 ..column(6)
             },
-            BackgroundColor(PaletteRgba::color(p.surface_hud)),
-            BorderColor::all(PaletteRgba::color(p.border_strong)),
+            hud_bg,
+            strong_bd,
             ThemeBg::Hud,
             ThemeBorder::Strong,
             GlobalZIndex(3),
             HudPart::Dossier,
         ))
         .with_children(|d| {
-            d.spawn((
-                text_bundle("PRIMARY AVATAR", 10.5, ThemeText::Accent, FontRole::Mono, p),
-                CommandReadout::DossierKicker,
-            ));
-            d.spawn((
-                text_bundle("ALDEN", 18.0, ThemeText::Primary, FontRole::Display, p),
-                CommandReadout::DossierName,
-            ));
+            d.spawn(Node {
+                align_items: AlignItems::Center,
+                ..row(10)
+            })
+            .with_children(|top| {
+                top.spawn((
+                    Node {
+                        width: px(56),
+                        height: px(56),
+                        border: px(1).all(),
+                        ..default()
+                    },
+                    field_bg,
+                    subtle_bd,
+                    ThemeBg::Field,
+                    ThemeBorder::Subtle,
+                ))
+                .with_children(|frame| {
+                    frame.spawn((
+                        Node {
+                            width: px(54),
+                            height: px(54),
+                            ..default()
+                        },
+                        ImageNode::default(),
+                        DossierPortraitImage,
+                    ));
+                });
+                top.spawn(column(2)).with_children(|meta| {
+                    meta.spawn((
+                        text_bundle("PRIMARY AVATAR", 10.5, ThemeText::Accent, FontRole::Mono, p),
+                        CommandReadout::DossierKicker,
+                    ));
+                    meta.spawn((
+                        text_bundle("ALDEN", 18.0, ThemeText::Primary, FontRole::Display, p),
+                        CommandReadout::DossierName,
+                    ));
+                });
+            });
             d.spawn((
                 text_bundle("", 11.5, ThemeText::Muted, FontRole::Mono, p),
                 CommandReadout::DossierVitals,
@@ -78,15 +91,11 @@ pub(crate) fn spawn_avatar_and_dossier(commands: &mut Commands, p: PaletteRgba) 
                 "Switch Mode (Tab)",
                 CommandAction::ToggleControlMode,
                 CommandReadout::ModeToggleLabel,
-                ButtonVisual {
-                    accent: true,
-                    ..default()
-                },
+                accent_btn,
                 p,
             );
         });
 
-    // Bottom-center Factorio-style 10-slot Toolbelt + Hand-Craft / Inventory drawer.
     commands
         .spawn((
             Node {
@@ -100,8 +109,8 @@ pub(crate) fn spawn_avatar_and_dossier(commands: &mut Commands, p: PaletteRgba) 
                 display: Display::None,
                 ..column(6)
             },
-            BackgroundColor(PaletteRgba::color(p.surface_hud)),
-            BorderColor::all(PaletteRgba::color(p.border_strong)),
+            hud_bg,
+            strong_bd,
             ThemeBg::Hud,
             ThemeBorder::Strong,
             GlobalZIndex(3),
@@ -116,8 +125,8 @@ pub(crate) fn spawn_avatar_and_dossier(commands: &mut Commands, p: PaletteRgba) 
                     display: Display::None,
                     ..default()
                 },
-                BackgroundColor(PaletteRgba::color(p.surface_field)),
-                BorderColor::all(PaletteRgba::color(p.border)),
+                field_bg,
+                subtle_bd,
                 ThemeBg::Field,
                 ThemeBorder::Subtle,
                 HudPart::AvatarDrawerBox,

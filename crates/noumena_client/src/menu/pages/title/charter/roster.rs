@@ -6,6 +6,7 @@ use noumena_world::WorldConfig;
 use super::site::{self, EmbarkSite};
 use super::{Calling, CharterFocus, ControlMode, NewGameStep, PlayOrigin};
 use crate::menu::actions::seed_from_text;
+use crate::render::character::{CharacterSpec, RaceId, Sex};
 
 const NAMES: [&str; 12] = [
     "Alden", "Maren", "Torin", "Sera", "Bram", "Elara", "Kael", "Oswin", "Vesper", "Nadia",
@@ -20,7 +21,7 @@ const TRAITS: [&str; 6] = [
     "Runic Focus",
 ];
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct FounderUnit {
     pub name: String,
     pub calling: Calling,
@@ -33,6 +34,7 @@ pub struct FounderUnit {
     pub health_pct: u8,
     pub stamina_pct: u8,
     pub mood_pct: u8,
+    pub appearance: CharacterSpec,
 }
 
 #[derive(Resource, Clone, Debug)]
@@ -130,9 +132,18 @@ pub fn generate_roster(
                 CharterFocus::AutomatedOutpost => (i + 2) % Calling::ALL.len(),
                 CharterFocus::SettlersVanguard => i % Calling::ALL.len(),
             };
+            let race = RaceId::ALL[((h >> 18) as usize) % RaceId::ALL.len()];
+            let sex = if ((h >> 22) & 1) == 0 {
+                Sex::Male
+            } else {
+                Sex::Female
+            };
+            let calling = Calling::ALL[calling_idx];
+            let mut appearance = CharacterSpec::for_race(race, sex);
+            apply_calling_attire(&mut appearance, calling);
             FounderUnit {
                 name: NAMES[(h as usize) % NAMES.len()].to_owned(),
-                calling: Calling::ALL[calling_idx],
+                calling,
                 is_hero: i == 0,
                 mining: 4 + ((h >> 3) % 6) as u8,
                 craft: 4 + ((h >> 6) % 6) as u8,
@@ -142,7 +153,55 @@ pub fn generate_roster(
                 health_pct: 100,
                 stamina_pct: 96 - (i as u8 * 3),
                 mood_pct: 88,
+                appearance,
             }
         })
         .collect()
+}
+
+pub use super::apply_calling_attire;
+
+#[must_use]
+pub fn build_embark_message(
+    charter: &SessionCharter,
+    seed: u64,
+    config: WorldConfig,
+) -> noumena_server::ClientMessage {
+    use noumena_mod_sdk::{Coord, schema::PawnCommand};
+    use noumena_server::ClientMessage;
+    if charter.roster.is_empty() {
+        return ClientMessage::NewWorld { seed, config };
+    }
+    let site = charter
+        .embark_site
+        .map_or(IVec3::new(32, 32, config.surface_level as i32), |s| s.pos);
+    let founders = charter
+        .roster
+        .iter()
+        .enumerate()
+        .map(|(i, u)| {
+            let pos = Coord {
+                x: site.x + (i as i32 % 3),
+                y: site.y + (i as i32 / 3),
+                z: site.z,
+            };
+            let appearance_blob = serde_json::to_vec(&u.appearance).unwrap_or_default();
+            PawnCommand::EmbarkFounder {
+                pos,
+                calling: u.calling as u8,
+                is_hero: u.is_hero,
+                skills: [u.mining, u.craft, u.logistics, u.foraging, 4],
+                name: u.name.clone(),
+                appearance_blob,
+            }
+            .encode()
+        })
+        .collect();
+    ClientMessage::Embark {
+        seed,
+        config,
+        site,
+        avatar_mode: charter.control_mode == ControlMode::Avatar,
+        founders,
+    }
 }
