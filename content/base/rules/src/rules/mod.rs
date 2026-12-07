@@ -1,4 +1,5 @@
 mod animals;
+pub mod events;
 mod plants;
 mod records;
 use crate::profile::Catalog;
@@ -28,6 +29,7 @@ impl Rule for BaseRules {
             "noumena.base:plants" => plants::plan(host, &catalog),
             "noumena.base:animals" => animals::plan(host, &catalog),
             "noumena.base:pawns" | "noumena.base:jobs" => crate::pawns::plan_pawns(host),
+            "noumena.base:events" => events::plan_events(host),
             _ => Err(HostError::new(FaultCode::InvalidId, system)),
         }
     }
@@ -38,6 +40,7 @@ impl Rule for BaseRules {
             "noumena.base:animals" => animals::run(host, &catalog)?,
             "noumena.base:pawns" => crate::pawns::run_pawns(host)?,
             "noumena.base:jobs" => crate::pawns::run_jobs(host)?,
+            "noumena.base:events" => events::run_events(host)?,
             _ => return Err(HostError::new(FaultCode::InvalidId, system)),
         }
         Ok(state.to_vec())
