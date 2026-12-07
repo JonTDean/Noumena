@@ -63,6 +63,18 @@ struct Cli {
     /// Serve the health endpoint on this address.
     #[arg(long, env = "NOUMENA_HEALTH_ADDR")]
     health_addr: Option<SocketAddr>,
+    /// Listen for multiplayer clients on this TCP address (e.g. 0.0.0.0:7777).
+    #[arg(long, env = "NOUMENA_LISTEN_ADDR")]
+    listen: Option<SocketAddr>,
+    /// Share one cooperative colony faction across all connected players.
+    #[arg(long, env = "NOUMENA_COOP", default_value_t = false)]
+    coop: bool,
+    /// Maximum concurrent multiplayer clients.
+    #[arg(long, env = "NOUMENA_MAX_PLAYERS", default_value_t = 8)]
+    max_players: usize,
+    /// Source-code URL advertised to clients during handshake (AGPL §13).
+    #[arg(long, env = "NOUMENA_SOURCE_URL", default_value = noumena_net::DEFAULT_SOURCE_URL)]
+    source_url: String,
 }
 
 #[derive(Subcommand)]
@@ -86,6 +98,7 @@ fn main() -> ExitCode {
             ticks_per_second: cli.tps,
         }
     };
+    let mod_paths_for_net = cli.mod_paths.clone();
     let config = ServerConfig {
         seed: cli.seed,
         mod_paths: cli.mod_paths,
@@ -135,6 +148,22 @@ fn main() -> ExitCode {
             Ok(bound) => eprintln!("health listening on {bound}"),
             Err(e) => {
                 eprintln!("noumena-server: cannot serve health on {addr}: {e}");
+                return ExitCode::from(2);
+            }
+        }
+    }
+    if let Some(addr) = cli.listen {
+        match noumena_server::attach_cli_multiplayer(
+            &mut app,
+            addr,
+            cli.max_players,
+            cli.coop,
+            cli.source_url,
+            &mod_paths_for_net,
+        ) {
+            Ok(bound) => eprintln!("multiplayer listening on {bound}"),
+            Err(e) => {
+                eprintln!("noumena-server: {e}");
                 return ExitCode::from(2);
             }
         }

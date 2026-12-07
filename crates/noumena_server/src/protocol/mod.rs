@@ -2,8 +2,9 @@
 
 pub mod colony;
 pub use colony::{
-    ColonySnapshot, EventsSnapshot, UiExtensionDescriptor, embark_world, inject_event_command,
-    inject_player_command, project_colony, project_events,
+    ColonySnapshot, EventsSnapshot, MultiClientHub, UiExtensionDescriptor, add_multiplayer,
+    attach_cli_multiplayer, embark_world, inject_event_command, inject_player_command,
+    project_colony, project_events,
 };
 mod handler;
 mod life;
@@ -116,6 +117,10 @@ pub enum ServerMessage {
     EcologyPage(EcologyPage),
     ColonySnapshot(ColonySnapshot),
     EventsSnapshot(EventsSnapshot),
+    VisibleHash {
+        tick: u64,
+        hash: u64,
+    },
     ReloadResult {
         request: ReloadRequestId,
         result: Result<crate::Reloaded, String>,

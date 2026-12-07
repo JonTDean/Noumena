@@ -18,9 +18,12 @@ pub(crate) fn install_title_systems(app: &mut App) {
         .init_resource::<super::charter::preview::CharacterPreviewState>()
         .init_resource::<super::command::CommandHudState>()
         .init_resource::<super::command::extensions::EventsView>()
+        .init_resource::<super::command::net::RemoteSession>()
         .add_systems(
             Update,
             (
+                super::command::net::poll_remote_session,
+                super::command::net::banner::sync_source_url_banner,
                 sync_title_screen,
                 super::charter::wizard::sync::sync_wizard,
                 super::charter::site::sync_continent_preview,

@@ -1,7 +1,11 @@
 //! Server-side player command injection, embarkation, and authoritative colony snapshot streaming.
 
 pub mod events;
+pub mod filter;
+pub mod net;
 pub use events::{EventsSnapshot, UiExtensionDescriptor, inject_event_command, project_events};
+pub use filter::attach_cli_multiplayer;
+pub use net::{MultiClientHub, add_multiplayer};
 
 use bevy_ecs::prelude::*;
 use bevy_math::IVec3;

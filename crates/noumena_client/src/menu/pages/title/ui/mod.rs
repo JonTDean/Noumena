@@ -56,4 +56,5 @@ pub(crate) fn spawn_title_screen(commands: &mut Commands, p: PaletteRgba) {
     super::command::avatar_hud::spawn_avatar_and_dossier(commands, p);
     super::command::colony_hud::spawn_colony_hud(commands, p);
     super::command::extensions::panel::spawn_extension_panel(commands, p);
+    super::command::net::banner::spawn_source_url_banner(commands, p);
 }

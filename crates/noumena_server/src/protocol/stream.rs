@@ -65,6 +65,14 @@ impl Stream {
         };
     }
 
+    #[must_use]
+    pub(crate) fn sent_slices(&self) -> Vec<([i32; 3], Vec<u32>)> {
+        self.sent
+            .iter()
+            .map(|(slice, tiles)| ([slice.x, slice.y, slice.level], tiles.clone()))
+            .collect()
+    }
+
     pub fn update(&mut self, world: &mut World, tx: &Sender<ServerMessage>) {
         if !self.clock_error_reported && world.contains_resource::<noumena_sim::ClockExhausted>() {
             let _ = tx.send(ServerMessage::CommandRejected(

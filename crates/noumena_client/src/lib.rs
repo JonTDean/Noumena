@@ -15,6 +15,7 @@ use noumena_server::{ClientMessage, ServerConfig, ServerMessage, ServerStatus};
 
 pub use hud::HudPlugin;
 pub use local_server::LocalServer;
+pub use menu::RemoteSession;
 pub use render::life::presentation::request_mod_reload;
 use render::life::presentation::{ClientMods, reload_shortcut};
 

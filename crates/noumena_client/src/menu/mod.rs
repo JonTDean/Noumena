@@ -22,7 +22,7 @@ pub use pages::title::charter::{
     Calling, CharterFocus, ControlMode, FounderUnit, NewGameStep, PlayOrigin, SessionCharter,
     generate_roster,
 };
-pub use pages::title::command::{ArchitectTab, AvatarDrawer, CommandHudState};
+pub use pages::title::command::{ArchitectTab, AvatarDrawer, CommandHudState, net::RemoteSession};
 pub use pages::title::diorama::{VistaInfo, VistaKind, pick_random_vista};
 pub use pages::title::{AppPhase, NewWorldDraft, TitleState, TitleView, WorldDepth, WorldScale};
 

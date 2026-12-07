@@ -3,6 +3,7 @@
 pub(crate) mod avatar_hud;
 pub(crate) mod colony_hud;
 pub(crate) mod extensions;
+pub mod net;
 pub(crate) mod sync;
 pub(crate) mod world_input;
 
