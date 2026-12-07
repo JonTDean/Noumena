@@ -14,6 +14,9 @@ fn result(scenario: &str, tps: f64) -> PerfResult {
         ticks: 1000,
         elapsed_ms: 1.0,
         ticks_per_second: tps,
+        fps: None,
+        memory_bytes: None,
+        details: Default::default(),
     }
 }
 
@@ -84,4 +87,24 @@ fn regression_beyond_tolerance_flagged() {
         regressions(&baseline, &[result("probe-16", 900.0)], 0.10),
         vec![]
     );
+}
+
+#[test]
+fn measured_life_gates_are_required() {
+    use noumena_perf::scenario::SCENARIOS;
+    let budgets = Budgets::from_toml(include_str!("../../../docs/perf/budgets.toml")).unwrap();
+    let failures = budgets.check("0.2", &[]).unwrap();
+    for name in [
+        "animals-10k",
+        "plants-50k",
+        "ecology-combined",
+        "path-cross-level",
+        "ecology-soak",
+    ] {
+        assert!(SCENARIOS.iter().any(|s| s.name == name), "{name}");
+        assert!(
+            failures.iter().any(|f| f.to_string().contains(name)),
+            "{name}"
+        );
+    }
 }

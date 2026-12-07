@@ -20,9 +20,30 @@ release_source() {
   notes=target/ci/notes.md
 }
 
+warm_rust_toolchain() {
+  # Warm rust-toolchain.toml serially before Moon fans out parallel Cargo tasks,
+  # avoiding concurrent rustup races or read-only /usr/local/rustup failures when
+  # a PR updates targets/components ahead of the pinned CI image digest.
+  if ! rustc --version; then
+    export RUSTUP_HOME="${HOME:-/tmp}/.rustup"
+    mkdir -p "$RUSTUP_HOME"
+    rustc --version
+    rustup default "$(rustup show active-toolchain | cut -d' ' -f1)"
+  fi
+}
+
 case "${1:?workflow action required}" in
   ci)
     git branch --force main refs/remotes/origin/main
+    warm_rust_toolchain
+    # Match hosted_checks.sh memory/linker bounds and serialize Moon tasks inside the
+    # 12Gi CI pod so Cargo tasks reuse target artifacts without lock or RAM thrashing.
+    export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-3}"
+    export CARGO_PROFILE_DEV_DEBUG="${CARGO_PROFILE_DEV_DEBUG:-0}"
+    export CARGO_PROFILE_TEST_DEBUG="${CARGO_PROFILE_TEST_DEBUG:-0}"
+    export MOON_CONCURRENCY="${MOON_CONCURRENCY:-1}"
+    export NEXTEST_TEST_THREADS="${NEXTEST_TEST_THREADS:-2}"
+    export CARGO_INCREMENTAL="${CARGO_INCREMENTAL:-0}"
     exec moon run :ci
     ;;
   dco)
@@ -70,7 +91,7 @@ case "${1:?workflow action required}" in
     test ! -e "$image"
     export NOUMENA_CI_RUN_ID="$run-release-image"
     args=(image --tag "${tag#v}" --release-tag "$tag" --platforms linux/amd64,linux/arm64)
-    case "$tag" in *-*) ;; *) args+=(--publish-latest) ;; esac
+    case "${tag%%+*}" in *-*) ;; *) args+=(--publish-latest) ;; esac
     kube "${args[@]}"
     ;;
   release-publish)

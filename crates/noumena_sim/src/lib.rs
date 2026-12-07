@@ -4,17 +4,26 @@
 //! This crate depends only on non-rendering Bevy crates, so the dedicated server and the
 //! client run exactly the same simulation.
 
+pub mod ecology;
 mod hash;
 mod tick;
 pub mod world;
 
 use bevy_app::{App, Plugin, Update};
-use bevy_ecs::schedule::{LogLevel, ScheduleBuildSettings};
+use bevy_ecs::schedule::{IntoScheduleConfigs, LogLevel, ScheduleBuildSettings};
 use noumena_core::{RngStreams, SimSeed, SimTick};
 
 pub use hash::{StateHashAppExt, StateHashRegistry, world_state_hash};
-pub use tick::{MAX_CATCHUP_TICKS, SimSpeed, SimTickSchedule, TickPacing, run_tick};
-pub use world::{ViewChunks, WorldPlugin, WorldSet};
+pub use tick::{
+    CLOCK_EXHAUSTED, ClockExhausted, MAX_CATCHUP_TICKS, SimSpeed, SimTickSchedule, SimUpdateSet,
+    TickPacing, reset_clock, run_tick, simulation_error,
+};
+pub use world::modding::{
+    EngineAdapter, MAX_MOD_DIAGNOSTICS, ModDiagnostics, ModPlugin, ModProbe, ModRuntime, ModSet,
+    ModStorage, ModWatchdog, ModWork, PathCache, PathCaps, SpatialCaps, base_packages,
+    install_mods, mods_halted,
+};
+pub use world::{ViewChunks, WorldPlugin, WorldReadError, WorldSet, record_read_error};
 
 /// Adds the simulation: seed, tick counter, random streams, speed (1×), the tick schedule (with
 /// ambiguity detection set to error) and the driver that runs ticks from `Update`.
@@ -37,11 +46,14 @@ impl Plugin for SimPlugin {
             .insert_resource(tick::SimDriver::new(self.pacing, self.max_ticks))
             .init_schedule(SimTickSchedule)
             .edit_schedule(SimTickSchedule, |schedule| {
+                // The ordered world stages share large working sets. Keep them on the driver
+                // thread even when the graphical client enables Bevy's multithreaded executor.
+                schedule.set_executor(bevy_ecs::schedule::SingleThreadedExecutor::new());
                 schedule.set_build_settings(ScheduleBuildSettings {
                     ambiguity_detection: LogLevel::Error,
                     ..Default::default()
                 });
             })
-            .add_systems(Update, tick::drive_sim);
+            .add_systems(Update, tick::drive_sim.in_set(SimUpdateSet));
     }
 }

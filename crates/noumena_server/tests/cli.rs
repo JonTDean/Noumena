@@ -120,3 +120,81 @@ fn healthcheck_fails_when_nothing_listens() {
         .assert()
         .code(1);
 }
+
+#[test]
+fn cli_saves_and_resumes_at_the_saved_tick() {
+    let dir = tempfile::tempdir().unwrap();
+    let save = dir.path().join("world.noumena");
+    let save = save.to_str().unwrap();
+    stdout_of(&[
+        "--seed",
+        "42",
+        "--ticks",
+        "7",
+        "--unlimited",
+        "--save-on-exit",
+        save,
+    ]);
+    let ecology = noumena_save::SaveReader::open(std::path::Path::new(save))
+        .unwrap()
+        .take_session()
+        .unwrap()
+        .0;
+    assert!(ecology.animals_seeded);
+    assert!(!ecology.plants.is_empty() && !ecology.animals.is_empty());
+    let resumed = stdout_of(&["--ticks", "9", "--unlimited", "--load", save]);
+    assert_eq!(
+        resumed,
+        stdout_of(&["--seed", "42", "--ticks", "9", "--unlimited"])
+    );
+}
+
+#[cfg(feature = "dev")]
+#[test]
+fn cli_breach_changes_tick_zero() {
+    let args = ["--seed", "42", "--ticks", "0", "--unlimited"];
+    let before = stdout_of(&args);
+    let after = stdout_of(&[&args[..], &["--breach", "160,160,20"]].concat());
+    assert_ne!(before, after);
+}
+
+#[cfg(not(feature = "dev"))]
+#[test]
+fn production_cli_rejects_breach() {
+    server()
+        .args(["--ticks", "0", "--breach", "160,160,20"])
+        .assert()
+        .code(2);
+}
+
+#[test]
+fn zero_tick_fresh_save_uses_the_embedded_camera() {
+    use noumena_server::{ServerMessage, add_protocol, build_fresh_server_app};
+    use std::sync::mpsc::channel;
+    let mut app = build_fresh_server_app(&Default::default()).unwrap();
+    let (_, commands) = channel();
+    let (tx, messages) = channel();
+    add_protocol(&mut app, commands, tx);
+    let Some(ServerMessage::WorldReset {
+        view: Some(focus), ..
+    }) = messages.try_iter().next()
+    else {
+        panic!("fresh habitat must announce its focus")
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("zero");
+    stdout_of(&[
+        "--ticks",
+        "0",
+        "--unlimited",
+        "--save-on-exit",
+        path.to_str().unwrap(),
+    ]);
+    assert_eq!(
+        noumena_save::SaveReader::open(&path).unwrap().header().view,
+        focus.to_array()
+    );
+}
+
+#[path = "scenarios/command/mod.rs"]
+mod mod_cli;

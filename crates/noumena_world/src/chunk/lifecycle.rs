@@ -66,7 +66,7 @@ impl ChunkStore {
     /// outside the world.
     pub fn wake(&mut self, world_gen: &WorldGen, coord: ChunkCoord) {
         if world_gen.in_world(coord.origin()) {
-            self.readable(world_gen, coord).settled = false;
+            self.metadata(world_gen, coord).settled = false;
         }
     }
 
@@ -98,13 +98,22 @@ impl ChunkStore {
         self.tick = tick;
         for coord in active {
             if world_gen.in_world(coord.origin()) {
-                self.readable(world_gen, *coord).last_active = tick;
+                if self.is_deferred(*coord) {
+                    self.metadata(world_gen, *coord).last_active = tick;
+                } else {
+                    self.readable(world_gen, *coord).last_active = tick;
+                }
             }
         }
         let delay = policy.compress_after_ticks;
         let cold = |last_active: u64| tick.saturating_sub(last_active) >= delay;
-        self.entries
-            .retain(|_, e| e.modified || !cold(e.last_active));
+        self.entries.retain(|coord, entry| {
+            let keep = entry.modified || !cold(entry.last_active);
+            if !keep {
+                self.revisions.forget(*coord);
+            }
+            keep
+        });
         for (coord, entry) in &mut self.entries {
             if std::mem::take(&mut entry.unscanned) {
                 let chunk = std::mem::replace(&mut entry.chunk, Chunk::Uniform(Tile::default()));

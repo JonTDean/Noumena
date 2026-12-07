@@ -1,0 +1,34 @@
+[package]
+name = "noumena_mod_cli"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "noumena-mod"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+clap.workspace = true
+noumena_mod_host = { path = "../noumena_mod_host" }
+noumena_mod_sdk = { path = "../noumena_mod_sdk" }
+noumena_server = { path = "../noumena_server" }
+noumena_sim = { path = "../noumena_sim" }
+same-file = "1.0.6"
+serde_json.workspace = true
+tar = { version = "0.4.46", default-features = false }
+xxhash-rust.workspace = true
+wit-component.workspace = true
+tempfile.workspace = true
+
+[build-dependencies]
+toml.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1.1.6", features = ["fs"] }

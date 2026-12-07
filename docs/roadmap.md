@@ -22,9 +22,9 @@ Every version advances at least one of the reasons Noumena exists:
 | Version | Theme | Pillars | Status |
 |---|---|---|---|
 | [v0.0](versions/v0.0.md) | Foundation: repo, build flow, CI, releases, tests, licensing | all | released 2026-11-29 (`v0.0.1`) |
-| [v0.1](versions/v0.1.md) | World and simulation core: chunked world with height levels, saves | 1, 2, 4 | planned |
-| [v0.2](versions/v0.2.md) | Life at scale: plants, animals, pathfinding, detail tiers | 1 | planned |
-| [v0.3](versions/v0.3.md) | Mod API foundations: data packages, WASM host, SDK and tools | 3 | planned |
+| [v0.1](versions/v0.1.md) | World and simulation core: chunked world with height levels, saves | 1, 2, 4 | implemented locally; release gates pending |
+| [v0.2](versions/v0.2.md) | Life at scale: plants, animals, pathfinding, detail tiers | 1 | implemented locally, measured |
+| [v0.3](versions/v0.3.md) | Mod API foundations: data packages, WASM host, SDK and tools | 3 | qualified locally |
 | [v0.4](versions/v0.4.md) | Pawns and work, built through the mod API | 1, 3 | planned |
 | [v0.5](versions/v0.5.md) | Events and emergence; moddable UI | 1, 3 | planned |
 | [v0.6](versions/v0.6.md) | Multiplayer: dedicated servers, colonies, co-op | 5 | planned |
@@ -32,6 +32,9 @@ Every version advances at least one of the reasons Noumena exists:
 | [v0.8](versions/v0.8.md) | Factions and conflict | 1, 5 | planned |
 | [v0.9](versions/v0.9.md) | Stabilisation: API 1.0 candidate, save compatibility, polish | all | planned |
 | [v1.0](versions/v1.0.md) | Release | all | planned |
+
+Deferred, milestone unassigned: [connected-body water levelling](adr/0010-water-levelling.md),
+including flat-ground staircases and symmetric small-puddle stalling.
 
 After 1.0: large many-player servers, scripting-language mods running on WASM, and more.
 

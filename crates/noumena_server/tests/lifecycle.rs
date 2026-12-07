@@ -77,3 +77,6 @@ fn health_endpoint_reports_ticks() {
     assert!(check.status.success(), "{check:?}");
     assert!(String::from_utf8_lossy(&check.stdout).starts_with("ok tick="));
 }
+
+#[path = "scenarios/life/soak.rs"]
+mod ecology_soak;

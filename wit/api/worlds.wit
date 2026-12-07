@@ -1,0 +1,44 @@
+interface server {
+    use types.{context, world-info, world-metadata, definition-key, definition, query, batch, host-error,
+        event-query, event, coord, spatial-query, neighbor-request, path-request, path-outcome, receipt};
+    get-context: func() -> result<context, host-error>;
+    get-world-metadata: func() -> result<world-metadata, host-error>;
+    get-world: func() -> result<world-info, host-error>;
+    definitions: func(keys: list<definition-key>) -> result<list<option<definition>>, host-error>;
+    query-components: func(request: query) -> result<batch, host-error>;
+    events: func(request: event-query) -> result<list<event>, host-error>;
+    terrain: func(positions: list<coord>) -> result<list<u32>, host-error>;
+    spatial: func(requests: list<spatial-query>) -> result<list<batch>, host-error>;
+    /// At most 4096 requests, one 30-bit edge mask per request. See WIRE.md.
+    neighbors: func(requests: list<neighbor-request>) -> result<list<u32>, host-error>;
+    paths: func(requests: list<path-request>) -> result<list<path-outcome>, host-error>;
+    random: func(stream-id: u64, counter: u64) -> result<u64, host-error>;
+    submit: func(commands: list<u8>) -> result<receipt, host-error>;
+    submit-migration: func(commands: list<u8>) -> result<_, host-error>;
+    /// Refuses an unencodable typed batch after normal submission admission, without staging it.
+    refuse-submit: func(migration: bool, attempted-bytes: u64, reason: u32) -> result<_, host-error>;
+    /// A terminal server Rule error. The scalar export returns the same code.
+    publish-fault: func(code: u32, utf8-message: list<u8>) -> u32;
+    /// Meter a typed footprint that cannot be encoded, without transferring its contents.
+    refuse-footprint: func(chunks: u32) -> u32;
+    publish-footprint: func(bytes: list<u8>) -> u32;
+    publish-state: func(bytes: list<u8>) -> u32;
+}
+
+world server-mod {
+    import server;
+    export initialize: func() -> u32;
+    export plan: func(system: string, state: list<u8>) -> u32;
+    export run-system: func(system: string, state: list<u8>) -> u32;
+    export migrate-state: func(from-version: u32, to-version: u32, state: list<u8>) -> u32;
+}
+
+interface client {
+    publish-draws: func(bytes: list<u8>) -> u32;
+}
+
+world client-mod {
+    use types.{instance, input-event};
+    import client;
+    export present: func(tick: u64, instances: list<instance>, input: list<input-event>) -> u32;
+}

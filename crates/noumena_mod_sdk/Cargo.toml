@@ -1,0 +1,31 @@
+[package]
+name = "noumena_mod_sdk"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish.workspace = true
+license = "MIT OR Apache-2.0"
+description = "Public value types and component contract for Noumena mods"
+
+[lints]
+workspace = true
+
+[[test]]
+name = "outputs"
+path = "tests/contract/outputs.rs"
+
+[features]
+guest = ["dep:wit-bindgen"]
+
+[dependencies]
+wit-bindgen = { workspace = true, optional = true }
+
+[dev-dependencies]
+wit-parser.workspace = true
+
+[[example]]
+name = "submit_contract"
+path = "tests/contract/submit_fixture.rs"
+crate-type = ["cdylib"]
+required-features = ["guest"]

@@ -1,0 +1,8 @@
+
+## Clothing correction
+
+Correct the CLOTHING-ONLY layer in image2 using exact body atlas image1. Keep same7columns8rows canvas and exact positions. Critical correction: collars and sleeves currently cover faces in side-facing bending poses, notably second cells of rows4 and8. Cut away ALL clothing that overlaps the neck, chin, face or head. Garment upper edge MUST stay at the actual shoulder neckline of the body in image1, with visible bare neck above it in ALL56 poses. Correct garment pose registration wherever clothing floats away from body or fails to cover the torso. Preserve outfit moss short-sleeve tunic ochre belt brown trousers, colors and all56 original poses. Output ONLY corrected tunic/trousers layer, absolutely no body/skin/hair/heads/background. Transparent alpha. Same canvas and7x8 layout. No other changes.
+
+## Hair correction
+
+Correct HAIR-ONLY layer image2 against exact bald body atlas image1. Preserve identical canvas dimensions7columns8rows56cells. Hair MUST sit on the scalp of the corresponding head in image1 in every pose, NOT float ahead of head or down over face. Critical fix: last two seated poses in every second row currently expose a large bald orange cap above their hair. Move and reshape hair to cover actual top of head/scalp fully in these seated frames; leave FACE exposed below hair. Similarly adjust bent working frames. Preserve hairstyle short chestnut painterly hair and directional front/back/side silhouettes. Output ONLY corrected56 hair cutouts in exactly registered positions against image1, no skin heads bodies clothes or background. Transparent alpha, no grid no text. Keep successful standing frames unchanged.

@@ -3,7 +3,7 @@ import subprocess
 from unittest import TestCase
 from unittest.mock import call, patch
 
-from source import source, tag_source
+from source import release_version, source, tag_source
 
 SHA = "a" * 40
 
@@ -82,3 +82,20 @@ class SourceTests(TestCase):
         env = {"SOURCE_SHA": SHA, "GITHUB_SHA": "b" * 40, "GITHUB_REF": "refs/tags/v1.2.3"}
         with self.assertRaisesRegex(ValueError, "GITHUB_SHA"):
             self.check(env)
+
+
+class ReleaseVersionTests(TestCase):
+    def test_full_semver_is_preserved(self):
+        for version in ("1.2.3+build.7", "1.2.3-rc.1+build-7", "1.2.3+007"):
+            with self.subTest(version=version):
+                try:
+                    actual = release_version("v" + version)
+                except ValueError as error:
+                    self.fail(f"valid full SemVer rejected: {error}")
+                self.assertEqual(actual, version)
+
+    def test_invalid_semver_identifiers_are_rejected(self):
+        for version in ("1.2.3+", "1.2.3+build..7", "1.2.3+build_7", "1.2.3-01",
+                        "1.2.3-rc.01", "1.2.3-.rc", "01.2.3", "1.2.3+one+two"):
+            with self.subTest(version=version), self.assertRaises(ValueError):
+                release_version("v" + version)

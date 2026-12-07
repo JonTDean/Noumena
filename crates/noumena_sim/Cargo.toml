@@ -9,10 +9,16 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+noumena_base_rules = { path = "../../content/base/rules" }
+noumena_save = { path = "../noumena_save" }
+noumena_navigation = { path = "../noumena_navigation" }
 noumena_core = { path = "../noumena_core" }
 noumena_world = { path = "../noumena_world" }
+noumena_mod_host = { path = "../noumena_mod_host" }
+noumena_mod_sdk = { path = "../noumena_mod_sdk" }
 bevy_app.workspace = true
 bevy_ecs.workspace = true
+bevy_math.workspace = true
 bevy_time.workspace = true
 serde.workspace = true
 
@@ -20,9 +26,27 @@ serde.workspace = true
 workspace = true
 
 [dev-dependencies]
+stats_alloc.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
 bevy_math.workspace = true
 criterion.workspace = true
+wat.workspace = true
+wit-component.workspace = true
+wit-parser.workspace = true
 
 [[bench]]
 name = "tick"
 harness = false
+
+[[test]]
+name = "ecology"
+path = "tests/ecology/main.rs"
+
+[[test]]
+name = "modding"
+path = "tests/modding/main.rs"
+
+[[test]]
+name = "budgets"
+path = "tests/budgets/main.rs"

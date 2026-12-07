@@ -23,8 +23,8 @@ fn hash_of(values: &[u64]) -> u64 {
 
 #[test]
 fn sim_tick_next_increments_by_one() {
-    assert_eq!(SimTick(41).next(), SimTick(42));
-    assert_eq!(SimTick(41).next().get(), 42);
+    assert_eq!(SimTick(41).checked_next(), Some(SimTick(42)));
+    assert_eq!(SimTick(u64::MAX).checked_next(), None);
 }
 
 #[test]

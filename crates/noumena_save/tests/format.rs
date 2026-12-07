@@ -111,3 +111,58 @@ fn failed_write_keeps_original() {
         "the original save is untouched"
     );
 }
+
+#[path = "ecology/migration.rs"]
+mod migration;
+
+#[test]
+fn format_three_reads_wide_species_and_mod_state_before_any_terrain() {
+    use noumena_save::{ecology::v3, mods, write_session};
+    let mut terrain = sample();
+    terrain.header.format_version = 3;
+    let mut ecology = v3::EcologyData::default();
+    ecology.plants.push(v3::Plant {
+        id: 81,
+        species: 301,
+        position: [0, 1, 2],
+        biomass: 4,
+        age_ticks: 5,
+        growth_remainder: 2,
+        last_accounted: 599,
+        next_update: 602,
+    });
+    let envelope = mods::Envelope {
+        last_id: 999,
+        ..Default::default()
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("v3.nsave");
+    let hashes: Vec<_> = terrain.chunks.iter().map(|(c, _)| (*c, 1)).collect();
+    write_session(&path, &terrain, &[], Some(&hashes), &ecology, &envelope).unwrap();
+    let mut reader = SaveReader::open(&path).unwrap();
+    assert_eq!(reader.take_session().unwrap(), (ecology, envelope));
+    assert_eq!(reader.payload_reads(), 0);
+    for (coord, payload) in terrain.chunks {
+        assert_eq!(reader.chunk(coord).unwrap(), Some(payload));
+    }
+    let bytes = fs::read(&path).unwrap();
+    let mut at = 12;
+    for _ in 0..3 {
+        at += 12 + u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap()) as usize;
+    }
+    for bad in [0, 4, 12] {
+        let mut damaged = bytes.clone();
+        damaged[at + bad] ^= 0xff;
+        fs::write(&path, damaged).unwrap();
+        assert!(SaveReader::open(&path).is_err());
+    }
+    let mut oversized = bytes;
+    oversized[at..at + 4].copy_from_slice(&u32::MAX.to_le_bytes());
+    fs::write(&path, oversized).unwrap();
+    assert!(
+        matches!(SaveReader::open(&path), Err(noumena_save::SaveError::Corrupt(error)) if error.contains("limit"))
+    );
+}
+
+#[path = "ecology/limits.rs"]
+mod limits;

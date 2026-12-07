@@ -1,17 +1,85 @@
 //! `noumena-client`: opens the game window and runs a local server in-process.
 
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::path::PathBuf;
+use std::process::ExitCode;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use noumena_client::{ClientMode, build_client_app};
+use clap::Parser;
+use noumena_client::camera::ViewBenchmark;
+use noumena_client::menu::actions::seed_from_text;
+use noumena_client::{WindowedOptions, build_windowed_app};
 use noumena_server::ServerConfig;
 
-fn main() {
-    let seed = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs());
-    let config = ServerConfig {
+#[derive(Parser)]
+#[command(name = "noumena-client", version, about = "Noumena")]
+struct Cli {
+    /// An external mod package directory. Repeat for each package.
+    #[arg(long = "mod", value_name = "DIRECTORY")]
+    mod_paths: Vec<PathBuf>,
+    /// Load this save using the selected packages.
+    #[arg(long)]
+    load: Option<PathBuf>,
+    /// Numeric world seed or text to hash into a seed.
+    #[arg(long)]
+    seed: Option<String>,
+    /// Measure the steady default view at 1920×1080 for this many seconds.
+    #[arg(long, value_parser = clap::value_parser!(u64).range(1..), value_name = "SECONDS")]
+    bench_view: Option<u64>,
+    /// Write benchmark JSON to this file. Defaults to standard output.
+    #[arg(long, requires = "bench_view", value_name = "PATH")]
+    bench_out: Option<PathBuf>,
+    /// Save a screenshot of the warmed benchmark view before measuring.
+    #[arg(long, requires = "bench_view", value_name = "PNG")]
+    bench_screenshot: Option<PathBuf>,
+    /// Developer tool: open a 3 × 3 shaft at x,y,z and one level down.
+    #[cfg(feature = "dev")]
+    #[arg(long, value_parser = parse_breach, conflicts_with = "bench_view", value_name = "X,Y,Z")]
+    breach: Option<bevy::math::IVec3>,
+}
+
+fn main() -> ExitCode {
+    let cli = Cli::parse();
+    if cli.bench_out.is_some() && cli.bench_out == cli.bench_screenshot {
+        eprintln!("noumena-client: the benchmark result and screenshot need different paths.");
+        return ExitCode::FAILURE;
+    }
+    let seed = match cli.seed {
+        Some(seed) => seed_from_text(&seed),
+        None if cli.bench_view.is_some() => seed_from_text("noumena"),
+        None => SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs()),
+    };
+    let options = WindowedOptions {
+        benchmark: cli.bench_view.map(|seconds| ViewBenchmark {
+            duration: Duration::from_secs(seconds),
+            output: cli.bench_out,
+            screenshot: cli.bench_screenshot,
+        }),
+        #[cfg(feature = "dev")]
+        breach: cli.breach,
+    };
+    let server = ServerConfig {
+        mod_paths: cli.mod_paths,
+        startup_save: cli.load,
         seed,
         ..ServerConfig::default()
     };
-    build_client_app(ClientMode::Windowed, config).run();
+    let result = build_windowed_app(server, options).run();
+    match result {
+        bevy::app::AppExit::Success => ExitCode::SUCCESS,
+        bevy::app::AppExit::Error(code) => ExitCode::from(code.get()),
+    }
+}
+
+#[cfg(feature = "dev")]
+fn parse_breach(input: &str) -> Result<bevy::math::IVec3, String> {
+    let invalid = || "a breach must have integer coordinates x,y,z".to_owned();
+    let values = input
+        .split(',')
+        .map(str::parse)
+        .collect::<Result<Vec<i32>, _>>()
+        .map_err(|_| invalid())?;
+    let coords: [i32; 3] = values.try_into().map_err(|_| invalid())?;
+    Ok(bevy::math::IVec3::from_array(coords))
 }

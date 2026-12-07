@@ -19,7 +19,8 @@ RUN curl -fsSL --retry 3 -o /tmp/zig.tar.xz \
     && tar -xf /tmp/zig.tar.xz -C /opt \
     && ln -s "/opt/zig-x86_64-linux-${ZIG_VERSION}/zig" /usr/local/bin/zig \
     && rm /tmp/zig.tar.xz
-RUN CARGO_BUILD_JOBS=4 CARGO_HOME=/usr/local/cargo cargo install --locked cargo-zigbuild@0.24.1 \
-    && rustup target add aarch64-unknown-linux-gnu \
+ARG CARGO_BUILD_JOBS=4
+RUN CARGO_HOME=/usr/local/cargo cargo install --locked cargo-zigbuild@0.24.1 \
+    && rustup target add aarch64-unknown-linux-gnu wasm32-unknown-unknown \
     && rm -rf /usr/local/cargo/registry /usr/local/cargo/git
 USER 1000

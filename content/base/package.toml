@@ -1,5 +1,15 @@
-# Base-game data package. The package format is defined in v0.3 (mod API foundations);
-# until then this manifest only names the package and its licence.
 id = "noumena.base"
 name = "Noumena base game"
 license = "CC-BY-SA-4.0"
+version = "0.3.0"
+api = { major = 0, minor = 1 }
+data = ["data/materials.toml", "data/ecology.toml"]
+assets = ["assets/meadow_grass.toml", "assets/meadow_grazer.toml"]
+
+[[systems]]
+id = "noumena.base:plants"
+phase = "plants"
+
+[[systems]]
+id = "noumena.base:animals"
+phase = "animals"

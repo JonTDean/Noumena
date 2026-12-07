@@ -1,28 +1,35 @@
-//! Noumena's save format, version 1. One file holds:
+//! Noumena's save format, version 3. One file holds:
 //!
 //! 1. the magic `NOUMENA\0` and the format version (u32 LE);
 //! 2. the header block: the game version, seed, world config, material order, continent map, tick,
-//!    speed, view and the chunks still awake;
+//!    speed, view and the chunks still awake, optionally followed by their sleep counters;
 //! 3. the index block: each saved chunk's coordinate, offset, length and checksum;
-//! 4. the chunks' bytes, one after another.
+//! 4. the ecology block: configuration, authoritative populations, deadlines and tier bounds;
+//! 5. the mod-state block for format 3;
+//! 6. the chunks' bytes, one after another.
 //!
 //! Each block is its length (u32 LE), an xxh3 checksum (u64 LE) and a postcard payload, so a damaged
 //! or truncated file is an error, never a panic. Writes go to a temporary file that is synced and
 //! then renamed over the save. This crate knows nothing of the world: chunks are opaque bytes.
 
+pub mod ecology;
 mod header;
 mod index;
 pub mod migrate;
+pub mod mods;
 
 use std::fmt;
 
 pub use header::SaveHeader;
-pub use index::{SaveReader, write_save};
+pub use index::{
+    SaveReader, write_save, write_save_ecology, write_save_indexed, write_save_with_sleep,
+    write_session,
+};
 
-pub const SAVE_FORMAT_VERSION: u32 = 1;
+pub const SAVE_FORMAT_VERSION: u32 = 3;
 pub const MAGIC: [u8; 8] = *b"NOUMENA\0";
 
-/// Everything one save holds. Chunks are in coordinate order, as compressed chunk bytes.
+/// Terrain header and compressed chunks in coordinate order. Server saves pair this with ecology.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SaveData {
     pub header: SaveHeader,

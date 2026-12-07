@@ -15,6 +15,8 @@ const MAX_PLAIN: usize = HEADER + CHUNK_TILES * 4 + CHUNK_TILES * 14 / 8;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CodecError {
+    /// Deferred saved payload failed IO or semantic validation.
+    Saved(String),
     /// The zstd frame is damaged or decompresses past the largest valid chunk.
     Zstd(String),
     /// The buffer's length doesn't match what its header describes.
@@ -39,6 +41,7 @@ pub enum CodecError {
 impl fmt::Display for CodecError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::Saved(e) => write!(f, "cannot resolve saved chunk: {e}"),
             Self::Zstd(e) => write!(f, "damaged chunk data: {e}"),
             Self::Length { expected, found } => {
                 write!(f, "chunk data is {found} bytes, expected {expected}")

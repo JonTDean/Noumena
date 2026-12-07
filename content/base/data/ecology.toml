@@ -1,0 +1,79 @@
+[[definitions]]
+id = "noumena.base:ecology"
+kind = "ecology"
+
+[definitions.config]
+habitat_side = 32
+initial_plants = 96
+initial_animals = 16
+plants_per_chunk = 256
+animals_per_chunk = 32
+
+[[definitions]]
+id = "noumena.base:plant"
+kind = "component"
+schema = { kind = "plant", version = 1, max_bytes = 40 }
+
+[[definitions]]
+id = "noumena.base:animal"
+kind = "component"
+schema = { kind = "animal", version = 1, max_bytes = 61 }
+
+[[definitions]]
+id = "noumena.base:meadow_grass_appearance"
+kind = "appearance"
+asset = "assets/meadow_grass.toml"
+
+[[definitions]]
+id = "noumena.base:meadow_grazer_appearance"
+kind = "appearance"
+asset = "assets/meadow_grazer.toml"
+
+[[definitions]]
+id = "noumena.base:meadow_grass"
+kind = "species"
+component = "noumena.base:plant"
+appearance = "noumena.base:meadow_grass_appearance"
+
+[definitions.profile]
+name = "noumena.base:meadow_grass"
+
+[definitions.profile.parameters]
+plant_interval = 64
+growth_ticks = 4
+mature_biomass = 32
+lifespan = 6144
+offspring_biomass = 1
+
+[[definitions]]
+id = "noumena.base:meadow_grazer"
+kind = "species"
+component = "noumena.base:animal"
+appearance = "noumena.base:meadow_grazer_appearance"
+
+[definitions.profile]
+name = "noumena.base:meadow_grazer"
+
+[definitions.profile.parameters]
+founder_hunger = 128
+founder_age_period = 2048
+founder_reproduction_minimum = 512
+founder_reproduction_period = 512
+active_interval = 4
+background_interval = 64
+lifespan = 4608
+starvation_hunger = 1536
+forage_hunger = 128
+food_radius = 8
+path_node_budget = 2048
+hunger_per_biomass = 32
+meal_maximum = 16
+rest_fatigue = 384
+rest_recovery_rate = 4
+reproduction_meal = 4
+reproduction_age = 512
+reproduction_hunger_maximum = 64
+reproduction_fatigue_maximum = 256
+reproduction_interval = 768
+reproduction_hunger_cost = 128
+offspring_hunger = 64

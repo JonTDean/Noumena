@@ -7,7 +7,7 @@ import time
 
 from gitea import Gitea, token, verify_tag
 from image_index import check_digest, check_platform, publish_index, tag_digest, verify_index
-from source import RELEASE_TAG, release_tag_object, release_version
+from source import RELEASE_TAG, is_prerelease, release_image_tag, release_tag_object, release_version
 from workload import spec, workspace
 
 PARITY = ["--seed", "42", "--ticks", "600", "--unlimited"]
@@ -18,6 +18,19 @@ def validate_tag(tag, latest):
         raise ValueError("invalid destination tag")
     if latest and not re.fullmatch(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)", tag):
         raise ValueError("latest requires a stable version")
+
+
+def destination_tag(opts):
+    if opts.release_tag is None:
+        validate_tag(opts.tag, opts.publish_latest)
+        return opts.tag
+    if release_version(opts.release_tag) != opts.tag:
+        raise ValueError("image version must match --release-tag")
+    if opts.publish_latest and is_prerelease(opts.release_tag):
+        raise ValueError("latest requires a stable version")
+    destination = release_image_tag(opts.release_tag)
+    validate_tag(destination, False)
+    return destination
 
 
 def kaniko_args(arch, rust, runtime, candidate, sha, *, jobs=None):
@@ -96,9 +109,9 @@ def build_candidates(cluster, crane, candidate, platforms, sha):
     return digest, {platform: ref.rsplit("@", 1)[1] for platform, ref in images.items()}
 
 
-def record_image(path, sha, repo, tag, digest, platforms, result):
+def record_image(path, sha, repo, tag, digest, platforms, result, *, registry_tag=None):
     result = dict(result, source_sha=sha, repository=repo, tag=tag, digest=digest,
-                  platforms=platforms)
+                  platforms=platforms, registry_tag=registry_tag or tag)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(result, indent=2) + "\n")
     print(path.read_text(), end="")
@@ -108,7 +121,7 @@ def gitea_release_check(opts, sha):
     tag = opts.release_tag
     if tag is None:
         if (opts.publish_latest or os.environ.get("CI_PIPELINE_EVENT") == "tag"
-                or RELEASE_TAG.fullmatch("v" + opts.tag)):
+                or RELEASE_TAG.fullmatch("v" + opts.tag.replace("_", "+"))):
             raise ValueError("release image promotion requires --release-tag")
         return None
     if release_version(tag) != opts.tag:
@@ -124,7 +137,7 @@ def gitea_release_check(opts, sha):
 
 
 def run(cluster, opts, sha):
-    validate_tag(opts.tag, opts.publish_latest)
+    destination = destination_tag(opts)
     platforms = opts.platforms.split(",")
     if sorted(platforms) not in (["linux/amd64"], ["linux/amd64", "linux/arm64"]):
         raise ValueError("platforms must include linux/amd64 and optionally linux/arm64")
@@ -138,17 +151,18 @@ def run(cluster, opts, sha):
     def crane(*args):
         return cluster.execute(tool, "crane", *args, stderr=subprocess.PIPE)
 
-    existing = tag_digest(crane, f"{repo}:{opts.tag}")
+    existing = tag_digest(crane, f"{repo}:{destination}")
     digest, built = ((existing, None) if existing
                      else build_candidates(cluster, crane, candidate, platforms, sha))
     indexed = verify_index(crane, repo, digest, platforms, sha)
     if built is not None and indexed != built:
         raise ValueError("candidate index differs from verified platform images")
     result = verify(cluster, f"{repo}@{indexed['linux/amd64']}", sha)
-    publish_index(crane, repo, opts.tag, digest, before_promotion=check)
+    publish_index(crane, repo, destination, digest, before_promotion=check)
     if opts.publish_latest:
         check()
         crane("tag", f"{repo}@{digest}", "latest")
         if check_digest(crane("digest", f"{repo}:latest")) != digest:
             raise ValueError("promotion verification failed: latest")
-    record_image(Path("target/ci/image.json"), sha, repo, opts.tag, digest, indexed, result)
+    record_image(Path("target/ci/image.json"), sha, repo, opts.tag, digest, indexed, result,
+                 registry_tag=destination)

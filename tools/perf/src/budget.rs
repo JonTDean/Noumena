@@ -1,22 +1,28 @@
-//! Performance budgets per version, and regression detection against a baseline.
+//! Performance budgets per version, with explicit metrics and fail-closed validation.
 
+mod check;
+mod life;
+
+use crate::scenario::PerfResult;
+use serde::Deserialize;
 use std::fmt;
 use std::path::Path;
 
-use serde::Deserialize;
-
-use crate::scenario::PerfResult;
-
 #[derive(Deserialize, Clone, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
 struct Budget {
     version: String,
     scenario: String,
-    min_ticks_per_second: f64,
+    min_ticks_per_second: Option<f64>,
+    max_ms: Option<f64>,
+    min_fps: Option<f64>,
+    max_memory_bytes: Option<u64>,
+    min_ticks: Option<u64>,
 }
 
-/// The budgets file: `[[budget]]` tables with `version`, `scenario` and
-/// `min_ticks_per_second`.
+/// Per-version scenario bounds. Each entry needs at least one positive finite metric.
 #[derive(Deserialize, Clone, Debug, PartialEq)]
+#[serde(try_from = "RawBudgets")]
 pub struct Budgets {
     budget: Vec<Budget>,
 }
@@ -31,6 +37,11 @@ pub enum BudgetFailure {
     MissingResult {
         scenario: String,
     },
+    Metric {
+        scenario: String,
+        metric: &'static str,
+        reason: String,
+    },
 }
 
 impl fmt::Display for BudgetFailure {
@@ -40,13 +51,16 @@ impl fmt::Display for BudgetFailure {
                 scenario,
                 measured,
                 minimum,
-            } => {
-                write!(
-                    f,
-                    "{scenario}: {measured:.0} ticks/s is below the budget of {minimum:.0}"
-                )
-            }
+            } => write!(
+                f,
+                "{scenario}: {measured:.0} ticks/s is below the budget of {minimum:.0}"
+            ),
             Self::MissingResult { scenario } => write!(f, "{scenario}: budgeted but not run"),
+            Self::Metric {
+                scenario,
+                metric,
+                reason,
+            } => write!(f, "{scenario}: {metric}: {reason}"),
         }
     }
 }
@@ -84,8 +98,39 @@ impl fmt::Display for PerfError {
         }
     }
 }
-
 impl std::error::Error for PerfError {}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawBudgets {
+    budget: Vec<Budget>,
+}
+
+impl TryFrom<RawBudgets> for Budgets {
+    type Error = String;
+
+    fn try_from(raw: RawBudgets) -> Result<Self, Self::Error> {
+        let mut names = std::collections::BTreeSet::new();
+        for b in &raw.budget {
+            let metrics = [b.min_ticks_per_second, b.max_ms, b.min_fps];
+            let floats = metrics.into_iter().flatten().collect::<Vec<_>>();
+            let valid = !b.scenario.trim().is_empty()
+                && !b.version.trim().is_empty()
+                && (!floats.is_empty() || b.max_memory_bytes.is_some() || b.min_ticks.is_some())
+                && floats.iter().all(|v| v.is_finite() && *v > 0.0)
+                && b.max_memory_bytes != Some(0)
+                && b.min_ticks != Some(0)
+                && names.insert((&b.version, &b.scenario));
+            if !valid {
+                return Err(format!(
+                    "invalid or duplicate budget for {}:{}",
+                    b.version, b.scenario
+                ));
+            }
+        }
+        Ok(Self { budget: raw.budget })
+    }
+}
 
 impl Budgets {
     pub fn from_toml(text: &str) -> Result<Budgets, PerfError> {
@@ -94,39 +139,6 @@ impl Budgets {
 
     pub fn load(path: &Path) -> Result<Budgets, PerfError> {
         Self::from_toml(&std::fs::read_to_string(path).map_err(PerfError::Io)?)
-    }
-
-    /// Checks `results` against every budget for `version`. A version with no budgets is
-    /// an error, because every milestone must set them.
-    pub fn check(
-        &self,
-        version: &str,
-        results: &[PerfResult],
-    ) -> Result<Vec<BudgetFailure>, PerfError> {
-        let budgets: Vec<&Budget> = self
-            .budget
-            .iter()
-            .filter(|b| b.version == version)
-            .collect();
-        if budgets.is_empty() {
-            return Err(PerfError::NoBudgets(version.to_owned()));
-        }
-        let failures = budgets.into_iter().filter_map(|b| {
-            let scenario = b.scenario.clone();
-            match results.iter().find(|r| r.scenario == b.scenario) {
-                None => Some(BudgetFailure::MissingResult { scenario }),
-                Some(r) if r.ticks_per_second < b.min_ticks_per_second => {
-                    let (measured, minimum) = (r.ticks_per_second, b.min_ticks_per_second);
-                    Some(BudgetFailure::BelowMinimum {
-                        scenario,
-                        measured,
-                        minimum,
-                    })
-                }
-                Some(_) => None,
-            }
-        });
-        Ok(failures.collect())
     }
 }
 

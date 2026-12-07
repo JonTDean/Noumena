@@ -82,15 +82,21 @@ fn flow_into_ungenerated_chunk_matches_pregenerated() {
             .expect("land two tiles west of a chunk border");
         let ground = sim.world_gen.surface_level(x, y);
         let far = ChunkCoord::of(v(x + 2, y, ground));
+        for z in ground + 1..=ground + 4 {
+            for dy in -1..=1 {
+                sim.water(v(x, y + dy, z), 7);
+            }
+        }
+
+        // Recover only the edited source chunks, as when loading a save into a fresh cache.
+        // The setup edits themselves wake neighbouring chunks.
+        for (coord, chunk) in std::mem::take(&mut sim.store).modified() {
+            sim.store.insert_loaded(coord, chunk.clone());
+        }
         if pregenerate {
             for dz in -1..=1 {
                 let coord = ChunkCoord(far.0 + IVec3::new(0, 0, dz));
                 let _ = sim.store.tile(&sim.world_gen, coord.origin());
-            }
-        }
-        for z in ground + 1..=ground + 4 {
-            for dy in -1..=1 {
-                sim.water(v(x, y + dy, z), 7);
             }
         }
         assert_eq!(
@@ -132,8 +138,7 @@ fn settled_chunk_is_skipped_until_woken() {
         .with_liquid(LiquidKind::Water, 7);
     sim.store
         .entry(&sim.world_gen, coord)
-        .chunk
-        .set(index, raised);
+        .set_raw_tile(index, raised);
     sim.ticks(5);
     assert_eq!(sim.depth(pos), 7, "settled chunks are not simulated");
     sim.store.wake(&sim.world_gen, coord);

@@ -49,15 +49,32 @@ fn has_water(tile: Tile) -> bool {
 }
 
 /// Positions holding water in `chunks`, chunk by chunk and in index order within each.
+fn can_emit(world_gen: &WorldGen, pos: IVec3) -> bool {
+    // Reservoir-to-reservoir transfers are forbidden by both fall and spread rules.
+    // Interior ocean tiles therefore cannot emit, regardless of their neighbors' depths.
+    !world_gen.is_ocean_reservoir(pos)
+        || !world_gen.is_ocean_reservoir(pos - IVec3::Z)
+        || SIDES
+            .iter()
+            .any(|side| !world_gen.is_ocean_reservoir(pos + *side))
+}
+
 fn water_tiles(store: &mut ChunkStore, world_gen: &WorldGen, chunks: &[ChunkCoord]) -> Vec<IVec3> {
     let mut found = Vec::new();
     for coord in chunks {
         let at = |index: usize| coord.origin() + coord.local_tile(index);
         match store.chunk(world_gen, *coord) {
-            Chunk::Uniform(tile) if has_water(*tile) => found.extend((0..CHUNK_TILES).map(at)),
+            Chunk::Uniform(tile) if has_water(*tile) => found.extend(
+                (0..CHUNK_TILES)
+                    .map(at)
+                    .filter(|pos| can_emit(world_gen, *pos)),
+            ),
             Chunk::Dense(tiles) => {
                 let wet = tiles.iter().enumerate().filter(|(_, t)| has_water(**t));
-                found.extend(wet.map(|(index, _)| at(index)));
+                found.extend(
+                    wet.map(|(index, _)| at(index))
+                        .filter(|pos| can_emit(world_gen, *pos)),
+                );
             }
             _ => {}
         }
@@ -189,3 +206,6 @@ pub fn plan(store: &mut ChunkStore, world_gen: &WorldGen, chunks: &[ChunkCoord])
     }
     transfers
 }
+
+#[cfg(test)]
+mod tests;

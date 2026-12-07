@@ -1,15 +1,22 @@
 //! Writing a save atomically, and reading one: header and index up front, chunks on request.
 
 use std::collections::BTreeMap;
-use std::fs::{self, File};
-use std::io::{Read, Seek, SeekFrom, Write};
+use std::fs::File;
+use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 use xxhash_rust::xxh3::xxh3_64;
 
-use crate::header::{decode, read_block, write_block};
-use crate::{MAGIC, SAVE_FORMAT_VERSION, SaveData, SaveError, SaveHeader, migrate};
+use crate::ecology::EcologyData;
+use crate::header::{SleepCounters, decode_header, read_block};
+use crate::{MAGIC, SaveError, SaveHeader, migrate};
+
+mod metadata;
+mod write;
+pub use write::{
+    write_save, write_save_ecology, write_save_indexed, write_save_with_sleep, write_session,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 struct IndexEntry {
@@ -20,63 +27,19 @@ struct IndexEntry {
     checksum: u64,
 }
 
-fn to_postcard<T: Serialize>(value: &T) -> Result<Vec<u8>, SaveError> {
-    postcard::to_stdvec(value).map_err(|e| SaveError::Corrupt(e.to_string()))
-}
-
-fn encode(data: &SaveData) -> Result<Vec<u8>, SaveError> {
-    let mut index = Vec::with_capacity(data.chunks.len());
-    let mut offset = 0u64;
-    for (coord, bytes) in &data.chunks {
-        let len =
-            u32::try_from(bytes.len()).map_err(|_| SaveError::Corrupt("chunk too large".into()))?;
-        index.push(IndexEntry {
-            coord: *coord,
-            offset,
-            len,
-            checksum: xxh3_64(bytes),
-        });
-        offset += u64::from(len);
-    }
-    let mut out = Vec::new();
-    out.extend_from_slice(&MAGIC);
-    out.extend_from_slice(&SAVE_FORMAT_VERSION.to_le_bytes());
-    write_block(&mut out, &to_postcard(&data.header)?);
-    write_block(&mut out, &to_postcard(&index)?);
-    for (_, bytes) in &data.chunks {
-        out.extend_from_slice(bytes);
-    }
-    Ok(out)
-}
-
-/// Writes `data` to `path` atomically: to `path.with_extension("tmp")`, synced, then renamed over
-/// `path`. On any error the temporary file is removed and an existing save is left as it was.
-pub fn write_save(path: &Path, data: &SaveData) -> Result<(), SaveError> {
-    let bytes = encode(data)?;
-    let tmp = path.with_extension("tmp");
-    let result = (|| -> std::io::Result<()> {
-        let mut file = File::create(&tmp)?;
-        file.write_all(&bytes)?;
-        file.sync_all()?;
-        fs::rename(&tmp, path)?;
-        if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
-            File::open(dir).and_then(|d| d.sync_all()).ok();
-        }
-        Ok(())
-    })();
-    if result.is_err() {
-        fs::remove_file(&tmp).ok();
-    }
-    result.map_err(SaveError::Io)
-}
-
 /// An open save: its header and index are read and checked; chunks are read when asked for.
+#[derive(Debug)]
 pub struct SaveReader {
     file: File,
     header: SaveHeader,
+    sleep: SleepCounters,
+    ecology: Option<EcologyData>,
+    session: Option<(crate::ecology::v3::EcologyData, crate::mods::Envelope)>,
     order: Vec<[i32; 3]>,
     index: BTreeMap<[i32; 3], IndexEntry>,
     chunks_start: u64,
+    hashes: Option<metadata::ChunkHashes>,
+    payload_reads: usize,
 }
 
 impl SaveReader {
@@ -96,24 +59,57 @@ impl SaveReader {
         let mut version = [0u8; 4];
         file.read_exact(&mut version)?;
         let version = u32::from_le_bytes(version);
-        if version > SAVE_FORMAT_VERSION {
-            return Err(SaveError::UnsupportedVersion {
-                found: version,
-                supported: SAVE_FORMAT_VERSION,
-            });
-        }
-        let header: SaveHeader = decode(&read_block(&mut file, file_len, "header")?, "header")?;
+        // Dispatch before decoding: v1 has the frozen terrain header/index and no ecology block.
+        let has_ecology = match version {
+            1 => false,
+            2 | 3 => true,
+            0 => return Err(SaveError::Corrupt("format zero never existed".into())),
+            found => {
+                return Err(SaveError::UnsupportedVersion {
+                    found,
+                    supported: 3,
+                });
+            }
+        };
+        let (header, sleep) = decode_header(&read_block(&mut file, file_len, "header")?)?;
         if header.format_version != version {
             return Err(SaveError::Corrupt(
                 "the header's version doesn't match the file's".into(),
             ));
         }
         let header = migrate::upgrade(header)?;
-        let entries: Vec<IndexEntry> = decode(&read_block(&mut file, file_len, "index")?, "index")?;
+        let (entries, hashes) = metadata::decode(&read_block(&mut file, file_len, "index")?)?;
+        let mut session = None;
+        let ecology = if version == 3 {
+            let eco = crate::header::read_bounded_block(
+                &mut file,
+                file_len,
+                "ecology",
+                crate::mods::decode::MAX_ECOLOGY_BYTES,
+            )?;
+            let eco = crate::mods::decode::ecology(&eco)?;
+            let mods = crate::header::read_bounded_block(
+                &mut file,
+                file_len,
+                "mod state",
+                crate::mods::MAX_ENVELOPE_BYTES,
+            )?;
+            session = Some((eco, crate::mods::decode::envelope(&mods)?));
+            None
+        } else if has_ecology {
+            let bytes = read_block(&mut file, file_len, "ecology")?;
+            Some(decode(&bytes, "ecology")?)
+        } else {
+            Some(EcologyData::default())
+        };
         let chunks_start = file.stream_position()?;
         let mut index = BTreeMap::new();
         for entry in &entries {
-            if chunks_start + entry.offset + u64::from(entry.len) > file_len {
+            if entry
+                .offset
+                .checked_add(u64::from(entry.len))
+                .is_none_or(|end| end > file_len - chunks_start)
+            {
                 return Err(SaveError::Truncated);
             }
             if index.insert(entry.coord, *entry).is_some() {
@@ -127,9 +123,14 @@ impl SaveReader {
         Ok(SaveReader {
             file,
             header,
+            sleep,
+            ecology,
+            session,
             order,
             index,
             chunks_start,
+            hashes,
+            payload_reads: 0,
         })
     }
 
@@ -138,10 +139,38 @@ impl SaveReader {
         &self.header
     }
 
+    /// Move the authoritative payload out before the chunk store retains this reader.
+    pub fn take_ecology(&mut self) -> Option<EcologyData> {
+        self.ecology.take()
+    }
+
+    /// Take both authoritative format-3 blocks, leaving the terrain index open.
+    pub fn take_session(
+        &mut self,
+    ) -> Option<(crate::ecology::v3::EcologyData, crate::mods::Envelope)> {
+        self.session.take()
+    }
+
+    /// The optional liquid quiet counters stored by the server.
+    #[must_use]
+    pub fn liquid_sleep(&self) -> &[([i32; 3], u16)] {
+        &self.sleep
+    }
+
     /// The saved chunks' coordinates, in the order they were written.
     #[must_use]
     pub fn coords(&self) -> Vec<[i32; 3]> {
         self.order.clone()
+    }
+
+    /// Logical hash commitments, when written by a deferred-load-aware writer.
+    pub fn chunk_hashes(&self) -> Option<&[([i32; 3], u64)]> {
+        self.hashes.as_deref()
+    }
+
+    /// Actual indexed payload read attempts; opening the header/index does not read payloads.
+    pub fn payload_reads(&self) -> usize {
+        self.payload_reads
     }
 
     /// One chunk's bytes, checked against its checksum; `None` if the save doesn't hold it.
@@ -149,6 +178,7 @@ impl SaveReader {
         let Some(entry) = self.index.get(&coord).copied() else {
             return Ok(None);
         };
+        self.payload_reads += 1;
         self.file
             .seek(SeekFrom::Start(self.chunks_start + entry.offset))?;
         let mut bytes = vec![0; entry.len as usize];
@@ -160,4 +190,13 @@ impl SaveReader {
         }
         Ok(Some(bytes))
     }
+}
+
+fn decode<T: serde::de::DeserializeOwned>(bytes: &[u8], label: &str) -> Result<T, SaveError> {
+    let (data, trailing) = postcard::take_from_bytes(bytes)
+        .map_err(|e| SaveError::Corrupt(format!("unreadable {label}: {e}")))?;
+    if !trailing.is_empty() {
+        return Err(SaveError::Corrupt(format!("trailing {label} bytes")));
+    }
+    Ok(data)
 }

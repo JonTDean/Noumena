@@ -3,6 +3,7 @@ import hashlib
 from pathlib import Path
 import tempfile
 from unittest import TestCase
+from unittest.mock import patch
 
 from gitea_release import publish
 from test_release_archive import SHA, TAG
@@ -129,3 +130,10 @@ class GiteaReleaseTests(TestCase):
                 with self.assertRaisesRegex(ValueError, "tag object"):
                     self.publish(replacement)
                 self.assertEqual(self.forge.writes, writes)
+
+    def test_hyphen_in_build_metadata_is_not_a_prerelease(self):
+        for tag, prerelease in (("v1.2.3+build-7", False), ("v1.2.3-rc.1+build-7", True)):
+            with self.subTest(tag=tag), patch("test_gitea_release.TAG", tag):
+                self.forge = Forge()
+                publish(self.forge, tag, SHA, TAG_OBJECT, self.dist, self.assets, "Test release.")
+                self.assertEqual(self.forge.release["prerelease"], prerelease)

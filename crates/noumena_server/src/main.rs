@@ -1,7 +1,10 @@
 //! `noumena-server`: runs the simulation headless, prints `tick=<n> hash=<hex>` on exit,
 //! and stops cleanly on SIGTERM or SIGINT.
 
+#[path = "console/mod.rs"]
+mod console;
 use std::net::SocketAddr;
+use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -11,7 +14,8 @@ use clap::{Parser, Subcommand};
 use noumena_core::DEFAULT_TICKS_PER_SECOND;
 use noumena_server::health::{probe_health, spawn_health_server};
 use noumena_server::{
-    ServerConfig, add_tick_mirror, build_server_app, frame_duration, run_until_exit, status,
+    ServerConfig, add_tick_mirror, build_configured_server_app, frame_duration,
+    run_until_exit_or_error, save_world, status,
 };
 use noumena_sim::{SimSpeed, TickPacing};
 use noumena_world::WorldConfig;
@@ -19,6 +23,12 @@ use noumena_world::WorldConfig;
 #[derive(Parser)]
 #[command(name = "noumena-server", version, about = "Noumena dedicated server")]
 struct Cli {
+    /// An external mod package directory. Repeat for each package.
+    #[arg(long = "mod", value_name = "DIRECTORY")]
+    mod_paths: Vec<PathBuf>,
+    /// Read development commands from standard input (reload).
+    #[arg(long)]
+    dev_console: bool,
     #[command(subcommand)]
     command: Option<Command>,
     /// World seed.
@@ -38,8 +48,18 @@ struct Cli {
     #[arg(long, default_value_t = 64)]
     levels: u32,
     /// Simulation speed: paused, 1, 2 or 3 (times --tps).
-    #[arg(long, default_value = "1")]
-    speed: SimSpeed,
+    #[arg(long)]
+    speed: Option<SimSpeed>,
+    /// Load a saved world before starting the simulation.
+    #[arg(long)]
+    load: Option<PathBuf>,
+    /// Save the world after the simulation stops.
+    #[arg(long)]
+    save_on_exit: Option<PathBuf>,
+    /// Developer tool: open a 3 × 3 shaft at x,y,z and one level down.
+    #[cfg(feature = "dev")]
+    #[arg(long, value_parser = parse_breach)]
+    breach: Option<bevy_math::IVec3>,
     /// Serve the health endpoint on this address.
     #[arg(long, env = "NOUMENA_HEALTH_ADDR")]
     health_addr: Option<SocketAddr>,
@@ -68,10 +88,12 @@ fn main() -> ExitCode {
     };
     let config = ServerConfig {
         seed: cli.seed,
+        mod_paths: cli.mod_paths,
+        startup_save: cli.load,
         pacing,
         max_ticks: cli.ticks,
         world: WorldConfig::with_levels(cli.levels),
-        speed: cli.speed,
+        speed: cli.speed.unwrap_or_default(),
     };
     if let Err(e) = config.world.validate() {
         eprintln!("noumena-server: invalid --levels {}: {e}", cli.levels);
@@ -83,7 +105,29 @@ fn main() -> ExitCode {
         eprintln!("noumena-server: cannot install signal handler: {e}");
         return ExitCode::from(2);
     }
-    let mut app = build_server_app(&config);
+    let mut app = match build_configured_server_app(&config) {
+        Ok(app) => app,
+        Err(error) => {
+            eprintln!("noumena-server: {error}");
+            return ExitCode::from(2);
+        }
+    };
+    if let Some(speed) = cli.speed {
+        app.insert_resource(speed);
+    }
+    if cli.dev_console
+        && let Err(error) = console::install(&mut app)
+    {
+        eprintln!("noumena-server: {error}");
+        return ExitCode::from(2);
+    }
+    #[cfg(feature = "dev")]
+    if let Some(pos) = cli.breach
+        && let Err(error) = noumena_server::debug_breach(app.world_mut(), pos)
+    {
+        eprintln!("noumena-server: {error}");
+        return ExitCode::from(2);
+    }
     let ticks = add_tick_mirror(&mut app);
     if let Some(addr) = cli.health_addr {
         match spawn_health_server(addr, ticks) {
@@ -94,8 +138,26 @@ fn main() -> ExitCode {
             }
         }
     }
-    run_until_exit(&mut app, frame_duration(pacing), &stop);
-    println!("{}", status(&mut app));
+    if run_until_exit_or_error(&mut app, frame_duration(pacing), &stop).is_error() {
+        if let Some(error) = noumena_sim::simulation_error(app.world()) {
+            eprintln!("noumena-server: {error}");
+        }
+        return ExitCode::FAILURE;
+    }
+    let view = noumena_server::camera_tile(app.world());
+    if let Some(path) = cli.save_on_exit
+        && let Err(error) = save_world(app.world_mut(), &path, view)
+    {
+        eprintln!("noumena-server: cannot save {}: {error}", path.display());
+        return ExitCode::from(2);
+    }
+    match status(&mut app) {
+        Ok(status) => println!("{status}"),
+        Err(error) => {
+            eprintln!("noumena-server: {error}");
+            return ExitCode::FAILURE;
+        }
+    }
     ExitCode::SUCCESS
 }
 
@@ -110,4 +172,16 @@ fn healthcheck(addr: SocketAddr) -> ExitCode {
             ExitCode::from(1)
         }
     }
+}
+
+#[cfg(feature = "dev")]
+fn parse_breach(input: &str) -> Result<bevy_math::IVec3, String> {
+    let why = "a breach must have integer coordinates x,y,z";
+    let values = input
+        .split(',')
+        .map(str::parse)
+        .collect::<Result<Vec<i32>, _>>()
+        .map_err(|_| why.to_owned())?;
+    let coords: [i32; 3] = values.try_into().map_err(|_| why.to_owned())?;
+    Ok(bevy_math::IVec3::from_array(coords))
 }

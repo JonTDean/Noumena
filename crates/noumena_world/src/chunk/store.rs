@@ -2,16 +2,24 @@
 //! never written are pristine and can always be regenerated; only modified chunks reach the hash and
 //! saves.
 
-use std::collections::BTreeMap;
-use std::sync::OnceLock;
+mod accounting;
+mod deferred;
+mod dirty;
+mod revisions;
+pub use accounting::world_hash;
+pub use deferred::SavedChunk;
+
+use noumena_save::SaveReader;
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use bevy_ecs::prelude::Resource;
 use bevy_math::IVec3;
-use noumena_core::StateHasher;
 
+use self::dirty::DirtyLevels;
 use super::Chunk;
-use crate::config::{CHUNK_SIZE_XY, CHUNK_SIZE_Z, CHUNK_TILES, ChunkCoord};
-use crate::tile::{MaterialRegistry, Tile};
+use crate::config::{CHUNK_SIZE_XY, CHUNK_SIZE_Z, ChunkCoord};
+use crate::tile::Tile;
 use crate::worldgen::{WorldGen, generate_chunk};
 
 /// The six face neighbours of a chunk.
@@ -24,17 +32,25 @@ pub(super) const FACES: [IVec3; 6] = [
     IVec3::NEG_Z,
 ];
 
+/// Individual tiles and lifecycle flags can be edited through an entry. Full representations
+/// must be installed with [`ChunkStore::insert_loaded`] so pending input and hash commitments
+/// move with the replacement.
+///
+/// ```compile_fail,E0616
+/// use noumena_world::{Chunk, ChunkEntry};
+/// fn bypass_pending(entry: &mut ChunkEntry, replacement: Chunk) {
+///     entry.chunk = replacement;
+/// }
+/// ```
 #[derive(Debug)]
 pub struct ChunkEntry {
-    pub chunk: Chunk,
+    pub(super) chunk: Chunk,
     /// Written since generation (or loaded from a save). Only modified chunks are hashed and saved.
     pub modified: bool,
     /// No liquid in the chunk can move. Derived state: never hashed or saved.
     pub settled: bool,
     /// The last tick the chunk was in the active set.
     pub last_active: u64,
-    /// One bit per local level whose tiles changed since the last [`ChunkStore::take_dirty`].
-    pub dirty_levels: u16,
     /// The chunk's content hash, cached until it may have changed.
     pub(super) hash: OnceLock<u64>,
     /// Written since the last lifecycle pass, which then checks whether it can become uniform.
@@ -42,13 +58,23 @@ pub struct ChunkEntry {
 }
 
 impl ChunkEntry {
+    /// The readable representation exposed by [`ChunkStore::entry`].
+    pub fn chunk(&self) -> &Chunk {
+        &self.chunk
+    }
+
+    /// Low-level tile write. Preserves the existing modified, settled and stream-dirty flags.
+    /// Use [`ChunkStore::set_tile`] for normal simulation edits and liquid wakeups.
+    pub fn set_raw_tile(&mut self, index: usize, tile: Tile) {
+        self.chunk.set(index, tile);
+    }
+
     fn new(chunk: Chunk, tick: u64) -> ChunkEntry {
         ChunkEntry {
             chunk,
             modified: false,
             settled: true,
             last_active: tick,
-            dirty_levels: 0,
             hash: OnceLock::new(),
             unscanned: false,
         }
@@ -66,6 +92,11 @@ impl ChunkEntry {
 #[derive(Resource, Default, Debug)]
 pub struct ChunkStore {
     pub(super) entries: BTreeMap<ChunkCoord, ChunkEntry>,
+    dirty: DirtyLevels,
+    pub(super) revisions: revisions::Revisions,
+    pub(super) source: Option<Arc<Mutex<SaveReader>>>,
+    pending: usize,
+    unchecked: BTreeSet<ChunkCoord>,
     /// The tick of the latest lifecycle pass; new entries count as active then.
     pub(super) tick: u64,
 }
@@ -74,23 +105,26 @@ impl ChunkStore {
     /// The entry for `coord`, generated if absent and decompressed if compressed, without treating
     /// it as written.
     pub(super) fn readable(&mut self, world_gen: &WorldGen, coord: ChunkCoord) -> &mut ChunkEntry {
+        self.try_readable(world_gen, coord)
+            .expect("prepare deferred chunks before infallible access")
+    }
+
+    /// Creates residency metadata without reading a deferred payload.
+    pub(super) fn metadata(&mut self, world_gen: &WorldGen, coord: ChunkCoord) -> &mut ChunkEntry {
         let tick = self.tick;
-        let entry = self
-            .entries
+        self.entries
             .entry(coord)
-            .or_insert_with(|| ChunkEntry::new(generate_chunk(world_gen, coord), tick));
-        if matches!(entry.chunk, Chunk::Compressed(_)) {
-            entry.chunk = entry
-                .chunk
-                .decompressed()
-                .expect("the store only holds chunks it encoded");
-        }
-        entry
+            .or_insert_with(|| ChunkEntry::new(generate_chunk(world_gen, coord), tick))
     }
 
     /// The entry for `coord`, always readable. Its cached hash is dropped, since the caller may
     /// write through it.
     pub fn entry(&mut self, world_gen: &WorldGen, coord: ChunkCoord) -> &mut ChunkEntry {
+        self.revisions.replace(coord);
+        self.writable(world_gen, coord)
+    }
+
+    fn writable(&mut self, world_gen: &WorldGen, coord: ChunkCoord) -> &mut ChunkEntry {
         let entry = self.readable(world_gen, coord);
         entry.hash = OnceLock::new();
         entry.unscanned = true;
@@ -116,11 +150,16 @@ impl ChunkStore {
         }
         let coord = ChunkCoord::of(pos);
         let level = 1u16 << pos.z.rem_euclid(CHUNK_SIZE_Z);
-        let entry = self.entry(world_gen, coord);
-        entry.chunk.set(ChunkCoord::local_index(pos), tile);
+        let entry = self.writable(world_gen, coord);
+        let index = ChunkCoord::local_index(pos);
+        let changed = entry.chunk.get(index).traversal_shape() != tile.traversal_shape();
+        entry.chunk.set(index, tile);
         entry.modified = true;
         entry.settled = false;
-        entry.dirty_levels |= level;
+        if changed {
+            self.revisions.change(coord, pos.z.rem_euclid(CHUNK_SIZE_Z));
+        }
+        self.dirty.mark(coord, level);
         let (x, y) = (
             pos.x.rem_euclid(CHUNK_SIZE_XY),
             pos.y.rem_euclid(CHUNK_SIZE_XY),
@@ -135,13 +174,11 @@ impl ChunkStore {
         for (on_edge, step) in edges {
             let neighbour = ChunkCoord(coord.0 + step);
             if on_edge && world_gen.in_world(neighbour.origin()) {
-                self.readable(world_gen, neighbour).dirty_levels |= level;
+                self.dirty.mark(neighbour, level);
             }
         }
         for step in FACES {
-            if let Some(neighbour) = self.entries.get_mut(&ChunkCoord(coord.0 + step)) {
-                neighbour.settled = false;
-            }
+            self.wake(world_gen, ChunkCoord(coord.0 + step));
         }
     }
 
@@ -150,12 +187,20 @@ impl ChunkStore {
         self.entries.contains_key(&coord)
     }
 
+    /// One bit per local level with pending changes in `coord`.
+    #[must_use]
+    pub fn dirty_levels(&self, coord: ChunkCoord) -> u16 {
+        self.dirty.pending(coord)
+    }
+
+    /// Consumes one pending level, rotating among chunks and then over the levels within each.
+    pub fn take_dirty_level(&mut self) -> Option<(ChunkCoord, u32)> {
+        self.dirty.take_next()
+    }
+
     /// Chunks with dirty levels, in coordinate order, clearing their dirty bits.
     pub fn take_dirty(&mut self) -> Vec<(ChunkCoord, u16)> {
-        let dirty = self.entries.iter_mut().filter(|(_, e)| e.dirty_levels != 0);
-        dirty
-            .map(|(c, e)| (*c, std::mem::take(&mut e.dirty_levels)))
-            .collect()
+        self.dirty.take_all()
     }
 
     /// Modified chunks, in coordinate order.
@@ -169,58 +214,36 @@ impl ChunkStore {
     /// Adds a chunk read from a save: modified, unsettled until its liquids are checked, and dirty
     /// on every level.
     pub fn insert_loaded(&mut self, coord: ChunkCoord, chunk: Chunk) {
+        let unchecked = matches!(chunk, Chunk::Compressed(_));
+        self.insert_validated(coord, chunk);
+        if unchecked {
+            self.unchecked.insert(coord);
+        }
+    }
+
+    /// Installs a representation after the caller has validated any externally encoded bytes.
+    pub(crate) fn insert_validated(&mut self, coord: ChunkCoord, chunk: Chunk) {
+        self.unchecked.remove(&coord);
+        self.revisions.replace(coord);
+        if self
+            .entries
+            .get(&coord)
+            .is_some_and(|entry| matches!(entry.chunk, Chunk::Deferred(_)))
+        {
+            self.pending -= 1;
+        }
         let mut entry = ChunkEntry::new(chunk, self.tick);
         entry.modified = true;
         entry.settled = false;
-        entry.dirty_levels = u16::MAX;
         entry.unscanned = true;
-        self.entries.insert(coord, entry);
-    }
-
-    /// Approximate heap and entry bytes held: dense chunks count their full 64 KiB.
-    #[must_use]
-    pub fn memory_bytes(&self) -> usize {
-        let tiles = |chunk: &Chunk| match chunk {
-            Chunk::Uniform(_) => 0,
-            Chunk::Dense(_) => CHUNK_TILES * size_of::<Tile>(),
-            Chunk::Compressed(bytes) => bytes.capacity(),
-        };
-        self.entries
-            .values()
-            .map(|e| size_of::<ChunkEntry>() + tiles(&e.chunk))
-            .sum()
-    }
-
-    /// Hash of the modified chunks' logical tiles, in coordinate order.
-    #[must_use]
-    pub fn content_hash(&self) -> u64 {
-        let mut hasher = StateHasher::new();
-        for (coord, entry) in self.entries.iter().filter(|(_, e)| e.modified) {
-            for axis in coord.0.to_array() {
-                hasher.write_u64(i64::from(axis) as u64);
-            }
-            hasher.write_u64(entry.content_hash());
+        if let Chunk::Deferred(saved) = &entry.chunk {
+            self.pending += 1;
+            entry
+                .hash
+                .set(saved.expected_hash)
+                .expect("new entry has no cached hash");
         }
-        hasher.finish()
+        self.entries.insert(coord, entry);
+        self.dirty.mark(coord, u16::MAX);
     }
-}
-
-/// The world's state hash: seed, config, material order, continent map and modified chunks.
-#[must_use]
-pub fn world_hash(world_gen: &WorldGen, registry: &MaterialRegistry, store: &ChunkStore) -> u64 {
-    let mut hasher = StateHasher::new();
-    hasher.write_u64(world_gen.seed);
-    let c = &world_gen.config;
-    for value in [c.width, c.depth, c.levels, c.surface_level, c.sea_level] {
-        hasher.write_u64(u64::from(value));
-    }
-    let ids = registry.ids();
-    hasher.write_u64(ids.len() as u64);
-    for id in ids {
-        hasher.write_u64(id.len() as u64);
-        hasher.write_bytes(id.as_bytes());
-    }
-    hasher.write_bytes(&world_gen.continent.to_bytes());
-    hasher.write_u64(store.content_hash());
-    hasher.finish()
 }

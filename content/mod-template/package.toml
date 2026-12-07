@@ -1,0 +1,12 @@
+id = "example.creature"
+name = "Moss hare"
+version = "0.1.0"
+license = "MIT OR Apache-2.0"
+api = { major = 0, minor = 1 }
+dependencies = { "noumena.base" = "*" }
+data = ["creature.toml"]
+server = "rule.wasm"
+
+[[systems]]
+id = "example.creature:observe"
+phase = "animals"

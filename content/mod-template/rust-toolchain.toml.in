@@ -1,0 +1,5 @@
+# Rust compiler and target used to build this Noumena guest.
+[toolchain]
+channel = "@RUST_CHANNEL@"
+profile = "minimal"
+targets = ["wasm32-unknown-unknown"]

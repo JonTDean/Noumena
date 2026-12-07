@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Noumena · The first inhabitants</title><link rel="stylesheet" href="preview.css"></head>
+<body><main>
+<header><a href="../README.md">Noumena / Art studies</a><h1>The first inhabitants.</h1><p>Painted characters and a small patch of meadow. An art prototype, independent of the game.</p></header>
+<section class="studio" aria-label="Animation studio">
+<div class="stage"><canvas id="stage" width="768" height="512" aria-label="Colonist layers and grazer animation preview"></canvas><p id="readout" aria-live="off">Loading artwork…</p></div>
+<form id="controls" onsubmit="return false">
+<label>Animation<select id="state"><option>idle</option><option selected>walk</option><option>work</option><option>rest</option></select></label>
+<label>Facing<select id="direction"><option>south</option><option>east</option><option>north</option><option>west</option></select></label>
+<label>Playback<select id="speed"><option value="0.5">Half speed</option><option value="1" selected>Normal</option><option value="2">Double speed</option></select></label>
+<label>Backdrop<select id="backdrop"><option value="light">Parchment</option><option value="dark">Evergreen</option></select></label>
+<fieldset><legend>Character layers</legend><label><input type="checkbox" id="body" checked> Body</label><label><input type="checkbox" id="clothing" checked> Clothing</label><label><input type="checkbox" id="hair" checked> Hair</label></fieldset>
+<div class="buttons"><button id="pause" type="button">Pause</button><button id="step" type="button">Next frame</button></div>
+<p class="note">The enlarged view reveals registration and frame consistency. The meadow below shows actual tile scales.</p>
+</form></section>
+<section class="meadow"><div><h2>A place to belong.</h2><label>Pixels per tile<select id="scale"><option selected>16</option><option>32</option><option>64</option></select></label></div><canvas id="meadow" width="768" height="512" aria-label="Meadow asset composition at selected world scale"></canvas></section>
+<footer><a href="README.md">Asset contract & integration notes</a><span>Concept assets · Not a gameplay capture</span></footer>
+</main><script src="manifest.js"></script><script src="preview.js"></script></body></html>

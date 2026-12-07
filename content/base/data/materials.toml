@@ -1,0 +1,69 @@
+[[definitions]]
+id = "noumena.base:air"
+kind = "material"
+material = { name = "Air", color = [0, 0, 0], solid = false, hardness = 0, permeable = true }
+
+[[definitions]]
+id = "noumena.base:granite"
+kind = "material"
+material = { name = "Granite", color = [138, 128, 122], solid = true, hardness = 8, permeable = false }
+
+[[definitions]]
+id = "noumena.base:basalt"
+kind = "material"
+material = { name = "Basalt", color = [70, 72, 78], solid = true, hardness = 9, permeable = false }
+
+[[definitions]]
+id = "noumena.base:limestone"
+kind = "material"
+material = { name = "Limestone", color = [196, 189, 166], solid = true, hardness = 5, permeable = false }
+
+[[definitions]]
+id = "noumena.base:sandstone"
+kind = "material"
+material = { name = "Sandstone", color = [201, 160, 106], solid = true, hardness = 4, permeable = false }
+
+[[definitions]]
+id = "noumena.base:soil"
+kind = "material"
+material = { name = "Soil", color = [112, 84, 56], solid = true, hardness = 2, permeable = false }
+
+[[definitions]]
+id = "noumena.base:clay"
+kind = "material"
+material = { name = "Clay", color = [160, 104, 80], solid = true, hardness = 2, permeable = false }
+
+[[definitions]]
+id = "noumena.base:sand"
+kind = "material"
+material = { name = "Sand", color = [222, 205, 150], solid = true, hardness = 1, permeable = false }
+
+[[definitions]]
+id = "noumena.base:grass"
+kind = "material"
+material = { name = "Grass", color = [92, 140, 64], solid = true, hardness = 2, permeable = false }
+
+[[definitions]]
+id = "noumena.base:snow"
+kind = "material"
+material = { name = "Snow", color = [236, 240, 246], solid = true, hardness = 1, permeable = false }
+
+[[definitions]]
+id = "noumena.base:gravel"
+kind = "material"
+material = { name = "Gravel", color = [150, 146, 140], solid = true, hardness = 3, permeable = false }
+
+[[definitions]]
+id = "noumena.base:coal_ore"
+kind = "material"
+material = { name = "Coal ore", color = [52, 50, 52], solid = true, hardness = 6, permeable = false }
+
+[[definitions]]
+id = "noumena.base:iron_ore"
+kind = "material"
+material = { name = "Iron ore", color = [150, 98, 74], solid = true, hardness = 7, permeable = false }
+
+[[definitions]]
+id = "noumena.base:copper_ore"
+kind = "material"
+material = { name = "Copper ore", color = [92, 150, 128], solid = true, hardness = 7, permeable = false }

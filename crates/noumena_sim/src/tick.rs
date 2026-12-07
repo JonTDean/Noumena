@@ -4,12 +4,17 @@ use bevy_app::AppExit;
 use bevy_ecs::prelude::*;
 use bevy_ecs::schedule::ScheduleLabel;
 use bevy_time::Time;
-use noumena_core::SimTick;
+use noumena_core::{RngStreams, SimSeed, SimTick};
 use serde::{Deserialize, Serialize};
+use std::borrow::Cow;
 
 /// The schedule that holds every simulation system. It runs once per tick.
 #[derive(ScheduleLabel, Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SimTickSchedule;
+
+/// The Update system that advances the simulation.
+#[derive(SystemSet, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct SimUpdateSet;
 
 /// How fast ticks run.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -86,6 +91,8 @@ pub(crate) struct SimDriver {
     /// Elapsed nanoseconds multiplied by the tick rate, so tick counts are exact integers.
     accumulated: u128,
     finished: bool,
+    /// Counts clock resets, so state bound to one clock can tell it has been replaced.
+    epoch: u64,
 }
 
 impl SimDriver {
@@ -95,7 +102,12 @@ impl SimDriver {
             max_ticks,
             accumulated: 0,
             finished: false,
+            epoch: 0,
         }
+    }
+
+    pub(crate) fn epoch(&self) -> u64 {
+        self.epoch
     }
 
     /// How many ticks are due this update, given the elapsed time and speed. A pause accrues no
@@ -120,11 +132,55 @@ impl SimDriver {
     }
 }
 
-/// Runs `SimTickSchedule` once, then advances `SimTick`.
-pub fn run_tick(world: &mut World) {
+/// Attempting to advance the terminal tick pauses pacing until world replacement.
+#[derive(Resource)]
+pub struct ClockExhausted;
+pub const CLOCK_EXHAUSTED: &str = "simulation clock exhausted";
+
+/// The current reason that simulation cannot advance, including mods halting it.
+pub fn simulation_error(world: &World) -> Option<Cow<'_, str>> {
+    if let Some(error) = world.get_resource::<crate::WorldReadError>() {
+        Some(Cow::Borrowed(&error.0))
+    } else if world.contains_resource::<ClockExhausted>() {
+        Some(Cow::Borrowed(CLOCK_EXHAUSTED))
+    } else {
+        crate::world::modding::mods_halted(world).map(Cow::Owned)
+    }
+}
+
+/// Replaces the simulation clock and random streams while keeping the server's pacing and exit limit.
+pub fn reset_clock(world: &mut World, seed: u64, tick: u64, speed: SimSpeed) {
+    let seed = SimSeed(seed);
+    world.insert_resource(seed);
+    world.insert_resource(RngStreams::new(seed));
+    world.remove_resource::<ClockExhausted>();
+    world.insert_resource(SimTick(tick));
+    world.insert_resource(speed);
+    let mut driver = world.resource_mut::<SimDriver>();
+    driver.accumulated = 0;
+    driver.finished = false;
+    driver.epoch = driver.epoch.wrapping_add(1);
+}
+
+/// Resolves required saved inputs, then runs and advances one tick. False means no tick ran.
+/// Direct callers receive the same pre-mutation storage gate as the pacing driver.
+pub fn run_tick(world: &mut World) -> bool {
+    let Some(next) = world.resource::<SimTick>().checked_next() else {
+        world.insert_resource(ClockExhausted);
+        world.insert_resource(SimSpeed::Paused);
+        return false;
+    };
+    if crate::world::modding::mods_halted(world).is_some() {
+        world.insert_resource(SimSpeed::Paused);
+        return false;
+    }
+    if let Err(error) = crate::world::loading::prepare_tick(world, next.get()) {
+        crate::record_read_error(world, error);
+        return false;
+    }
     world.run_schedule(SimTickSchedule);
-    let mut tick = world.resource_mut::<SimTick>();
-    *tick = tick.next();
+    world.insert_resource(next);
+    true
 }
 
 /// Runs the ticks due this update and requests exit once `max_ticks` is reached.
@@ -145,7 +201,9 @@ pub(crate) fn drive_sim(world: &mut World) {
         if reached_max(world) {
             break;
         }
-        run_tick(world);
+        if !run_tick(world) {
+            break;
+        }
     }
     if reached_max(world) {
         world.resource_mut::<SimDriver>().finished = true;

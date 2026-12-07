@@ -28,7 +28,7 @@ class ReleaseAssetsTests(TestCase):
             "parity": "tick=600 hash=" + "0" * 16, "stop_ms": 135,
         }
         self.image.write_text(json.dumps(self.evidence))
-        self.package(X86, ("noumena-server", "noumena-client"))
+        self.package(X86, ("noumena-server", "noumena-client", "noumena-mod"))
         self.package(ARM, ("noumena-server",))
 
     def package(self, platform, names):
@@ -51,7 +51,7 @@ class ReleaseAssetsTests(TestCase):
         self.assertEqual((self.dist / "SHA256SUMS").read_bytes(), checksums(manifest))
 
     def test_missing_extra_or_undeclared_native_archives_are_rejected(self):
-        windows = self.package(WINDOWS, ("noumena-client.exe",))
+        windows = self.package(WINDOWS, ("noumena-client.exe", "noumena-mod.exe"))
         with self.assertRaisesRegex(ValueError, "unexpected"):
             self.prepare()
         self.prepare([WINDOWS])

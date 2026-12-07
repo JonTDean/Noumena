@@ -1,7 +1,7 @@
 //! Sleeping chunks: a chunk with nothing changing within reach for [`SETTLE_AFTER`] liquid ticks is
 //! marked settled and skipped until a change nearby wakes it. Since a tile's moves depend only on
 //! tiles within reach, a settled chunk could not have moved anything, so sleeping never changes the
-//! simulation's result. Sleep state is derived: it is never hashed or saved.
+//! simulation's result. Sleep state is derived and outside the state hash. A save keeps the counters for exact continuation.
 
 use std::collections::{BTreeMap, BTreeSet};
 

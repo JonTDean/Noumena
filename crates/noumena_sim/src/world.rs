@@ -2,6 +2,10 @@
 //! share of the state hash. Liquids and later systems run in [`WorldSet::Liquids`], before the
 //! lifecycle pass in [`WorldSet::Lifecycle`].
 
+pub(crate) mod loading;
+pub mod modding;
+pub use loading::{WorldReadError, record_read_error};
+
 use std::collections::BTreeSet;
 
 use bevy_app::{App, Plugin};
@@ -32,6 +36,8 @@ pub struct ViewChunks(pub BTreeSet<ChunkCoord>);
 /// Where world systems run within a tick, in this order.
 #[derive(SystemSet, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum WorldSet {
+    Plants,
+    Animals,
     Liquids,
     Lifecycle,
 }
@@ -48,7 +54,13 @@ impl Plugin for WorldPlugin {
             .insert_resource(LifecyclePolicy::default())
             .configure_sets(
                 SimTickSchedule,
-                (WorldSet::Liquids, WorldSet::Lifecycle).chain(),
+                (
+                    WorldSet::Plants,
+                    WorldSet::Animals,
+                    WorldSet::Liquids,
+                    WorldSet::Lifecycle,
+                )
+                    .chain(),
             )
             .add_systems(
                 SimTickSchedule,

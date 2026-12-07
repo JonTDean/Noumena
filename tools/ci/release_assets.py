@@ -13,7 +13,7 @@ import zipfile
 sys.dont_write_bytecode = True
 
 from release_archive import BINARIES, LINUX, NATIVE, archive_name, digest, inspect_archive, pack
-from source import release_version, source, tag_source
+from source import release_image_tag, release_version, source, tag_source
 
 MANIFEST = "release-manifest.json"
 SUMS = "SHA256SUMS"
@@ -31,6 +31,8 @@ def image_identity(path, tag, sha, registry="harbor"):
     evidence = isinstance(data, dict) and data.get("source_sha") == sha
     if not evidence or data.get("tag") != release_version(tag):
         raise ValueError("release image evidence names another source or tag")
+    if data.get("registry_tag", data.get("tag")) != release_image_tag(tag):
+        raise ValueError("release image evidence names another registry tag")
     platforms = data.get("platforms")
     if (data.get("repository") != REPOSITORIES[registry]
             or not isinstance(platforms, dict) or set(platforms) != IMAGE_PLATFORMS

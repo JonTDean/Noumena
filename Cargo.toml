@@ -1,10 +1,10 @@
 [workspace]
-exclude = ["tools/ci"] # Python stdlib automation, not a Cargo package.
-members = ["crates/*", "tools/*"]
+members = ["crates/*", "tools/*", "content/base/rules"]
+exclude = ["fuzz", "tools/ci"] # Isolated fuzz harness and Python CI automation.
 resolver = "3"
 
 [workspace.package]
-version = "0.0.2-alpha.2"
+version = "0.3.0"
 edition = "2024"
 rust-version = "1.100"
 license = "AGPL-3.0-or-later"
@@ -12,6 +12,14 @@ repository = "https://git.obaven.org/jdean/Noumena"
 publish = false
 
 [workspace.dependencies]
+# Component ABI toolchain verified together. Runtime features are selected by the host.
+wasmtime = { version = "=51.0.1", default-features = false }
+# Pinned with Wasmtime 51, which uses this release; move both together.
+wasmparser = { version = "=0.263.0", default-features = false }
+wit-parser = "=0.263.0"
+wit-component = "=0.263.0"
+wat = "=1.263.0"
+wit-bindgen = { version = "=0.63.0", default-features = false, features = ["macros", "realloc", "std", "bitflags", "macro-string"] }
 # Bevy: pinned; upgraded deliberately once per Bevy release.
 bevy = "0.20.1"
 bevy_app = "0.20.1"
@@ -40,6 +48,8 @@ assert_cmd = "2.2.2"
 predicates = "3.1.4"
 criterion = "0.8.2"
 proptest = "1.12.0"
+# Counts host heap allocations in sandbox tests (the workspace forbids unsafe code).
+stats_alloc = "0.1.10"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

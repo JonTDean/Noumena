@@ -7,6 +7,13 @@ fileGroups:
     - '**/Cargo.toml'
     - 'Cargo.lock'
     - 'rust-toolchain.toml'
+    # Cargo embeds these authoring sources in the installed mod tool.
+    - 'crates/noumena_mod_sdk/src/**/*'
+    - 'content/base/**/*'
+    - 'content/mod-template/**/*'
+    - 'wit/api/**/*'
+    - 'LICENSES/Apache-2.0.txt'
+    - 'LICENSES/MIT.txt'
 
 tasks:
   fmt:
@@ -19,14 +26,21 @@ tasks:
 
   test:
     script: 'cargo nextest run --workspace --locked && cargo test --doc --workspace --locked'
-    inputs: ['@group(rust)']
+    inputs: ['@group(rust)', 'content/examples/**/*', 'crates/noumena_save/tests/**/*.hex', 'crates/noumena_client/tests/render/creature/input.wat', 'docs/perf/budgets.toml', 'docs/perf/results-v0.2.json']
+
+  mod-budget-test:
+    script: |
+      set -e
+      python3 -B tools/perf/scripts/test_mod_budget.py
+      python3 -B tools/perf/scripts/mod_budget.py docs/perf/results-v0.3-mods.json
+    inputs: ['tools/perf/scripts/*.py', 'tools/perf/guests/**/*', 'docs/perf/results-v0.3-mods.json']
 
   governance:
-    command: 'cargo run -q --locked -p noumena_governance'
+    command: 'cargo run -q --locked -p noumena_governance -- --workspace .'
     inputs: ['@group(rust)']
 
   deny:
-    command: 'cargo deny check'
+    command: 'cargo deny check --hide-inclusion-graph'
     inputs: ['@group(rust)', 'deny.toml']
     options:
       # New security advisories appear without any input changing, so never replay a result.
@@ -40,15 +54,23 @@ tasks:
   # The simulation and server must never depend on rendering or windowing crates.
   boundary:
     script: |
-      tree=$(cargo tree --locked -p noumena_core -p noumena_sim -p noumena_server -p noumena_world -p noumena_liquid -p noumena_save -e normal --prefix none) || exit 2
+      tree=$(cargo tree --locked -p noumena_core -p noumena_sim -p noumena_server -p noumena_world -p noumena_liquid -p noumena_save -p noumena_navigation -e normal --prefix none) || exit 2
       bad=$(printf '%s\n' "$tree" | grep -E '^(bevy|bevy_render|bevy_window|bevy_winit|bevy_ui|winit|wgpu) ' | sort -u)
       if [ -n "$bad" ]; then
         echo "boundary: simulation crates depend on rendering crates:"
         echo "$bad"
         exit 1
       fi
+      sdk=$(cargo tree --locked --all-features --target all -p noumena_mod_sdk -e normal --prefix none) || exit 2
+      forbidden=$(printf '%s\n' "$sdk" | grep -E '^(bevy(_[^ ]+)?|noumena_[^ ]+|wasmtime(-[^ ]+)?|wasmer(-[^ ]+)?) ' | grep -v '^noumena_mod_sdk ' | sort -u)
+      if [ -n "$forbidden" ]; then
+        echo "boundary: engine or runtime dependencies in the mod SDK:"
+        echo "$forbidden"
+        exit 1
+      fi
+      cargo deny --locked --all-features --exclude-dev --manifest-path crates/noumena_mod_sdk/Cargo.toml --config tools/ci/sdk-deny.toml check licenses || exit 1
       echo "boundary: ok"
-    inputs: ['@group(rust)']
+    inputs: ['@group(rust)', 'tools/ci/sdk-deny.toml']
 
   # Two identical server runs must print the same well-formed status line.
   smoke:
@@ -187,6 +209,7 @@ tasks:
   # and uv and kubectl come from the system.
   setup:
     script: |
+      rustup target add wasm32-unknown-unknown
       xargs cargo install --locked < tools/cargo-tools.txt
       tools/install-linters.sh
     options:
@@ -194,6 +217,13 @@ tasks:
       runInCI: false
 
   ci:
-    deps: ['~:fmt', '~:lint', '~:test', '~:governance', '~:deny', '~:reuse', '~:boundary', '~:smoke', '~:lint-infra', '~:ci-parity', '~:ci-backend-test', '~:skill-test', '~:docs-check']
+    deps: ['~:fmt', '~:lint', '~:test', '~:governance', '~:deny', '~:reuse', '~:boundary', '~:smoke', '~:lint-infra', '~:ci-parity', '~:ci-backend-test', '~:skill-test', '~:mod-budget-test', '~:docs-check']
     options:
       runInCI: true
+
+  # Manual sanitizer check of the save reader and world decoder.
+  fuzz:
+    script: 'cd fuzz && cargo +nightly fuzz run save_load -- -max_total_time=60 -max_len=65536'
+    options:
+      cache: false
+      runInCI: false

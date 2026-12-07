@@ -26,6 +26,7 @@ class HarborReleasePromotionTests(TestCase):
         self.after_version = TAG_OBJECT
         self.on_promotion_lookup = TAG_OBJECT
         self.version_lookups = 0
+        self.registry_version = None
         self.opts = SimpleNamespace(tag="1.2.3", platforms="linux/amd64,linux/arm64",
                                     publish_latest=True, release_tag=TAG)
         env = {
@@ -52,23 +53,24 @@ class HarborReleasePromotionTests(TestCase):
         self.addCleanup(canonical.stop)
 
     def canonical(self, method, endpoint):
-        self.assertEqual((method, endpoint), ("GET", f"/git/refs/tags/{TAG}"))
+        self.assertEqual((method, endpoint), ("GET", f"/git/refs/tags/{self.opts.release_tag}"))
         if self.object is None:
             raise ValueError("Gitea GET returned HTTP 404")
-        return [{"ref": f"refs/tags/{TAG}", "object": {"type": "tag", "sha": self.object}}]
+        return [{"ref": f"refs/tags/{self.opts.release_tag}", "object": {"type": "tag", "sha": self.object}}]
 
     def registry(self, _pod, binary, command, *args, **_kwargs):
         self.assertEqual(binary, "crane")
+        destination = self.registry_version or self.opts.tag
         if command == "tag":
             self.writes.append(args[-1])
-            if args[-1] == self.opts.tag:
+            if args[-1] == destination:
                 self.object = self.after_version
         elif command == "digest":
-            if args[0].endswith(f":{self.opts.tag}"):
+            if args[0].endswith(f":{destination}"):
                 self.version_lookups += 1
                 if self.version_lookups == 2 and self.on_promotion_lookup != TAG_OBJECT:
                     self.object = self.on_promotion_lookup
-                if not self.existing and self.opts.tag not in self.writes:
+                if not self.existing and destination not in self.writes:
                     raise subprocess.CalledProcessError(1, "crane", stderr=self.missing_error)
             return DIGEST.encode()
         else:
@@ -131,3 +133,34 @@ class HarborReleasePromotionTests(TestCase):
             run(self.cluster, self.opts, SOURCE)
         self.assertEqual(self.writes, [self.opts.tag])
         self.gitea.assert_not_called()
+
+    def test_build_metadata_uses_a_distinct_valid_registry_tag(self):
+        self.opts.tag = "1.2.3+build-7"
+        self.opts.release_tag = "v" + self.opts.tag
+        self.registry_version = "1.2.3_build-7"
+        with patch.dict(os.environ, {"CI_COMMIT_TAG": self.opts.release_tag}):
+            try:
+                run(self.cluster, self.opts, SOURCE)
+            except ValueError as error:
+                self.fail(f"full release version cannot be published: {error}")
+        self.assertEqual(self.writes, [self.registry_version, "latest"])
+
+    def test_prerelease_with_build_metadata_cannot_promote_latest(self):
+        self.opts.tag = "1.2.3-rc.1+build-7"
+        self.opts.release_tag = "v" + self.opts.tag
+        with self.assertRaisesRegex(ValueError, "latest requires a stable version"):
+            run(self.cluster, self.opts, SOURCE)
+        self.assertEqual(self.writes, [])
+        self.gitea.assert_not_called()
+        self.cluster.execute.assert_not_called()
+
+    def test_encoded_release_destination_requires_the_canonical_tag(self):
+        self.opts.release_tag = None
+        self.opts.tag = "1.2.3_build-7"
+        self.opts.publish_latest = False
+        with patch.dict(os.environ, {"CI_PIPELINE_EVENT": "push", "GITEA_RELEASE_TOKEN": ""}):
+            with self.assertRaisesRegex(ValueError, "requires --release-tag"):
+                run(self.cluster, self.opts, SOURCE)
+        self.assertEqual(self.writes, [])
+        self.gitea.assert_not_called()
+        self.cluster.execute.assert_not_called()

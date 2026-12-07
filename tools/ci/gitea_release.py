@@ -10,7 +10,7 @@ sys.dont_write_bytecode = True
 
 from gitea import Gitea, token, verify_tag
 from release_assets import MANIFEST, release_arguments, verify
-from source import release_tag_object, source
+from source import is_prerelease, release_tag_object, source
 
 
 def check_release(release, tag, sha, marker):
@@ -53,7 +53,7 @@ def publish(api, tag, sha, tag_object, dist, assets, notes):
         # Send a draft only. If the response is lost, rerunning looks up the draft by tag.
         api.api("POST", "/releases", data={
             "tag_name": tag, "target_commitish": sha, "name": f"Noumena {tag}",
-            "draft": True, "prerelease": "-" in tag, "body": f"{marker}\n\n{notes}",
+            "draft": True, "prerelease": is_prerelease(tag), "body": f"{marker}\n\n{notes}",
         })
         release = api.api("GET", lookup)
     check_release(release, tag, sha, marker)

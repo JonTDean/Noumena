@@ -1,0 +1,15 @@
+[package]
+name = "creature_guest"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+noumena_mod_sdk = { path = "vendor/crates/noumena_mod_sdk", features = ["guest"] }
+
+[workspace]
+resolver = "3"

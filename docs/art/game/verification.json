@@ -1,0 +1,19 @@
+{
+  "status": "prototype-artistic-cleanup-pending",
+  "asset_validation": "176 frame-layer references and eight props passed; 56 ground anchors passed",
+  "browser_smoke_checks": {
+    "desktop": 25,
+    "phone_width": 25
+  },
+  "known_gaps": [
+    "Some side-facing collars overlap the lower face",
+    "Generated contours and cloth vary slightly between frames"
+  ],
+  "sha256": {
+    "atlases/body.png": "9d3f2371248da5dac1a503b6781f9b07d533a4ca9f334f1d703eb2ac56df4e5a",
+    "atlases/clothing.png": "c7f446f1fc8d48c4473afcf5a479616e0014c1fdd177e50cdaebec7ca09478be",
+    "atlases/environment.png": "78d4a0b77866704a411accdb3377cfaa9b363e1aa0ec2431c1ea570ff4b248a2",
+    "atlases/grazer.png": "e71546373fc045585e1a7e62d364bb1868a821bed017b7d57bca6b3e7b39bf24",
+    "atlases/hair.png": "aaed6dde683b216507be0ca41424c17068e15318f169dce99680c62764ab42f7"
+  }
+}

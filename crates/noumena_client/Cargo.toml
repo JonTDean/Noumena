@@ -14,12 +14,26 @@ path = "src/main.rs"
 
 [features]
 # Faster incremental builds during development: `cargo run -p noumena_client --features dev`.
-dev = ["bevy/dynamic_linking"]
+dev = ["bevy/dynamic_linking", "noumena_server/dev"]
 
 [dependencies]
+noumena_mod_host = { path = "../noumena_mod_host" }
+noumena_mod_sdk = { path = "../noumena_mod_sdk" }
 noumena_core = { path = "../noumena_core" }
 noumena_server = { path = "../noumena_server" }
+noumena_sim = { path = "../noumena_sim" }
+noumena_world = { path = "../noumena_world" }
 bevy.workspace = true
+clap.workspace = true
+directories = "4.0.1"
+serde_json.workspace = true
+xxhash-rust.workspace = true
+
+[dev-dependencies]
+wat.workspace = true
+wit-component.workspace = true
+wit-parser.workspace = true
+tempfile.workspace = true
 
 [lints]
 workspace = true

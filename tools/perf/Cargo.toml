@@ -13,8 +13,18 @@ name = "noumena-perf"
 path = "src/main.rs"
 
 [dependencies]
+noumena_mod_host = { path = "../../crates/noumena_mod_host" }
+noumena_mod_sdk = { path = "../../crates/noumena_mod_sdk" }
+noumena_navigation = { path = "../../crates/noumena_navigation" }
 noumena_server = { path = "../../crates/noumena_server" }
 noumena_sim = { path = "../../crates/noumena_sim" }
+noumena_core = { path = "../../crates/noumena_core" }
+noumena_world = { path = "../../crates/noumena_world" }
+noumena_save = { path = "../../crates/noumena_save" }
+bevy_math.workspace = true
+bevy_ecs.workspace = true
+bevy_app.workspace = true
+tempfile.workspace = true
 clap.workspace = true
 serde.workspace = true
 serde_json.workspace = true
