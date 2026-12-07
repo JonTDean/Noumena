@@ -189,9 +189,8 @@ pub(crate) fn update_telemetry(
             }
             ServerMessage::LoadResult(r) => format!("LoadResult {r:?}"),
             ServerMessage::ReloadResult { result, .. } => format!("ReloadResult {result:?}"),
-            ServerMessage::ColonySnapshot(s) => {
-                format!("ColonySnapshot t={} p={}", s.tick, s.pawns.len())
-            }
+            ServerMessage::ColonySnapshot(s) => format!("Colony t={} p={}", s.tick, s.pawns.len()),
+            ServerMessage::EventsSnapshot(e) => format!("Events t={} n={}", e.tick, e.events.len()),
             ServerMessage::CommandRejected(reason) => format!("Rejected: {reason}"),
         };
         debug.push_log(summary);

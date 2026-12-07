@@ -14,21 +14,11 @@ use crate::{MAGIC, SaveError, SaveHeader, migrate};
 
 mod metadata;
 mod write;
+pub use metadata::{ColonySaveMeta, EventSaveMeta, MAX_COLONY_META_BYTES, MAX_EVENT_META_BYTES};
 pub use write::{
     write_save, write_save_ecology, write_save_indexed, write_save_with_sleep, write_session,
-    write_session_with_colony,
+    write_session_with_colony, write_session_with_events,
 };
-
-/// Format-4 client/session colony control metadata (control mode, avatar, embark site, groups).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ColonySaveMeta {
-    pub avatar_mode: bool,
-    pub avatar_entity: u64,
-    pub embark_site: Option<[i32; 3]>,
-    pub selected: Vec<u64>,
-}
-
-pub const MAX_COLONY_META_BYTES: u32 = 64 << 10;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 struct IndexEntry {
@@ -48,6 +38,7 @@ pub struct SaveReader {
     ecology: Option<EcologyData>,
     session: Option<(crate::ecology::v3::EcologyData, crate::mods::Envelope)>,
     colony: Option<ColonySaveMeta>,
+    events: Option<EventSaveMeta>,
     order: Vec<[i32; 3]>,
     index: BTreeMap<[i32; 3], IndexEntry>,
     chunks_start: u64,
@@ -75,7 +66,7 @@ impl SaveReader {
         // Dispatch before decoding: v1 has the frozen terrain header/index and no ecology block.
         let has_ecology = match version {
             1 => false,
-            2..=4 => true,
+            2..=5 => true,
             0 => return Err(SaveError::Corrupt("format zero never existed".into())),
             found => {
                 return Err(SaveError::UnsupportedVersion {
@@ -94,6 +85,7 @@ impl SaveReader {
         let (entries, hashes) = metadata::decode(&read_block(&mut file, file_len, "index")?)?;
         let mut session = None;
         let mut colony = None;
+        let mut events = None;
         let ecology = if version >= 3 {
             let eco = crate::header::read_bounded_block(
                 &mut file,
@@ -116,12 +108,21 @@ impl SaveReader {
                     "colony metadata",
                     MAX_COLONY_META_BYTES,
                 )?;
-                colony = Some(decode(&col, "colony metadata")?);
+                colony = Some(metadata::decode_block(&col, "colony metadata")?);
+            }
+            if version >= 5 {
+                let ev = crate::header::read_bounded_block(
+                    &mut file,
+                    file_len,
+                    "event metadata",
+                    MAX_EVENT_META_BYTES,
+                )?;
+                events = Some(metadata::decode_block(&ev, "event metadata")?);
             }
             None
         } else if has_ecology {
             let bytes = read_block(&mut file, file_len, "ecology")?;
-            Some(decode(&bytes, "ecology")?)
+            Some(metadata::decode_block(&bytes, "ecology")?)
         } else {
             Some(EcologyData::default())
         };
@@ -150,6 +151,7 @@ impl SaveReader {
             ecology,
             session,
             colony,
+            events,
             order,
             index,
             chunks_start,
@@ -175,9 +177,14 @@ impl SaveReader {
         self.session.take()
     }
 
-    /// Take the format-4 colony control metadata block (absent when migrating v1-v3 saves).
+    /// Take the format-4/5 colony control metadata block (absent when migrating v1-v3 saves).
     pub fn take_colony_meta(&mut self) -> Option<ColonySaveMeta> {
         self.colony.take()
+    }
+
+    /// Take the format-5 event & director metadata block (absent when migrating v1-v4 saves).
+    pub fn take_event_meta(&mut self) -> Option<EventSaveMeta> {
+        self.events.take()
     }
 
     /// The optional liquid quiet counters stored by the server.
@@ -219,13 +226,4 @@ impl SaveReader {
         }
         Ok(Some(bytes))
     }
-}
-
-fn decode<T: serde::de::DeserializeOwned>(bytes: &[u8], label: &str) -> Result<T, SaveError> {
-    let (data, trailing) = postcard::take_from_bytes(bytes)
-        .map_err(|e| SaveError::Corrupt(format!("unreadable {label}: {e}")))?;
-    if !trailing.is_empty() {
-        return Err(SaveError::Corrupt(format!("trailing {label} bytes")));
-    }
-    Ok(data)
 }

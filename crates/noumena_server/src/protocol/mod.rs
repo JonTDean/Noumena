@@ -1,7 +1,10 @@
 //! Messages shared by the embedded server and its client.
 
 pub mod colony;
-pub use colony::{ColonySnapshot, embark_world, inject_player_command, project_colony};
+pub use colony::{
+    ColonySnapshot, EventsSnapshot, UiExtensionDescriptor, embark_world, inject_event_command,
+    inject_player_command, project_colony, project_events,
+};
 mod handler;
 mod life;
 pub use life::{
@@ -63,6 +66,8 @@ pub enum ClientMessage {
     },
     /// Encoded [`noumena_mod_sdk::schema::PawnCommand`] injected into the next simulation tick.
     PlayerCommand(Vec<u8>),
+    /// Encoded [`noumena_mod_sdk::schema::EventCommand`] (trigger, cancel, or mod UI action).
+    EventCommand(Vec<u8>),
     DebugBreach(IVec3),
     /// Advance the simulation by `1..=100` ticks while paused (requires local/dev debug access).
     StepTicks(u64),
@@ -110,6 +115,7 @@ pub enum ServerMessage {
     CommandRejected(String),
     EcologyPage(EcologyPage),
     ColonySnapshot(ColonySnapshot),
+    EventsSnapshot(EventsSnapshot),
     ReloadResult {
         request: ReloadRequestId,
         result: Result<crate::Reloaded, String>,
@@ -175,6 +181,9 @@ pub fn add_protocol(app: &mut App, rx: Receiver<ClientMessage>, tx: Sender<Serve
             }
             if let Some(snapshot) = colony::project_colony(world) {
                 let _ = tx.send(ServerMessage::ColonySnapshot(snapshot));
+            }
+            if let Some(events) = colony::project_events(world) {
+                let _ = tx.send(ServerMessage::EventsSnapshot(events));
             }
         }
     });

@@ -1,11 +1,10 @@
 //! Atomic writing of the versioned header, indexed payloads and optional metadata.
 use super::IndexEntry;
+use super::metadata::{encode_bounded, persist_atomic};
 use crate::ecology::EcologyData;
 use crate::header::{SLEEP_TAG, write_block};
 use crate::{MAGIC, SAVE_FORMAT_VERSION, SaveData, SaveError};
 use serde::Serialize;
-use std::fs::File;
-use std::io::Write;
 use std::path::Path;
 use xxhash_rust::xxh3::xxh3_64;
 
@@ -20,9 +19,12 @@ fn encode(
     ecology: &[u8],
     mods: Option<&[u8]>,
     colony: Option<&[u8]>,
+    events: Option<&[u8]>,
 ) -> Result<Vec<u8>, SaveError> {
-    let version = if colony.is_some() {
+    let version = if events.is_some() {
         SAVE_FORMAT_VERSION
+    } else if colony.is_some() {
+        4
     } else if mods.is_some() {
         3
     } else {
@@ -63,6 +65,9 @@ fn encode(
         write_block(&mut out, bytes)?;
     }
     if let Some(bytes) = colony {
+        write_block(&mut out, bytes)?;
+    }
+    if let Some(bytes) = events {
         write_block(&mut out, bytes)?;
     }
     for (_, bytes) in &data.chunks {
@@ -114,11 +119,19 @@ fn write(
     hashes: Option<&[([i32; 3], u64)]>,
     ecology: &EcologyData,
 ) -> Result<(), SaveError> {
-    let bytes = encode(data, sleep, hashes, &to_postcard(ecology)?, None, None)?;
-    persist(path, &bytes)
+    let bytes = encode(
+        data,
+        sleep,
+        hashes,
+        &to_postcard(ecology)?,
+        None,
+        None,
+        None,
+    )?;
+    persist_atomic(path, &bytes)
 }
 
-/// Write a complete format-4 session as one atomic replacement.
+/// Write a complete format-5 session as one atomic replacement.
 pub fn write_session(
     path: &Path,
     data: &SaveData,
@@ -127,7 +140,7 @@ pub fn write_session(
     ecology: &crate::ecology::v3::EcologyData,
     mods: &crate::mods::Envelope,
 ) -> Result<(), SaveError> {
-    write_session_with_colony(
+    write_session_inner(
         path,
         data,
         sleep,
@@ -135,10 +148,11 @@ pub fn write_session(
         ecology,
         mods,
         &super::ColonySaveMeta::default(),
+        Some(&super::EventSaveMeta::default()),
     )
 }
 
-/// Write a complete format-4 session with explicit colony control metadata.
+/// Write a format-4 session with explicit colony control metadata.
 pub fn write_session_with_colony(
     path: &Path,
     data: &SaveData,
@@ -148,16 +162,49 @@ pub fn write_session_with_colony(
     mods: &crate::mods::Envelope,
     colony: &super::ColonySaveMeta,
 ) -> Result<(), SaveError> {
-    let mod_bytes = to_postcard(mods)?;
-    if mod_bytes.len() > crate::mods::MAX_ENVELOPE_BYTES as usize {
-        return Err(SaveError::Corrupt("mod state exceeds block limit".into()));
-    }
-    let col_bytes = to_postcard(colony)?;
-    if col_bytes.len() > super::MAX_COLONY_META_BYTES as usize {
-        return Err(SaveError::Corrupt(
-            "colony metadata exceeds block limit".into(),
-        ));
-    }
+    write_session_inner(path, data, sleep, hashes, ecology, mods, colony, None)
+}
+
+/// Write a complete format-5 session with explicit colony and event metadata.
+#[allow(clippy::too_many_arguments)]
+pub fn write_session_with_events(
+    path: &Path,
+    data: &SaveData,
+    sleep: &[([i32; 3], u16)],
+    hashes: Option<&[([i32; 3], u64)]>,
+    ecology: &crate::ecology::v3::EcologyData,
+    mods: &crate::mods::Envelope,
+    colony: &super::ColonySaveMeta,
+    events: &super::EventSaveMeta,
+) -> Result<(), SaveError> {
+    write_session_inner(
+        path,
+        data,
+        sleep,
+        hashes,
+        ecology,
+        mods,
+        colony,
+        Some(events),
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn write_session_inner(
+    path: &Path,
+    data: &SaveData,
+    sleep: &[([i32; 3], u16)],
+    hashes: Option<&[([i32; 3], u64)]>,
+    ecology: &crate::ecology::v3::EcologyData,
+    mods: &crate::mods::Envelope,
+    colony: &super::ColonySaveMeta,
+    events: Option<&super::EventSaveMeta>,
+) -> Result<(), SaveError> {
+    let mod_bytes = encode_bounded(mods, crate::mods::MAX_ENVELOPE_BYTES, "mod state")?;
+    let col_bytes = encode_bounded(colony, super::MAX_COLONY_META_BYTES, "colony metadata")?;
+    let ev_bytes = events
+        .map(|ev| encode_bounded(ev, super::MAX_EVENT_META_BYTES, "event metadata"))
+        .transpose()?;
     let bytes = encode(
         data,
         sleep,
@@ -165,19 +212,7 @@ pub fn write_session_with_colony(
         &to_postcard(ecology)?,
         Some(&mod_bytes),
         Some(&col_bytes),
+        ev_bytes.as_deref(),
     )?;
-    persist(path, &bytes)
-}
-
-fn persist(path: &Path, bytes: &[u8]) -> Result<(), SaveError> {
-    let dir = path
-        .parent()
-        .filter(|d| !d.as_os_str().is_empty())
-        .unwrap_or(Path::new("."));
-    let mut file = tempfile::NamedTempFile::new_in(dir)?;
-    file.write_all(bytes)?;
-    file.as_file().sync_all()?;
-    file.persist(path).map_err(|e| e.error)?;
-    File::open(dir).and_then(|d| d.sync_all()).ok();
-    Ok(())
+    persist_atomic(path, &bytes)
 }

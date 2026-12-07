@@ -17,6 +17,7 @@ pub(crate) fn install_title_systems(app: &mut App) {
         .init_resource::<super::charter::site::ContinentPreview>()
         .init_resource::<super::charter::preview::CharacterPreviewState>()
         .init_resource::<super::command::CommandHudState>()
+        .init_resource::<super::command::extensions::EventsView>()
         .add_systems(
             Update,
             (
@@ -27,6 +28,8 @@ pub(crate) fn install_title_systems(app: &mut App) {
                 super::command::sync::command_hotkeys,
                 super::command::world_input::drive_dual_mode_world,
                 super::command::sync::sync_command_huds,
+                super::command::extensions::receive_events_snapshot,
+                super::command::extensions::panel::sync_extension_panel,
                 super::diorama::drive_diorama_camera,
             )
                 .chain()
@@ -36,7 +39,10 @@ pub(crate) fn install_title_systems(app: &mut App) {
         )
         .add_systems(
             Update,
-            super::command::world_input::draw_colony_overlays
+            (
+                super::command::world_input::draw_colony_overlays,
+                super::command::extensions::overlay::draw_event_overlays,
+            )
                 .run_if(resource_exists::<GizmoConfigStore>)
                 .after(crate::render::RenderUpdate),
         );

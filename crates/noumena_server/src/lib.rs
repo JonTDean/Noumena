@@ -24,9 +24,10 @@ pub use persistence::{
     package_materials, reload_packages, save_world,
 };
 pub use protocol::{
-    ClientMessage, ColonySnapshot, EcologyPage, Inhabitant, LIFE_PAGE_SIZE, LifeState,
-    MAX_LIFE_PAGE_BYTES, MAX_SLICE_LIFE, ReloadRequestId, ServerMessage, add_protocol,
-    embark_world, inject_player_command, project_colony,
+    ClientMessage, ColonySnapshot, EcologyPage, EventsSnapshot, Inhabitant, LIFE_PAGE_SIZE,
+    LifeState, MAX_LIFE_PAGE_BYTES, MAX_SLICE_LIFE, ReloadRequestId, ServerMessage,
+    UiExtensionDescriptor, add_protocol, embark_world, inject_event_command, inject_player_command,
+    project_colony, project_events,
 };
 pub use status::{ServerStatus, add_status_sender, add_tick_mirror, status};
 

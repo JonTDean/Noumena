@@ -1,7 +1,28 @@
-//! Optional logical hashes follow the original v1 index vector inside its checksum.
+//! Optional logical hashes and format-4/5 colony/event metadata blocks.
 use super::IndexEntry;
 use crate::SaveError;
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
+
+/// Format-4 client/session colony control metadata (control mode, avatar, embark site, groups).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ColonySaveMeta {
+    pub avatar_mode: bool,
+    pub avatar_entity: u64,
+    pub embark_site: Option<[i32; 3]>,
+    pub selected: Vec<u64>,
+}
+
+/// Format-5 event & director metadata (director tension, active event count, pinned UI extensions).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EventSaveMeta {
+    pub director_tension: u16,
+    pub active_events: u32,
+    pub pinned_extensions: Vec<String>,
+}
+
+pub const MAX_COLONY_META_BYTES: u32 = 64 << 10;
+pub const MAX_EVENT_META_BYTES: u32 = 64 << 10;
 
 const TAG: &[u8; 4] = b"HSH1";
 pub type ChunkHashes = Vec<([i32; 3], u64)>;
@@ -51,4 +72,42 @@ pub(super) fn decode(bytes: &[u8]) -> Result<(Vec<IndexEntry>, Option<ChunkHashe
     }
     validate(&entries, &hashes)?;
     Ok((entries, Some(hashes)))
+}
+
+pub(super) fn decode_block<T: serde::de::DeserializeOwned>(
+    bytes: &[u8],
+    label: &str,
+) -> Result<T, SaveError> {
+    let (data, trailing) = postcard::take_from_bytes(bytes)
+        .map_err(|e| SaveError::Corrupt(format!("unreadable {label}: {e}")))?;
+    if !trailing.is_empty() {
+        return Err(SaveError::Corrupt(format!("trailing {label} bytes")));
+    }
+    Ok(data)
+}
+
+pub(super) fn encode_bounded<T: Serialize + ?Sized>(
+    value: &T,
+    limit: u32,
+    label: &str,
+) -> Result<Vec<u8>, SaveError> {
+    let bytes = postcard::to_stdvec(value).map_err(|e| SaveError::Corrupt(e.to_string()))?;
+    if bytes.len() > limit as usize {
+        return Err(SaveError::Corrupt(format!("{label} exceeds block limit")));
+    }
+    Ok(bytes)
+}
+
+pub(super) fn persist_atomic(path: &std::path::Path, bytes: &[u8]) -> Result<(), SaveError> {
+    use std::io::Write;
+    let dir = path
+        .parent()
+        .filter(|d| !d.as_os_str().is_empty())
+        .unwrap_or(std::path::Path::new("."));
+    let mut file = tempfile::NamedTempFile::new_in(dir)?;
+    file.write_all(bytes)?;
+    file.as_file().sync_all()?;
+    file.persist(path).map_err(|e| e.error)?;
+    std::fs::File::open(dir).and_then(|d| d.sync_all()).ok();
+    Ok(())
 }

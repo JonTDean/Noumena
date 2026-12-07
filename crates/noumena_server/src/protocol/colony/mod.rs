@@ -1,5 +1,8 @@
 //! Server-side player command injection, embarkation, and authoritative colony snapshot streaming.
 
+pub mod events;
+pub use events::{EventsSnapshot, UiExtensionDescriptor, inject_event_command, project_events};
+
 use bevy_ecs::prelude::*;
 use bevy_math::IVec3;
 use noumena_core::SimTick;
