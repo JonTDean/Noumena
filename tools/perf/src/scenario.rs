@@ -4,6 +4,7 @@ mod idle;
 mod life;
 mod liquid;
 mod load;
+mod pawns;
 mod world;
 
 use std::collections::BTreeMap;
@@ -22,6 +23,10 @@ pub struct Scenario {
 
 /// Every scenario the harness runs. Each version adds the scale scenarios its budgets name.
 pub const SCENARIOS: &[Scenario] = &[
+    Scenario {
+        name: "pawns-1k",
+        ticks: 512,
+    },
     Scenario {
         name: "ecology-soak",
         ticks: 100_000,
@@ -107,6 +112,7 @@ impl PerfResult {
 /// Runs the named scenario. Startup is included only in first-view/load measurements.
 pub fn run(scenario: &Scenario, seed: u64) -> Result<PerfResult, ScenarioError> {
     match scenario.name {
+        "pawns-1k" => pawns::run(scenario, seed),
         "path-cross-level" => life::routes(seed),
         "ecology-soak" | "animals-10k" | "plants-50k" | "ecology-combined" | "ecology-limits" => {
             life::run(scenario, seed)
