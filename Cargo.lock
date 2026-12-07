@@ -4517,6 +4517,7 @@ dependencies = [
  "noumena_server",
  "noumena_sim",
  "noumena_world",
+ "serde",
  "serde_json",
  "tempfile",
  "wat",
