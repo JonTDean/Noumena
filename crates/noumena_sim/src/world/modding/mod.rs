@@ -36,6 +36,7 @@ pub enum ModSet {
     Plants,
     Animals,
     Pawns,
+    Events,
     Liquids,
     Lifecycle,
 }
@@ -83,6 +84,7 @@ impl Plugin for ModPlugin {
             ModSet::Animals,
             WorldSet::Animals,
             ModSet::Pawns,
+            ModSet::Events,
             ModSet::Liquids,
             WorldSet::Liquids,
             ModSet::Lifecycle,
@@ -100,6 +102,7 @@ impl Plugin for ModPlugin {
                     plants.in_set(ModSet::Plants),
                     animals.in_set(ModSet::Animals),
                     pawns.in_set(ModSet::Pawns),
+                    events.in_set(ModSet::Events),
                     liquids.in_set(ModSet::Liquids),
                     lifecycle.in_set(ModSet::Lifecycle),
                 ),
@@ -220,6 +223,10 @@ fn animals(world: &mut World) {
 
 fn pawns(world: &mut World) {
     run_phase(world, Phase::Pawns);
+}
+
+fn events(world: &mut World) {
+    run_phase(world, Phase::Events);
 }
 
 fn liquids(world: &mut World) {

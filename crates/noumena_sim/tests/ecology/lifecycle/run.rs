@@ -93,10 +93,10 @@ fn garden_run(backend: Backend) {
         }
     }
     let expected = [
-        (1500, 256, 32, 288, 0x417d_c5c0_2bdf_bb36),
-        (3000, 256, 32, 294, 0x4de6_8824_5e19_716c),
-        (4500, 256, 32, 351, 0x3be2_202f_b715_0cfb),
-        (6000, 256, 32, 410, 0x677e_fcbf_a9b0_3a07),
+        (1500, 256, 32, 288, 0xa5e6_332a_cd47_e63a),
+        (3000, 256, 32, 294, 0xe35d_fe48_f1b9_3a24),
+        (4500, 256, 32, 351, 0x9581_bf1f_1c50_6fd5),
+        (6000, 256, 32, 410, 0x984a_4af5_9d09_54a3),
     ];
     assert_eq!(checkpoints, expected);
     // What the run exercised: both tiers' deadlines, births, deaths and rest.

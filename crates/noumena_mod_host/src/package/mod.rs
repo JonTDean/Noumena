@@ -9,7 +9,7 @@ pub use manifest::{ApiVersion, Manifest};
 pub use order::{Phase, System};
 pub use registry::{
     Appearance, EcologyConfig, Material, ProceduralAppearance, Quad, Registry, SpriteAnimation,
-    SpriteLayer,
+    SpriteLayer, UiControlDef, UiExtensionDef, UiSurface,
 };
 
 use std::{error::Error, fmt, io, path::PathBuf};

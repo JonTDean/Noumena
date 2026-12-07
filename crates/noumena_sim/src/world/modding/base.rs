@@ -24,6 +24,7 @@ pub fn base_packages(addons: &[PathBuf]) -> Result<PackageSet, PackageError> {
             file!("data/materials.toml"),
             file!("data/ecology.toml"),
             file!("data/pawns.toml"),
+            file!("data/events.toml"),
             file!("assets/meadow_grass.toml"),
             file!("assets/meadow_grazer.toml"),
             file!("assets/colonist.toml"),

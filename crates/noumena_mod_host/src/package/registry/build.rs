@@ -121,6 +121,7 @@ fn value(id: u32, decl: &Declaration<'_>, bindings: &Bindings<'_>) -> Result<Val
         Kind::Material { material } => return Ok(Value::Material(material.clone())),
         Kind::Ecology { config } => return Ok(Value::Ecology(config.clone())),
         Kind::Appearance { asset } => return Ok(Value::Appearance(asset.clone())),
+        Kind::UiExtension { extension } => return Ok(Value::UiExtension(extension.clone())),
         Kind::Component { schema } => DefinitionKind::Component(schema.schema()),
         Kind::Species {
             component,

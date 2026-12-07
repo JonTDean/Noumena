@@ -5,6 +5,7 @@ mod lookup;
 pub use data::appearance::{Appearance, Quad};
 pub use data::character_schema::{ProceduralAppearance, SpriteAnimation, SpriteLayer};
 pub(super) use data::parse;
+pub use data::ui_schema::{UiControlDef, UiExtensionDef, UiSurface};
 pub use data::{EcologyConfig, Material};
 use noumena_mod_sdk::{
     ComponentId, SpeciesId,
@@ -34,6 +35,7 @@ enum Value {
     Appearance(String),
     Material(Material),
     Ecology(EcologyConfig),
+    UiExtension(UiExtensionDef),
 }
 
 impl Registry {
@@ -78,6 +80,14 @@ impl Registry {
             return None;
         };
         Some(value)
+    }
+
+    /// All mod-registered UI extensions (panels, overlays, inspectors, and controls).
+    pub fn ui_extensions(&self) -> impl Iterator<Item = (&str, &str, &UiExtensionDef)> {
+        self.entries.iter().filter_map(|entry| match &entry.value {
+            Value::UiExtension(ext) => Some((entry.name.as_str(), entry.provider.as_str(), ext)),
+            _ => None,
+        })
     }
 
     /// The package ID and accepted relative asset path for a presentation definition.

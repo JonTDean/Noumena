@@ -2,6 +2,8 @@ mod presentation;
 pub use presentation::*;
 mod ecology;
 pub use ecology::*;
+pub mod events;
+pub use events::*;
 pub mod pawns;
 pub use pawns::*;
 
