@@ -8,3 +8,6 @@
 /fuzz/target/
 /fuzz/corpus/
 /fuzz/artifacts/
+node_modules/
+tools/ui-studio/dist/
+tools/ui-studio/package-lock.json

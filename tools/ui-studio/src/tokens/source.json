@@ -1,0 +1,185 @@
+{
+  "schema_version": 1,
+  "default_theme": "hearthstone-moss",
+  "default_font_pairing": "carved-sanctuary",
+  "fonts": [
+    {
+      "id": "carved-sanctuary",
+      "name": "Carved Sanctuary",
+      "mood": "Monumental stone inscriptions & clean expedition controls",
+      "display_family": "Cinzel",
+      "body_family": "Alegreya Sans",
+      "mono_family": "JetBrains Mono",
+      "display_file": "fonts/Cinzel-SemiBold.ttf",
+      "body_file": "fonts/AlegreyaSans-Regular.ttf",
+      "mono_file": "fonts/JetBrainsMono-Regular.ttf",
+      "display_uppercase": true
+    },
+    {
+      "id": "arcane-chronicle",
+      "name": "Arcane Chronicle",
+      "mood": "Illuminated grimoire & cosmological codex",
+      "display_family": "Cormorant Garamond",
+      "body_family": "Spectral",
+      "mono_family": "Fira Code",
+      "display_file": "fonts/CormorantGaramond-SemiBold.ttf",
+      "body_file": "fonts/Spectral-Regular.ttf",
+      "mono_file": "fonts/FiraCode-Regular.ttf",
+      "display_uppercase": false
+    },
+    {
+      "id": "runic-wayfinder",
+      "name": "Runic Wayfinder",
+      "mood": "Mythic folklore atlas & carved waystones",
+      "display_family": "Philosopher",
+      "body_family": "Vollkorn",
+      "mono_family": "IBM Plex Mono",
+      "display_file": "fonts/Philosopher-Bold.ttf",
+      "body_file": "fonts/Vollkorn-Regular.ttf",
+      "mono_file": "fonts/IBMPlexMono-Regular.ttf",
+      "display_uppercase": false
+    },
+    {
+      "id": "astral-observatory",
+      "name": "Astral Observatory",
+      "mood": "Celestial astrolabe & deep-time philosophy",
+      "display_family": "Marcellus",
+      "body_family": "Crimson Pro",
+      "mono_family": "Space Mono",
+      "display_file": "fonts/Marcellus-Regular.ttf",
+      "body_file": "fonts/CrimsonPro-Regular.ttf",
+      "mono_file": "fonts/SpaceMono-Regular.ttf",
+      "display_uppercase": true
+    }
+  ],
+  "themes": [
+    {
+      "id": "hearthstone-moss",
+      "name": "Hearthstone & Moss",
+      "tagline": "Warm basalt, lichen sage moss & sunlit cream",
+      "hex": {
+        "scrim": "#0e0c0a",
+        "surface_hud": "#14120f",
+        "surface_panel": "#171411",
+        "surface_card": "#1f1b17",
+        "surface_field": "#0d0b09",
+        "border": "#332e27",
+        "border_strong": "#524a3f",
+        "ink_primary": "#f4ede0",
+        "ink_muted": "#a1988a",
+        "ink_on_accent": "#0f140e",
+        "accent": "#7fa674",
+        "accent_hover": "#97bc8c",
+        "positive": "#7fa674",
+        "warning": "#d1ad66",
+        "danger": "#c96b63",
+        "button": "#211d18",
+        "button_hover": "#2d2720",
+        "button_pressed": "#171411"
+      },
+      "alphas": {
+        "scrim": 0.72,
+        "surface_hud": 0.90,
+        "surface_panel": 0.98,
+        "surface_card": 0.96,
+        "accent_soft": 0.18
+      }
+    },
+    {
+      "id": "cartographer-slate",
+      "name": "Cartographer's Slate",
+      "tagline": "Deep conifer slate, parchment cream & sea-glass verdigris",
+      "hex": {
+        "scrim": "#091012",
+        "surface_hud": "#0d1618",
+        "surface_panel": "#101b1e",
+        "surface_card": "#172529",
+        "surface_field": "#080f11",
+        "border": "#24373b",
+        "border_strong": "#3a555b",
+        "ink_primary": "#f1eadb",
+        "ink_muted": "#8ea39a",
+        "ink_on_accent": "#091213",
+        "accent": "#6fa89b",
+        "accent_hover": "#87beb2",
+        "positive": "#6fa89b",
+        "warning": "#d2ac5e",
+        "danger": "#cf6860",
+        "button": "#18272b",
+        "button_hover": "#22363b",
+        "button_pressed": "#101b1e"
+      },
+      "alphas": {
+        "scrim": 0.72,
+        "surface_hud": 0.90,
+        "surface_panel": 0.98,
+        "surface_card": 0.96,
+        "accent_soft": 0.18
+      }
+    },
+    {
+      "id": "naturalist-parchment",
+      "name": "Field Naturalist Parchment",
+      "tagline": "Warm expedition vellum & botanical forest ink",
+      "hex": {
+        "scrim": "#1b241d",
+        "surface_hud": "#efe7d6",
+        "surface_panel": "#f6f0e2",
+        "surface_card": "#ebe2cf",
+        "surface_field": "#fbf8f0",
+        "border": "#c4c1ad",
+        "border_strong": "#91967f",
+        "ink_primary": "#1f3328",
+        "ink_muted": "#506152",
+        "ink_on_accent": "#f8f3e8",
+        "accent": "#2f5b3f",
+        "accent_hover": "#3e7351",
+        "positive": "#2f5b3f",
+        "warning": "#9c7026",
+        "danger": "#a13c32",
+        "button": "#e5dcc8",
+        "button_hover": "#d8ceb7",
+        "button_pressed": "#ccc0a6"
+      },
+      "alphas": {
+        "scrim": 0.56,
+        "surface_hud": 0.94,
+        "surface_panel": 0.99,
+        "surface_card": 0.98,
+        "accent_soft": 0.16
+      }
+    },
+    {
+      "id": "surveyor-blueprint",
+      "name": "Surveyor's Blueprint",
+      "tagline": "Midnight drafting slate & precision cyan-teal telemetry",
+      "hex": {
+        "scrim": "#070b10",
+        "surface_hud": "#0b121a",
+        "surface_panel": "#0f1822",
+        "surface_card": "#152230",
+        "surface_field": "#070c12",
+        "border": "#223447",
+        "border_strong": "#375270",
+        "ink_primary": "#e7eff6",
+        "ink_muted": "#859bb0",
+        "ink_on_accent": "#081016",
+        "accent": "#5cc8c0",
+        "accent_hover": "#7bd8d1",
+        "positive": "#5eb384",
+        "warning": "#e0b354",
+        "danger": "#e26565",
+        "button": "#162433",
+        "button_hover": "#203347",
+        "button_pressed": "#0f1822"
+      },
+      "alphas": {
+        "scrim": 0.74,
+        "surface_hud": 0.91,
+        "surface_panel": 0.98,
+        "surface_card": 0.96,
+        "accent_soft": 0.18
+      }
+    }
+  ]
+}

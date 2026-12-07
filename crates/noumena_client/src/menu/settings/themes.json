@@ -1,0 +1,541 @@
+{
+  "schema_version": 1,
+  "default_theme": "hearthstone-moss",
+  "default_font_pairing": "carved-sanctuary",
+  "fonts": [
+    {
+      "id": "carved-sanctuary",
+      "name": "Carved Sanctuary",
+      "mood": "Monumental stone inscriptions & clean expedition controls",
+      "display_family": "Cinzel",
+      "body_family": "Alegreya Sans",
+      "mono_family": "JetBrains Mono",
+      "display_file": "fonts/Cinzel-SemiBold.ttf",
+      "body_file": "fonts/AlegreyaSans-Regular.ttf",
+      "mono_file": "fonts/JetBrainsMono-Regular.ttf",
+      "display_uppercase": true
+    },
+    {
+      "id": "arcane-chronicle",
+      "name": "Arcane Chronicle",
+      "mood": "Illuminated grimoire & cosmological codex",
+      "display_family": "Cormorant Garamond",
+      "body_family": "Spectral",
+      "mono_family": "Fira Code",
+      "display_file": "fonts/CormorantGaramond-SemiBold.ttf",
+      "body_file": "fonts/Spectral-Regular.ttf",
+      "mono_file": "fonts/FiraCode-Regular.ttf",
+      "display_uppercase": false
+    },
+    {
+      "id": "runic-wayfinder",
+      "name": "Runic Wayfinder",
+      "mood": "Mythic folklore atlas & carved waystones",
+      "display_family": "Philosopher",
+      "body_family": "Vollkorn",
+      "mono_family": "IBM Plex Mono",
+      "display_file": "fonts/Philosopher-Bold.ttf",
+      "body_file": "fonts/Vollkorn-Regular.ttf",
+      "mono_file": "fonts/IBMPlexMono-Regular.ttf",
+      "display_uppercase": false
+    },
+    {
+      "id": "astral-observatory",
+      "name": "Astral Observatory",
+      "mood": "Celestial astrolabe & deep-time philosophy",
+      "display_family": "Marcellus",
+      "body_family": "Crimson Pro",
+      "mono_family": "Space Mono",
+      "display_file": "fonts/Marcellus-Regular.ttf",
+      "body_file": "fonts/CrimsonPro-Regular.ttf",
+      "mono_file": "fonts/SpaceMono-Regular.ttf",
+      "display_uppercase": true
+    }
+  ],
+  "themes": [
+    {
+      "id": "hearthstone-moss",
+      "name": "Hearthstone & Moss",
+      "tagline": "Warm basalt, lichen sage moss & sunlit cream",
+      "colors": {
+        "scrim": [
+          0.0549,
+          0.0471,
+          0.0392,
+          0.72
+        ],
+        "surface_hud": [
+          0.0784,
+          0.0706,
+          0.0588,
+          0.9
+        ],
+        "surface_panel": [
+          0.0902,
+          0.0784,
+          0.0667,
+          0.98
+        ],
+        "surface_card": [
+          0.1216,
+          0.1059,
+          0.0902,
+          0.96
+        ],
+        "surface_field": [
+          0.051,
+          0.0431,
+          0.0353,
+          1
+        ],
+        "border": [
+          0.2,
+          0.1804,
+          0.1529,
+          1
+        ],
+        "border_strong": [
+          0.3216,
+          0.2902,
+          0.2471,
+          1
+        ],
+        "ink_primary": [
+          0.9569,
+          0.9294,
+          0.8784,
+          1
+        ],
+        "ink_muted": [
+          0.6314,
+          0.5961,
+          0.5412,
+          1
+        ],
+        "ink_on_accent": [
+          0.0588,
+          0.0784,
+          0.0549,
+          1
+        ],
+        "accent": [
+          0.498,
+          0.651,
+          0.4549,
+          1
+        ],
+        "accent_hover": [
+          0.5922,
+          0.7373,
+          0.549,
+          1
+        ],
+        "accent_soft": [
+          0.498,
+          0.651,
+          0.4549,
+          0.18
+        ],
+        "positive": [
+          0.498,
+          0.651,
+          0.4549,
+          1
+        ],
+        "warning": [
+          0.8196,
+          0.6784,
+          0.4,
+          1
+        ],
+        "danger": [
+          0.7882,
+          0.4196,
+          0.3882,
+          1
+        ],
+        "button": [
+          0.1294,
+          0.1137,
+          0.0941,
+          1
+        ],
+        "button_hover": [
+          0.1765,
+          0.1529,
+          0.1255,
+          1
+        ],
+        "button_pressed": [
+          0.0902,
+          0.0784,
+          0.0667,
+          1
+        ]
+      }
+    },
+    {
+      "id": "cartographer-slate",
+      "name": "Cartographer's Slate",
+      "tagline": "Deep conifer slate, parchment cream & sea-glass verdigris",
+      "colors": {
+        "scrim": [
+          0.0353,
+          0.0627,
+          0.0706,
+          0.72
+        ],
+        "surface_hud": [
+          0.051,
+          0.0863,
+          0.0941,
+          0.9
+        ],
+        "surface_panel": [
+          0.0627,
+          0.1059,
+          0.1176,
+          0.98
+        ],
+        "surface_card": [
+          0.0902,
+          0.1451,
+          0.1608,
+          0.96
+        ],
+        "surface_field": [
+          0.0314,
+          0.0588,
+          0.0667,
+          1
+        ],
+        "border": [
+          0.1412,
+          0.2157,
+          0.2314,
+          1
+        ],
+        "border_strong": [
+          0.2275,
+          0.3333,
+          0.3569,
+          1
+        ],
+        "ink_primary": [
+          0.9451,
+          0.9176,
+          0.8588,
+          1
+        ],
+        "ink_muted": [
+          0.5569,
+          0.6392,
+          0.6039,
+          1
+        ],
+        "ink_on_accent": [
+          0.0353,
+          0.0706,
+          0.0745,
+          1
+        ],
+        "accent": [
+          0.4353,
+          0.6588,
+          0.6078,
+          1
+        ],
+        "accent_hover": [
+          0.5294,
+          0.7451,
+          0.698,
+          1
+        ],
+        "accent_soft": [
+          0.4353,
+          0.6588,
+          0.6078,
+          0.18
+        ],
+        "positive": [
+          0.4353,
+          0.6588,
+          0.6078,
+          1
+        ],
+        "warning": [
+          0.8235,
+          0.6745,
+          0.3686,
+          1
+        ],
+        "danger": [
+          0.8118,
+          0.4078,
+          0.3765,
+          1
+        ],
+        "button": [
+          0.0941,
+          0.1529,
+          0.1686,
+          1
+        ],
+        "button_hover": [
+          0.1333,
+          0.2118,
+          0.2314,
+          1
+        ],
+        "button_pressed": [
+          0.0627,
+          0.1059,
+          0.1176,
+          1
+        ]
+      }
+    },
+    {
+      "id": "naturalist-parchment",
+      "name": "Field Naturalist Parchment",
+      "tagline": "Warm expedition vellum & botanical forest ink",
+      "colors": {
+        "scrim": [
+          0.1059,
+          0.1412,
+          0.1137,
+          0.56
+        ],
+        "surface_hud": [
+          0.9373,
+          0.9059,
+          0.8392,
+          0.94
+        ],
+        "surface_panel": [
+          0.9647,
+          0.9412,
+          0.8863,
+          0.99
+        ],
+        "surface_card": [
+          0.9216,
+          0.8863,
+          0.8118,
+          0.98
+        ],
+        "surface_field": [
+          0.9843,
+          0.9725,
+          0.9412,
+          1
+        ],
+        "border": [
+          0.7686,
+          0.7569,
+          0.6784,
+          1
+        ],
+        "border_strong": [
+          0.5686,
+          0.5882,
+          0.498,
+          1
+        ],
+        "ink_primary": [
+          0.1216,
+          0.2,
+          0.1569,
+          1
+        ],
+        "ink_muted": [
+          0.3137,
+          0.3804,
+          0.3216,
+          1
+        ],
+        "ink_on_accent": [
+          0.9725,
+          0.9529,
+          0.9098,
+          1
+        ],
+        "accent": [
+          0.1843,
+          0.3569,
+          0.2471,
+          1
+        ],
+        "accent_hover": [
+          0.2431,
+          0.451,
+          0.3176,
+          1
+        ],
+        "accent_soft": [
+          0.1843,
+          0.3569,
+          0.2471,
+          0.16
+        ],
+        "positive": [
+          0.1843,
+          0.3569,
+          0.2471,
+          1
+        ],
+        "warning": [
+          0.6118,
+          0.4392,
+          0.149,
+          1
+        ],
+        "danger": [
+          0.6314,
+          0.2353,
+          0.1961,
+          1
+        ],
+        "button": [
+          0.898,
+          0.8627,
+          0.7843,
+          1
+        ],
+        "button_hover": [
+          0.8471,
+          0.8078,
+          0.7176,
+          1
+        ],
+        "button_pressed": [
+          0.8,
+          0.7529,
+          0.651,
+          1
+        ]
+      }
+    },
+    {
+      "id": "surveyor-blueprint",
+      "name": "Surveyor's Blueprint",
+      "tagline": "Midnight drafting slate & precision cyan-teal telemetry",
+      "colors": {
+        "scrim": [
+          0.0275,
+          0.0431,
+          0.0627,
+          0.74
+        ],
+        "surface_hud": [
+          0.0431,
+          0.0706,
+          0.102,
+          0.91
+        ],
+        "surface_panel": [
+          0.0588,
+          0.0941,
+          0.1333,
+          0.98
+        ],
+        "surface_card": [
+          0.0824,
+          0.1333,
+          0.1882,
+          0.96
+        ],
+        "surface_field": [
+          0.0275,
+          0.0471,
+          0.0706,
+          1
+        ],
+        "border": [
+          0.1333,
+          0.2039,
+          0.2784,
+          1
+        ],
+        "border_strong": [
+          0.2157,
+          0.3216,
+          0.4392,
+          1
+        ],
+        "ink_primary": [
+          0.9059,
+          0.9373,
+          0.9647,
+          1
+        ],
+        "ink_muted": [
+          0.5216,
+          0.6078,
+          0.6902,
+          1
+        ],
+        "ink_on_accent": [
+          0.0314,
+          0.0627,
+          0.0863,
+          1
+        ],
+        "accent": [
+          0.3608,
+          0.7843,
+          0.7529,
+          1
+        ],
+        "accent_hover": [
+          0.4824,
+          0.8471,
+          0.8196,
+          1
+        ],
+        "accent_soft": [
+          0.3608,
+          0.7843,
+          0.7529,
+          0.18
+        ],
+        "positive": [
+          0.3686,
+          0.702,
+          0.5176,
+          1
+        ],
+        "warning": [
+          0.8784,
+          0.702,
+          0.3294,
+          1
+        ],
+        "danger": [
+          0.8863,
+          0.3961,
+          0.3961,
+          1
+        ],
+        "button": [
+          0.0863,
+          0.1412,
+          0.2,
+          1
+        ],
+        "button_hover": [
+          0.1255,
+          0.2,
+          0.2784,
+          1
+        ],
+        "button_pressed": [
+          0.0588,
+          0.0941,
+          0.1333,
+          1
+        ]
+      }
+    }
+  ]
+}
