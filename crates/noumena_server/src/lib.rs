@@ -41,7 +41,12 @@ pub struct ServerConfig {
     pub world: WorldConfig,
     /// The speed the simulation starts at.
     pub speed: SimSpeed,
+    /// Enables local debug commands (`DebugBreach`, `StepTicks`) without the `dev` feature.
+    pub allow_debug_commands: bool,
 }
+
+#[derive(bevy_ecs::prelude::Resource, Clone, Copy, Debug, Default)]
+pub(crate) struct DebugCommandsAllowed(pub bool);
 
 impl Default for ServerConfig {
     fn default() -> Self {
@@ -55,6 +60,7 @@ impl Default for ServerConfig {
             max_ticks: None,
             world: WorldConfig::default(),
             speed: SimSpeed::X1,
+            allow_debug_commands: false,
         }
     }
 }
@@ -82,7 +88,10 @@ pub fn build_server_app(config: &ServerConfig) -> App {
         noumena_sim::ecology::EcologyPlugin,
     ))
     .insert_resource(persistence::PackageRoots(config.mod_paths.clone()))
-    .insert_resource(config.speed);
+    .insert_resource(config.speed)
+    .insert_resource(DebugCommandsAllowed(
+        config.allow_debug_commands || cfg!(feature = "dev"),
+    ));
     app
 }
 

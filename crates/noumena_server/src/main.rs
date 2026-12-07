@@ -94,6 +94,7 @@ fn main() -> ExitCode {
         max_ticks: cli.ticks,
         world: WorldConfig::with_levels(cli.levels),
         speed: cli.speed.unwrap_or_default(),
+        allow_debug_commands: false,
     };
     if let Err(e) = config.world.validate() {
         eprintln!("noumena-server: invalid --levels {}: {e}", cli.levels);

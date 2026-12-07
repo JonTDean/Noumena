@@ -52,6 +52,8 @@ pub enum ClientMessage {
         config: WorldConfig,
     },
     DebugBreach(IVec3),
+    /// Advance the simulation by `1..=100` ticks while paused (requires local/dev debug access).
+    StepTicks(u64),
     ReloadMods {
         request: ReloadRequestId,
         expected_content: u128,
