@@ -43,7 +43,10 @@ fn actual_v1_world_liquids_and_clock_survive_resave_and_resume() {
         );
         let v3 = dir.path().join("resaved-v3");
         save_world(original.app.world_mut(), &v3, view).unwrap();
-        assert_eq!(&std::fs::read(&v3).unwrap()[8..12], &3u32.to_le_bytes());
+        assert_eq!(
+            &std::fs::read(&v3).unwrap()[8..12],
+            &noumena_save::SAVE_FORMAT_VERSION.to_le_bytes()
+        );
         assert_eq!(SaveReader::open(&v3).unwrap().coords().len(), 2);
         let mut resumed = Server::new(&config());
         assert_eq!(load_world(resumed.app.world_mut(), &v3).unwrap(), view);

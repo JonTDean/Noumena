@@ -1,6 +1,6 @@
 #[path = "fixtures.rs"]
 mod fixtures;
-use noumena_save::SaveReader;
+use noumena_save::{ColonySaveMeta, SaveData, SaveHeader, SaveReader, write_session_with_colony};
 
 #[test]
 fn actual_v1_headers_preserve_extensions() {
@@ -9,8 +9,12 @@ fn actual_v1_headers_preserve_extensions() {
         let path = dir.path().join("legacy.nsave");
         std::fs::write(&path, bytes).unwrap();
         let mut reader = SaveReader::open(&path).unwrap();
-        assert_eq!(reader.header().format_version, 3);
+        assert_eq!(
+            reader.header().format_version,
+            noumena_save::SAVE_FORMAT_VERSION
+        );
         assert_eq!(reader.take_ecology(), Some(Default::default()));
+        assert_eq!(reader.take_colony_meta(), None);
         assert_eq!(reader.header().tick, 42);
         assert_eq!(reader.header().awake, [[0, 0, 1]]);
         assert_eq!(
@@ -23,4 +27,44 @@ fn actual_v1_headers_preserve_extensions() {
             assert!(!reader.chunk(coord).unwrap().unwrap().is_empty());
         }
     }
+}
+
+#[test]
+fn format_4_round_trips_colony_metadata() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("colony_v4.nsave");
+    let data = SaveData {
+        header: SaveHeader {
+            format_version: noumena_save::SAVE_FORMAT_VERSION,
+            game_version: "0.4.0".into(),
+            seed: 42,
+            config: [64, 64, 32, 16, 8],
+            materials: Vec::new(),
+            continent: Vec::new(),
+            tick: 120,
+            speed: 1,
+            view: [0; 3],
+            awake: Vec::new(),
+        },
+        chunks: vec![([0, 0, 0], vec![1, 2, 3, 4])],
+    };
+    let meta = ColonySaveMeta {
+        avatar_mode: true,
+        avatar_entity: 77,
+        embark_site: Some([32, 32, 6]),
+        selected: vec![77, 78, 79],
+    };
+    write_session_with_colony(
+        &path,
+        &data,
+        &[],
+        None,
+        &Default::default(),
+        &Default::default(),
+        &meta,
+    )
+    .unwrap();
+    let mut reader = SaveReader::open(&path).unwrap();
+    assert_eq!(reader.header().format_version, 4);
+    assert_eq!(reader.take_colony_meta(), Some(meta));
 }

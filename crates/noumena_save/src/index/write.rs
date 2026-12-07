@@ -19,15 +19,18 @@ fn encode(
     hashes: Option<&[([i32; 3], u64)]>,
     ecology: &[u8],
     mods: Option<&[u8]>,
+    colony: Option<&[u8]>,
 ) -> Result<Vec<u8>, SaveError> {
-    let version = if mods.is_some() {
+    let version = if colony.is_some() {
         SAVE_FORMAT_VERSION
+    } else if mods.is_some() {
+        3
     } else {
         2
     };
-    if data.header.format_version != SAVE_FORMAT_VERSION && data.header.format_version != version {
+    if data.header.format_version > SAVE_FORMAT_VERSION || data.header.format_version == 0 {
         return Err(SaveError::Corrupt(
-            "writer requires a current or matching legacy header".into(),
+            "writer requires a valid supported header version".into(),
         ));
     }
     let mut index = Vec::with_capacity(data.chunks.len());
@@ -57,6 +60,9 @@ fn encode(
     write_block(&mut out, &super::metadata::encode(&index, hashes)?)?;
     write_block(&mut out, ecology)?;
     if let Some(bytes) = mods {
+        write_block(&mut out, bytes)?;
+    }
+    if let Some(bytes) = colony {
         write_block(&mut out, bytes)?;
     }
     for (_, bytes) in &data.chunks {
@@ -108,11 +114,11 @@ fn write(
     hashes: Option<&[([i32; 3], u64)]>,
     ecology: &EcologyData,
 ) -> Result<(), SaveError> {
-    let bytes = encode(data, sleep, hashes, &to_postcard(ecology)?, None)?;
+    let bytes = encode(data, sleep, hashes, &to_postcard(ecology)?, None, None)?;
     persist(path, &bytes)
 }
 
-/// Write a complete format-3 session as one atomic replacement.
+/// Write a complete format-4 session as one atomic replacement.
 pub fn write_session(
     path: &Path,
     data: &SaveData,
@@ -121,11 +127,45 @@ pub fn write_session(
     ecology: &crate::ecology::v3::EcologyData,
     mods: &crate::mods::Envelope,
 ) -> Result<(), SaveError> {
-    let bytes = to_postcard(mods)?;
-    if bytes.len() > crate::mods::MAX_ENVELOPE_BYTES as usize {
+    write_session_with_colony(
+        path,
+        data,
+        sleep,
+        hashes,
+        ecology,
+        mods,
+        &super::ColonySaveMeta::default(),
+    )
+}
+
+/// Write a complete format-4 session with explicit colony control metadata.
+pub fn write_session_with_colony(
+    path: &Path,
+    data: &SaveData,
+    sleep: &[([i32; 3], u16)],
+    hashes: Option<&[([i32; 3], u64)]>,
+    ecology: &crate::ecology::v3::EcologyData,
+    mods: &crate::mods::Envelope,
+    colony: &super::ColonySaveMeta,
+) -> Result<(), SaveError> {
+    let mod_bytes = to_postcard(mods)?;
+    if mod_bytes.len() > crate::mods::MAX_ENVELOPE_BYTES as usize {
         return Err(SaveError::Corrupt("mod state exceeds block limit".into()));
     }
-    let bytes = encode(data, sleep, hashes, &to_postcard(ecology)?, Some(&bytes))?;
+    let col_bytes = to_postcard(colony)?;
+    if col_bytes.len() > super::MAX_COLONY_META_BYTES as usize {
+        return Err(SaveError::Corrupt(
+            "colony metadata exceeds block limit".into(),
+        ));
+    }
+    let bytes = encode(
+        data,
+        sleep,
+        hashes,
+        &to_postcard(ecology)?,
+        Some(&mod_bytes),
+        Some(&col_bytes),
+    )?;
     persist(path, &bytes)
 }
 
