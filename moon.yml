@@ -14,6 +14,9 @@ fileGroups:
     - 'wit/api/**/*'
     - 'LICENSES/Apache-2.0.txt'
     - 'LICENSES/MIT.txt'
+    - 'LICENSES/OFL-1.1.txt'
+    - 'crates/noumena_client/src/menu/settings/themes.json'
+    - 'crates/noumena_client/assets/fonts/**/*'
 
 tasks:
   fmt:

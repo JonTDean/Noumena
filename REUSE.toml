@@ -25,3 +25,9 @@ path = ["crates/noumena_mod_sdk/**", "wit/api/**", "content/mod-template/**", "c
 precedence = "override"
 SPDX-FileCopyrightText = "2026 Noumena contributors"
 SPDX-License-Identifier = "MIT OR Apache-2.0"
+
+[[annotations]]
+path = "crates/noumena_client/assets/fonts/**"
+precedence = "override"
+SPDX-FileCopyrightText = "Google Fonts SIL Open Font License 1.1 authors"
+SPDX-License-Identifier = "OFL-1.1"
