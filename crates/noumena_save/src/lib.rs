@@ -23,11 +23,12 @@ use std::fmt;
 
 pub use header::SaveHeader;
 pub use index::{
-    ColonySaveMeta, EventSaveMeta, SaveReader, write_save, write_save_ecology, write_save_indexed,
-    write_save_with_sleep, write_session, write_session_with_colony, write_session_with_events,
+    ColonySaveMeta, EventSaveMeta, MultiWorldSaveMeta, SaveReader, SavedWorldRecord, write_save,
+    write_save_ecology, write_save_indexed, write_save_with_sleep, write_session,
+    write_session_with_colony, write_session_with_events, write_session_with_worlds,
 };
 
-pub const SAVE_FORMAT_VERSION: u32 = 5;
+pub const SAVE_FORMAT_VERSION: u32 = 6;
 pub const MAGIC: [u8; 8] = *b"NOUMENA\0";
 
 /// Terrain header and compressed chunks in coordinate order. Server saves pair this with ecology.

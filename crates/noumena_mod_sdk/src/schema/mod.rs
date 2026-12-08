@@ -6,6 +6,8 @@ pub mod events;
 pub use events::*;
 pub mod pawns;
 pub use pawns::*;
+pub mod realm;
+pub use realm::worlds;
 
 use crate::{ComponentId, SpeciesId};
 

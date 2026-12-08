@@ -90,7 +90,7 @@ fn format_4_round_trips_colony_metadata() {
     )
     .unwrap();
     let mut r5 = SaveReader::open(&p5).unwrap();
-    assert_eq!(r5.header().format_version, 5);
+    assert_eq!(r5.header().format_version, SAVE_FORMAT_VERSION);
     assert_eq!(r5.take_colony_meta(), Some(meta));
     assert_eq!(r5.take_event_meta(), Some(ev));
 }

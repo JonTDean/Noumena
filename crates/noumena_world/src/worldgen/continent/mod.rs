@@ -6,6 +6,7 @@ mod rivers;
 
 use super::noise::fbm2;
 use super::sub_seed;
+use super::words::WorldTraits;
 use crate::config::WorldConfig;
 
 /// Tiles per continent cell, along each axis.
@@ -77,6 +78,8 @@ struct Shape {
     seeds: [u64; 4],
     cells_x: u32,
     cells_y: u32,
+    elevation_bias: f64,
+    mountain_scale: f64,
 }
 
 impl Shape {
@@ -97,7 +100,9 @@ impl Shape {
         let detail = fbm2(self.seeds[1], x / 260.0, y / 260.0, 4);
         let ridge = 1.0 - fbm2(self.seeds[2], x / 700.0, y / 700.0, 4).abs();
         let mountains = ridge * ridge * ridge * ridge * (continental * 2.5).clamp(0.0, 1.0);
-        let land = (0.12 + continental * 1.5 + detail * 0.3) * 12.0 + mountains * 18.0;
+        let land = (0.12 + continental * 1.5 + detail * 0.3) * 12.0
+            + self.elevation_bias
+            + mountains * 18.0 * self.mountain_scale;
         let rise = smoothstep(((coast - f64::from(BORDER_CELLS)) / FALLOFF_CELLS).clamp(0.0, 1.0));
         OCEAN_FLOOR + (land - OCEAN_FLOOR) * rise
     }
@@ -119,14 +124,25 @@ impl ContinentMap {
     /// Generates the continent for `seed`. Cells within [`BORDER_CELLS`] of the edge are ocean.
     #[must_use]
     pub fn generate(seed: u64, config: &WorldConfig) -> ContinentMap {
+        Self::generate_with_traits(seed, config, WorldTraits::default())
+    }
+
+    /// Generates the continent for `seed` shaped by word-derived [`WorldTraits`].
+    #[must_use]
+    pub fn generate_with_traits(
+        seed: u64,
+        config: &WorldConfig,
+        traits: WorldTraits,
+    ) -> ContinentMap {
         let (cells_x, cells_y) = (config.width / CELL_TILES, config.depth / CELL_TILES);
         let low = (2.0 - f64::from(config.sea_level)).min(-1.0);
         let high = (f64::from(config.levels) - f64::from(config.sea_level) - 2.0).max(0.0);
-        let labels = ["continent", "detail", "ridge", "coast"];
         let shape = Shape {
-            seeds: labels.map(|l| sub_seed(seed, l)),
+            seeds: ["continent", "detail", "ridge", "coast"].map(|l| sub_seed(seed, l)),
             cells_x,
             cells_y,
+            elevation_bias: traits.elevation_bias,
+            mountain_scale: traits.mountain_scale,
         };
         let mut elevation = Vec::with_capacity((cells_x * cells_y) as usize);
         for cy in 0..cells_y {
@@ -149,18 +165,18 @@ impl ContinentMap {
         for cy in 0..cells_y {
             for cx in 0..cells_x {
                 let (x, y) = (centre(cx), centre(cy));
-                let height = f64::from(map.elevation[map.index(cx, cy)].max(0));
-                let latitude = f64::from(cy) / f64::from(cells_y);
-                let t = -10.0 + 46.0 * latitude + fbm2(heat, x / 900.0, y / 900.0, 3) * 8.0;
-                let temperature = (t - height * 0.8).clamp(-60.0, 60.0).floor() as i8;
-                let m = (0.5 + 0.9 * fbm2(wet, x / 800.0, y / 800.0, 4)) * 255.0;
+                let elev = map.elevation[map.index(cx, cy)];
+                let t = -10.0
+                    + 46.0 * (f64::from(cy) / f64::from(cells_y))
+                    + fbm2(heat, x / 900.0, y / 900.0, 3) * 8.0
+                    + f64::from(traits.temp_offset);
+                let temperature = (t - f64::from(elev.max(0)) * 0.8)
+                    .clamp(-60.0, 60.0)
+                    .floor() as i8;
+                let m = (0.5 + 0.9 * fbm2(wet, x / 800.0, y / 800.0, 4)) * 255.0
+                    + f64::from(traits.moisture_offset);
                 let moisture = m.clamp(0.0, 255.0).floor() as u8;
-                let biome = classify(
-                    map.elevation[map.index(cx, cy)],
-                    temperature,
-                    moisture,
-                    map.coastal(cx, cy),
-                );
+                let biome = classify(elev, temperature, moisture, map.coastal(cx, cy));
                 map.temperature.push(temperature);
                 map.moisture.push(moisture);
                 map.biome.push(biome);

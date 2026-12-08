@@ -13,11 +13,13 @@ use crate::header::{SleepCounters, decode_header, read_block};
 use crate::{MAGIC, SaveError, SaveHeader, migrate};
 
 mod metadata;
+mod worlds;
 mod write;
-pub use metadata::{ColonySaveMeta, EventSaveMeta, MAX_COLONY_META_BYTES, MAX_EVENT_META_BYTES};
+pub use metadata::{ColonySaveMeta, EventSaveMeta};
+pub use worlds::{MultiWorldSaveMeta, SavedWorldRecord};
 pub use write::{
     write_save, write_save_ecology, write_save_indexed, write_save_with_sleep, write_session,
-    write_session_with_colony, write_session_with_events,
+    write_session_with_colony, write_session_with_events, write_session_with_worlds,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -39,6 +41,7 @@ pub struct SaveReader {
     session: Option<(crate::ecology::v3::EcologyData, crate::mods::Envelope)>,
     colony: Option<ColonySaveMeta>,
     events: Option<EventSaveMeta>,
+    worlds: Option<MultiWorldSaveMeta>,
     order: Vec<[i32; 3]>,
     index: BTreeMap<[i32; 3], IndexEntry>,
     chunks_start: u64,
@@ -66,7 +69,7 @@ impl SaveReader {
         // Dispatch before decoding: v1 has the frozen terrain header/index and no ecology block.
         let has_ecology = match version {
             1 => false,
-            2..=5 => true,
+            2..=6 => true,
             0 => return Err(SaveError::Corrupt("format zero never existed".into())),
             found => {
                 return Err(SaveError::UnsupportedVersion {
@@ -83,42 +86,13 @@ impl SaveReader {
         }
         let header = migrate::upgrade(header)?;
         let (entries, hashes) = metadata::decode(&read_block(&mut file, file_len, "index")?)?;
-        let mut session = None;
-        let mut colony = None;
-        let mut events = None;
+        let (mut session, mut colony, mut events, mut worlds) = (None, None, None, None);
         let ecology = if version >= 3 {
-            let eco = crate::header::read_bounded_block(
-                &mut file,
-                file_len,
-                "ecology",
-                crate::mods::decode::MAX_ECOLOGY_BYTES,
-            )?;
-            let eco = crate::mods::decode::ecology(&eco)?;
-            let mods = crate::header::read_bounded_block(
-                &mut file,
-                file_len,
-                "mod state",
-                crate::mods::MAX_ENVELOPE_BYTES,
-            )?;
-            session = Some((eco, crate::mods::decode::envelope(&mods)?));
-            if version >= 4 {
-                let col = crate::header::read_bounded_block(
-                    &mut file,
-                    file_len,
-                    "colony metadata",
-                    MAX_COLONY_META_BYTES,
-                )?;
-                colony = Some(metadata::decode_block(&col, "colony metadata")?);
-            }
-            if version >= 5 {
-                let ev = crate::header::read_bounded_block(
-                    &mut file,
-                    file_len,
-                    "event metadata",
-                    MAX_EVENT_META_BYTES,
-                )?;
-                events = Some(metadata::decode_block(&ev, "event metadata")?);
-            }
+            let dec = worlds::read_v3_plus(&mut file, file_len, version)?;
+            session = Some(dec.session);
+            colony = dec.colony;
+            events = dec.events;
+            worlds = dec.worlds;
             None
         } else if has_ecology {
             let bytes = read_block(&mut file, file_len, "ecology")?;
@@ -152,6 +126,7 @@ impl SaveReader {
             session,
             colony,
             events,
+            worlds,
             order,
             index,
             chunks_start,
@@ -182,9 +157,14 @@ impl SaveReader {
         self.colony.take()
     }
 
-    /// Take the format-5 event & director metadata block (absent when migrating v1-v4 saves).
+    /// Take the format-5+ event & director metadata block (absent when migrating v1-v4 saves).
     pub fn take_event_meta(&mut self) -> Option<EventSaveMeta> {
         self.events.take()
+    }
+
+    /// Take the format-6 multi-world atlas block (absent when migrating v1-v5 saves).
+    pub fn take_multi_world_meta(&mut self) -> Option<MultiWorldSaveMeta> {
+        self.worlds.take()
     }
 
     /// The optional liquid quiet counters stored by the server.
