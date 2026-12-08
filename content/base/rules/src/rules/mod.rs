@@ -1,6 +1,6 @@
-mod animals;
+mod ecology;
 pub mod events;
-mod plants;
+pub mod realm;
 mod records;
 use crate::profile::Catalog;
 use noumena_mod_sdk::{
@@ -26,21 +26,23 @@ impl Rule for BaseRules {
     fn plan(&self, host: &dyn PlanHost, system: &str, state: &[u8]) -> HostResult<Vec<Chunk>> {
         let catalog = Catalog::read(state)?;
         match system {
-            "noumena.base:plants" => plants::plan(host, &catalog),
-            "noumena.base:animals" => animals::plan(host, &catalog),
+            "noumena.base:plants" => ecology::plan_plants(host, &catalog),
+            "noumena.base:animals" => ecology::plan_animals(host, &catalog),
             "noumena.base:pawns" | "noumena.base:jobs" => crate::pawns::plan_pawns(host),
             "noumena.base:events" => events::plan_events(host),
+            "noumena.base:worlds" => realm::worlds::plan_worlds(host),
             _ => Err(HostError::new(FaultCode::InvalidId, system)),
         }
     }
     fn run(&self, host: &mut dyn Host, system: &str, state: &[u8]) -> HostResult<Vec<u8>> {
         let catalog = Catalog::read(state)?;
         match system {
-            "noumena.base:plants" => plants::run(host, &catalog)?,
-            "noumena.base:animals" => animals::run(host, &catalog)?,
+            "noumena.base:plants" => ecology::run_plants(host, &catalog)?,
+            "noumena.base:animals" => ecology::run_animals(host, &catalog)?,
             "noumena.base:pawns" => crate::pawns::run_pawns(host)?,
             "noumena.base:jobs" => crate::pawns::run_jobs(host)?,
             "noumena.base:events" => events::run_events(host)?,
+            "noumena.base:worlds" => realm::worlds::run_worlds(host)?,
             _ => return Err(HostError::new(FaultCode::InvalidId, system)),
         }
         Ok(state.to_vec())

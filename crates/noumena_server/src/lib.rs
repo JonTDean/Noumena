@@ -26,8 +26,9 @@ pub use persistence::{
 pub use protocol::{
     ClientMessage, ColonySnapshot, EcologyPage, EventsSnapshot, Inhabitant, LIFE_PAGE_SIZE,
     LifeState, MAX_LIFE_PAGE_BYTES, MAX_SLICE_LIFE, MultiClientHub, ReloadRequestId, ServerMessage,
-    UiExtensionDescriptor, add_multiplayer, add_protocol, attach_cli_multiplayer, embark_world,
-    inject_event_command, inject_player_command, project_colony, project_events,
+    UiExtensionDescriptor, WorldsSnapshot, add_multiplayer, add_protocol, attach_cli_multiplayer,
+    embark_world, inject_event_command, inject_player_command, inject_world_command,
+    project_colony, project_events, project_worlds,
 };
 pub use status::{ServerStatus, add_status_sender, add_tick_mirror, status};
 

@@ -2,9 +2,9 @@
 
 pub mod colony;
 pub use colony::{
-    ColonySnapshot, EventsSnapshot, MultiClientHub, UiExtensionDescriptor, add_multiplayer,
-    attach_cli_multiplayer, embark_world, inject_event_command, inject_player_command,
-    project_colony, project_events,
+    ColonySnapshot, EventsSnapshot, MultiClientHub, UiExtensionDescriptor, WorldsSnapshot,
+    add_multiplayer, attach_cli_multiplayer, embark_world, inject_event_command,
+    inject_player_command, inject_world_command, project_colony, project_events, project_worlds,
 };
 mod handler;
 mod life;
@@ -69,6 +69,8 @@ pub enum ClientMessage {
     PlayerCommand(Vec<u8>),
     /// Encoded [`noumena_mod_sdk::schema::EventCommand`] (trigger, cancel, or mod UI action).
     EventCommand(Vec<u8>),
+    /// Encoded [`noumena_mod_sdk::schema::worlds::WorldCommand`] (gate, words, travel, focus).
+    WorldCommand(Vec<u8>),
     DebugBreach(IVec3),
     /// Advance the simulation by `1..=100` ticks while paused (requires local/dev debug access).
     StepTicks(u64),
@@ -117,6 +119,7 @@ pub enum ServerMessage {
     EcologyPage(EcologyPage),
     ColonySnapshot(ColonySnapshot),
     EventsSnapshot(EventsSnapshot),
+    WorldsSnapshot(WorldsSnapshot),
     VisibleHash {
         tick: u64,
         hash: u64,
@@ -189,6 +192,9 @@ pub fn add_protocol(app: &mut App, rx: Receiver<ClientMessage>, tx: Sender<Serve
             }
             if let Some(events) = colony::project_events(world) {
                 let _ = tx.send(ServerMessage::EventsSnapshot(events));
+            }
+            if let Some(worlds) = colony::project_worlds(world) {
+                let _ = tx.send(ServerMessage::WorldsSnapshot(worlds));
             }
         }
     });

@@ -191,6 +191,7 @@ pub(crate) fn update_telemetry(
             ServerMessage::ReloadResult { result, .. } => format!("ReloadResult {result:?}"),
             ServerMessage::ColonySnapshot(s) => format!("Colony t={} p={}", s.tick, s.pawns.len()),
             ServerMessage::EventsSnapshot(e) => format!("Events t={} n={}", e.tick, e.events.len()),
+            ServerMessage::WorldsSnapshot(w) => format!("Worlds t={} n={}", w.tick, w.worlds.len()),
             ServerMessage::VisibleHash { tick, hash } => format!("VisHash t={tick} {hash:016x}"),
             ServerMessage::CommandRejected(reason) => format!("Rejected: {reason}"),
         };

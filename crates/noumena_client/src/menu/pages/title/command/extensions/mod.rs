@@ -2,6 +2,7 @@
 
 pub(crate) mod overlay;
 pub(crate) mod panel;
+pub(crate) mod realm;
 
 use bevy::prelude::*;
 use noumena_mod_sdk::schema::{ActiveEventRecord, DirectorState};

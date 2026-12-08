@@ -18,6 +18,7 @@ pub(crate) fn install_title_systems(app: &mut App) {
         .init_resource::<super::charter::preview::CharacterPreviewState>()
         .init_resource::<super::command::CommandHudState>()
         .init_resource::<super::command::extensions::EventsView>()
+        .init_resource::<super::command::extensions::realm::gate::WorldsView>()
         .init_resource::<super::command::net::RemoteSession>()
         .add_systems(
             Update,
@@ -33,6 +34,8 @@ pub(crate) fn install_title_systems(app: &mut App) {
                 super::command::sync::sync_command_huds,
                 super::command::extensions::receive_events_snapshot,
                 super::command::extensions::panel::sync_extension_panel,
+                super::command::extensions::realm::gate::receive_worlds_snapshot,
+                super::command::extensions::realm::gate::sync_gate_panel,
                 super::diorama::drive_diorama_camera,
             )
                 .chain()

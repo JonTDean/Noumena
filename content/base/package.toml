@@ -1,9 +1,9 @@
 id = "noumena.base"
 name = "Noumena base game"
 license = "CC-BY-SA-4.0"
-version = "0.6.0"
-api = { major = 0, minor = 4 }
-data = ["data/materials.toml", "data/ecology.toml", "data/pawns.toml", "data/events.toml"]
+version = "0.7.0"
+api = { major = 0, minor = 5 }
+data = ["data/materials.toml", "data/ecology.toml", "data/pawns.toml", "data/events.toml", "data/worlds.toml"]
 assets = ["assets/meadow_grass.toml", "assets/meadow_grazer.toml", "assets/colonist.toml"]
 
 [[systems]]
@@ -26,3 +26,7 @@ after = ["noumena.base:pawns"]
 [[systems]]
 id = "noumena.base:events"
 phase = "events"
+
+[[systems]]
+id = "noumena.base:worlds"
+phase = "worlds"

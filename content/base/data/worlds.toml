@@ -1,0 +1,26 @@
+# Base game v0.7 Many-worlds data definitions (gate, discovered words, background worlds, commands).
+
+[[definitions]]
+id = "noumena.base:world_atlas_meta"
+kind = "component"
+schema = { kind = "opaque", version = 1, max_bytes = 4096 }
+
+[[definitions]]
+id = "noumena.base:background_world"
+kind = "component"
+schema = { kind = "opaque", version = 1, max_bytes = 2048 }
+
+[[definitions]]
+id = "noumena.base:world_command"
+kind = "event"
+
+[[definitions]]
+id = "noumena.base:gate_atlas"
+kind = "ui-extension"
+[definitions.extension]
+surface = "panel"
+title = "Gate & Atlas"
+[[definitions.extension.controls]]
+id = "advance_gate"
+label = "Advance Gate"
+action_code = 10
