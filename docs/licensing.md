@@ -36,6 +36,6 @@ The Noumena Mod Exception is a draft. It must be reviewed by a qualified lawyer 
 
 - You may run Noumena servers, including commercially.
 - If you run a **modified** server, the AGPL requires you to offer its complete source code to the
-  players who connect to it. From v0.6 the server's handshake advertises a source-code URL, and clients
+  players who connect to it. From v0.7 the server's handshake advertises a source-code URL, and clients
   show it, so this is easy to comply with.
 - Running unmodified official releases needs nothing extra: the official source is already public.
