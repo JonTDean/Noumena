@@ -1,0 +1,14 @@
+[
+  {
+    "scenario": "worlds-background",
+    "ticks": 512,
+    "elapsed_ms": 913.433551,
+    "ticks_per_second": 560.5224369517383,
+    "details": {
+      "baseline_ms": 904,
+      "bg_share_bps": 93,
+      "warm_load_ms": 2,
+      "worlds_total": 5
+    }
+  }
+]

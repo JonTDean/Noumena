@@ -92,3 +92,9 @@ min_ticks_per_second = 180.0
 version = "0.6"
 scenario = "multiplayer-8"
 min_ticks_per_second = 120.0
+
+# v0.7 many-worlds gate: focused v0.5 world + 4 active background worlds (>= 180 TPS = 3x speed, bg <= 25%, warm load <= 5 s).
+[[budget]]
+version = "0.7"
+scenario = "worlds-background"
+min_ticks_per_second = 180.0

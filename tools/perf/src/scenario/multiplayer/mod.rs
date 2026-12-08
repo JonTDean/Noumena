@@ -1,5 +1,7 @@
 //! `multiplayer-8` v0.6 scale & bandwidth benchmark: 8 TCP clients + v0.5 events.
 
+pub(super) mod worlds;
+
 use super::pawns::find_surface;
 use super::{PerfResult, Scenario, ScenarioError};
 use bevy_math::IVec3;
