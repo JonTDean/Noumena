@@ -110,3 +110,9 @@ min_ticks_per_second = 180.0
 version = "0.9"
 scenario = "raid-100"
 min_ticks_per_second = 60.0
+
+# v0.10 stabilisation gate: combined v1.0 workload (pawns + events + background worlds + raid + Save v8) >= 60 TPS.
+[[budget]]
+version = "0.10"
+scenario = "v1-minspec"
+min_ticks_per_second = 60.0

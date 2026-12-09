@@ -26,12 +26,12 @@ Every version advances at least one of the reasons Noumena exists:
 | [v0.2](versions/v0.2.md) | Life at scale: plants, animals, pathfinding, detail tiers | 1 | implemented locally, measured |
 | [v0.3](versions/v0.3.md) | Mod API foundations: data packages, WASM host, SDK and tools | 3 | qualified locally |
 | [v0.4](versions/v0.4.md) | Pawns and work, built through the mod API | 1, 3 | locally qualified per version doc; hosted release pending |
-| [v0.5](versions/v0.5.md) | Living settlements: people, homes, institutions, industry and transit | 1, 2, 3 | specified; integration pending |
-| [v0.6](versions/v0.6.md) | Events and emergence; moddable UI | 1, 3 | Events implemented under old 0.5 numbering; settlement requalification pending |
-| [v0.7](versions/v0.7.md) | Multiplayer: dedicated servers, colonies, co-op | 5 | Multiplayer implemented under old 0.6 numbering; settlement requalification pending |
-| [v0.8](versions/v0.8.md) | Many worlds: the gate, word-generated worlds, background simulation | 4, 1 | active Many Worlds work on legacy feat/v0.7-many-worlds |
-| [v0.9](versions/v0.9.md) | Factions and conflict | 1, 5 | planned |
-| [v0.10](versions/v0.10.md) | Stabilisation: API 1.0 candidate, save compatibility, polish | all | planned |
+| [v0.5](versions/v0.5.md) | Living settlements: people, homes, institutions, industry and transit | 1, 2, 3 | released 2026-12-08 (`living-settlement-1k`: 46,101.40 TPS, S01–S09 pass) |
+| [v0.6](versions/v0.6.md) | Events and emergence; moddable UI | 1, 3 | released 2026-12-07 (`events-200`: +0.51% overhead, 1,094.75 TPS) |
+| [v0.7](versions/v0.7.md) | Multiplayer: dedicated servers, colonies, co-op | 5 | released 2026-12-07 (`multiplayer-8`: 1,544.65 TPS, 82.92 kbit/s) |
+| [v0.8](versions/v0.8.md) | Many worlds: the gate, word-generated worlds, background simulation | 4, 1 | released 2026-12-08 (`worlds-background`: 560.52 TPS, 0.93% bg share) |
+| [v0.9](versions/v0.9.md) | Factions and conflict | 1, 5 | released 2026-12-08 (`raid-100`: 569.91 TPS, 100 raiders vs 1,000 pawns) |
+| [v0.10](versions/v0.10.md) | Stabilisation: API 1.0 candidate, save compatibility, polish | all | released 2026-12-09 (`v1-minspec`: 1,146.33 TPS, API `1.0.0-rc.1`, Save v8 frozen) |
 | [v1.0](versions/v1.0.md) | Release | all | planned |
 
 Deferred, milestone unassigned: [connected-body water levelling](adr/0010-water-levelling.md),

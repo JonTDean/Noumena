@@ -25,6 +25,10 @@ pub struct Scenario {
 /// Every scenario the harness runs. Each version adds the scale scenarios its budgets name.
 pub const SCENARIOS: &[Scenario] = &[
     Scenario {
+        name: "v1-minspec",
+        ticks: 256,
+    },
+    Scenario {
         name: "raid-100",
         ticks: 256,
     },
@@ -133,6 +137,7 @@ impl PerfResult {
 /// Runs the named scenario. Startup is included only in first-view/load measurements.
 pub fn run(scenario: &Scenario, seed: u64) -> Result<PerfResult, ScenarioError> {
     match scenario.name {
+        "v1-minspec" => multiplayer::minspec::run(scenario, seed),
         "raid-100" => multiplayer::factions::run(scenario, seed),
         "living-settlement-1k" => multiplayer::settlement::run(scenario, seed),
         "worlds-background" => multiplayer::worlds::run(scenario, seed),
