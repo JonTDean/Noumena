@@ -81,20 +81,26 @@ version = "0.4"
 scenario = "pawns-1k"
 min_ticks_per_second = 180.0
 
-# v0.5 events and emergence gate: 200 concurrent events on a v0.4 colony (<= 10% overhead + >= 180 TPS).
+# v0.5 living-settlements gate: 1,000 pawns, 250 households, 500 rooms, 100 workshops, 50 machines, 30 vehicles/trains, 10k lots, 20k edges (>= 180 TPS median).
 [[budget]]
 version = "0.5"
+scenario = "living-settlement-1k"
+min_ticks_per_second = 180.0
+
+# v0.6 events and emergence gate (shifted from legacy v0.5): 200 concurrent events on a v0.4 colony (>= 180 TPS).
+[[budget]]
+version = "0.6"
 scenario = "events-200"
 min_ticks_per_second = 180.0
 
-# v0.6 multiplayer gate: 8 clients + v0.5 colony/events (>= 120 TPS = 1x speed with 50% headroom, <= 256 kbit/s/client).
+# v0.7 multiplayer gate (shifted from legacy v0.6): 8 clients + colony/events (>= 120 TPS, <= 256 kbit/s/client).
 [[budget]]
-version = "0.6"
+version = "0.7"
 scenario = "multiplayer-8"
 min_ticks_per_second = 120.0
 
-# v0.7 many-worlds gate: focused v0.5 world + 4 active background worlds (>= 180 TPS = 3x speed, bg <= 25%, warm load <= 5 s).
+# v0.8 many-worlds gate (shifted from legacy v0.7): focused world + 4 active background worlds (>= 180 TPS, bg <= 25%, warm load <= 5 s).
 [[budget]]
-version = "0.7"
+version = "0.8"
 scenario = "worlds-background"
 min_ticks_per_second = 180.0

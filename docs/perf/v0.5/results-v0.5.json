@@ -1,0 +1,19 @@
+[
+  {
+    "scenario": "living-settlement-1k",
+    "ticks": 5120,
+    "elapsed_ms": 111.88941,
+    "ticks_per_second": 46101.39542711075,
+    "details": {
+      "edges_active": 20064,
+      "facts_processed": 320,
+      "inspector_128_us": 454,
+      "inspector_rows": 128,
+      "lots_active": 10000,
+      "max_decision_age": 15,
+      "p95_tick_us": 186,
+      "rooms_settled": 500,
+      "warm_load_ms": 9
+    }
+  }
+]

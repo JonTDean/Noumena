@@ -15,6 +15,7 @@ path = "src/main.rs"
 [dependencies]
 noumena_mod_host = { path = "../../crates/noumena_mod_host" }
 noumena_mod_sdk = { path = "../../crates/noumena_mod_sdk" }
+noumena_base_rules = { path = "../../content/base/rules" }
 noumena_net = { path = "../../crates/noumena_net" }
 noumena_navigation = { path = "../../crates/noumena_navigation" }
 noumena_server = { path = "../../crates/noumena_server" }
