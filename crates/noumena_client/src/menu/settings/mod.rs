@@ -1,6 +1,8 @@
 //! Persistent client preferences for themes, typography, camera, simulation, and debug mode.
 
+pub mod a11y;
 mod apply;
+pub mod i18n;
 pub(crate) mod ledger;
 pub mod theme;
 
@@ -11,8 +13,10 @@ use bevy::prelude::*;
 use directories::ProjectDirs;
 use serde::{Deserialize, Serialize};
 
+pub use a11y::{ColorVisionMode, KeyBindings, KeyPreset, apply_vision_palette};
 pub use apply::{FontRole, ThemeBg, ThemeBorder, ThemeText};
 pub(crate) use apply::{apply_settings, init_fonts, sync_button_fills};
+pub use i18n::LocaleId;
 pub use theme::{FontPairingId, PaletteRgba, ThemeId, UiFonts, catalog};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -60,6 +64,9 @@ pub struct ClientSettings {
     pub vsync: bool,
     pub fullscreen: bool,
     pub debug_enabled: bool,
+    pub locale: LocaleId,
+    pub color_vision: ColorVisionMode,
+    pub key_bindings: KeyBindings,
 }
 
 impl Default for ClientSettings {
@@ -78,6 +85,9 @@ impl Default for ClientSettings {
             vsync: true,
             fullscreen: false,
             debug_enabled: false,
+            locale: LocaleId::EnUs,
+            color_vision: ColorVisionMode::Standard,
+            key_bindings: KeyBindings::default(),
         }
     }
 }
@@ -85,7 +95,7 @@ impl Default for ClientSettings {
 impl ClientSettings {
     #[must_use]
     pub fn palette(&self) -> PaletteRgba {
-        catalog().theme(self.theme).colors
+        apply_vision_palette(catalog().theme(self.theme).colors, self.color_vision)
     }
 
     pub fn clamp_ranges(&mut self) {

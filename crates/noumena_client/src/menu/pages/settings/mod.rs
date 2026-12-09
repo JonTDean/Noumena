@@ -32,6 +32,9 @@ pub(crate) enum SettingsAction {
     ZoomUp,
     ToggleInvertZoom,
     TogglePauseOnMenu,
+    CycleLocale,
+    CycleColorVision,
+    CycleKeyPreset,
     ResetDefaults,
 }
 
@@ -49,6 +52,9 @@ pub(crate) enum SettingsReadout {
     ZoomSensitivity,
     InvertZoom,
     PauseOnMenu,
+    Locale,
+    ColorVision,
+    KeyPreset,
 }
 
 pub(crate) fn activate_settings(
@@ -84,6 +90,12 @@ pub(crate) fn activate_settings(
         SettingsAction::ZoomUp => settings.zoom_sensitivity += 0.25,
         SettingsAction::ToggleInvertZoom => settings.invert_zoom = !settings.invert_zoom,
         SettingsAction::TogglePauseOnMenu => settings.pause_on_menu = !settings.pause_on_menu,
+        SettingsAction::CycleLocale => settings.locale = settings.locale.next(),
+        SettingsAction::CycleColorVision => settings.color_vision = settings.color_vision.next(),
+        SettingsAction::CycleKeyPreset => {
+            let next = settings.key_bindings.preset.next();
+            settings.key_bindings = crate::menu::settings::KeyBindings::for_preset(next);
+        }
         SettingsAction::ResetDefaults => {
             *settings = ClientSettings::default();
             menu.notice = "Settings restored to defaults.".into();
@@ -181,6 +193,9 @@ pub(crate) fn sync_settings_readouts(
             SettingsReadout::ZoomSensitivity => format!("{:.2}x", settings.zoom_sensitivity),
             SettingsReadout::InvertZoom => format!("Invert: {}", on(settings.invert_zoom)),
             SettingsReadout::PauseOnMenu => format!("Pause: {}", on(settings.pause_on_menu)),
+            SettingsReadout::Locale => format!("Lang: {}", settings.locale.label()),
+            SettingsReadout::ColorVision => format!("Vision: {}", settings.color_vision.label()),
+            SettingsReadout::KeyPreset => format!("Keys: {}", settings.key_bindings.preset.label()),
         };
         if text.0 != next {
             text.0 = next;

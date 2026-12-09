@@ -53,14 +53,31 @@ pub(super) fn navigate(
     let axis = |positive, negative| {
         i32::from(keys.any_pressed(positive)) - i32::from(keys.any_pressed(negative))
     };
+    let kb = settings.as_ref().map(|s| &s.key_bindings);
+    let bind = |s: Option<&str>, fallback| {
+        s.and_then(crate::menu::settings::KeyBindings::key_code)
+            .unwrap_or(fallback)
+    };
     let pan = Vec2::new(
         axis(
-            [KeyCode::KeyD, KeyCode::ArrowRight],
-            [KeyCode::KeyA, KeyCode::ArrowLeft],
+            [
+                bind(kb.map(|k| k.pan_right.as_str()), KeyCode::KeyD),
+                KeyCode::ArrowRight,
+            ],
+            [
+                bind(kb.map(|k| k.pan_left.as_str()), KeyCode::KeyA),
+                KeyCode::ArrowLeft,
+            ],
         ) as f32,
         axis(
-            [KeyCode::KeyS, KeyCode::ArrowDown],
-            [KeyCode::KeyW, KeyCode::ArrowUp],
+            [
+                bind(kb.map(|k| k.pan_down.as_str()), KeyCode::KeyS),
+                KeyCode::ArrowDown,
+            ],
+            [
+                bind(kb.map(|k| k.pan_up.as_str()), KeyCode::KeyW),
+                KeyCode::ArrowUp,
+            ],
         ) as f32,
     );
     if pan != Vec2::ZERO {

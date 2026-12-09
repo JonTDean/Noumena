@@ -1,0 +1,55 @@
+//! English (`en-US`) baseline localisation strings.
+
+pub const CORE_KEYS: &[&str] = &[
+    "title.enter_world",
+    "title.new_world",
+    "title.continue",
+    "title.load",
+    "title.mods",
+    "title.settings",
+    "hud.avatar_mode",
+    "hud.colony_mode",
+    "hud.craft",
+    "hud.pack",
+    "hud.orders",
+    "hud.build",
+    "hud.zones",
+    "hud.work",
+    "hud.logistics",
+    "hud.gate_atlas",
+    "hud.diplomacy",
+    "hud.settlement",
+    "settings.language",
+    "settings.color_vision",
+    "settings.key_preset",
+    "settings.ui_scale",
+];
+
+#[must_use]
+pub fn lookup(key: &str) -> Option<&'static str> {
+    Some(match key {
+        "title.enter_world" => "Enter This World",
+        "title.new_world" => "New World",
+        "title.continue" => "Continue",
+        "title.load" => "Load Archive",
+        "title.mods" => "Mods",
+        "title.settings" => "Settings",
+        "hud.avatar_mode" => "Avatar Mode",
+        "hud.colony_mode" => "Colony Mode",
+        "hud.craft" => "Craft",
+        "hud.pack" => "Pack",
+        "hud.orders" => "Orders",
+        "hud.build" => "Build",
+        "hud.zones" => "Zones",
+        "hud.work" => "Work",
+        "hud.logistics" => "Logistics",
+        "hud.gate_atlas" => "Gate & Atlas",
+        "hud.diplomacy" => "Diplomacy & Conflict",
+        "hud.settlement" => "Living Settlement",
+        "settings.language" => "Language",
+        "settings.color_vision" => "Color Vision",
+        "settings.key_preset" => "Control Preset",
+        "settings.ui_scale" => "UI Scale",
+        _ => return None,
+    })
+}

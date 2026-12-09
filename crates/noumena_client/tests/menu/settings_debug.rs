@@ -78,6 +78,11 @@ fn settings_roundtrip_and_corrupt_fallback() {
         vsync: false,
         fullscreen: true,
         debug_enabled: true,
+        locale: noumena_client::menu::settings::LocaleId::EsEs,
+        color_vision: noumena_client::menu::settings::ColorVisionMode::Deuteranopia,
+        key_bindings: noumena_client::menu::settings::KeyBindings::for_preset(
+            noumena_client::menu::settings::KeyPreset::Esdf,
+        ),
     };
     custom.save_to_path(&path).unwrap();
     assert_eq!(ClientSettings::load_from_path(&path), custom);

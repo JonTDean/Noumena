@@ -71,6 +71,39 @@ pub(super) fn spawn_display_tab(parent: &mut ChildSpawnerCommands, p: PaletteRgb
                     }
                 },
             );
+            ledger_header(tab, "ACCESSIBILITY & LANGUAGE", p);
+            ledger_row(
+                tab,
+                "Locale, Vision & Keys",
+                "Translations, colour-blind modes & key presets",
+                p,
+                |r| {
+                    spawn_settings_btn(
+                        r,
+                        "Language",
+                        SettingsAction::CycleLocale,
+                        SettingsReadout::Locale,
+                        default(),
+                        p,
+                    );
+                    spawn_settings_btn(
+                        r,
+                        "Color Vision",
+                        SettingsAction::CycleColorVision,
+                        SettingsReadout::ColorVision,
+                        default(),
+                        p,
+                    );
+                    spawn_settings_btn(
+                        r,
+                        "Key Preset",
+                        SettingsAction::CycleKeyPreset,
+                        SettingsReadout::KeyPreset,
+                        default(),
+                        p,
+                    );
+                },
+            );
             ledger_header(tab, "INTERFACE & DISPLAY", p);
             ledger_row(
                 tab,
