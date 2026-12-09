@@ -11,6 +11,17 @@ use std::io::{Read, Seek};
 
 /// Bounded limit (16 MiB) for the format-6 multi-world atlas block.
 pub const MAX_WORLD_META_BYTES: u32 = 16 << 20;
+/// Bounded limit (16 MiB) for the format-7 Living Settlements state block.
+pub const MAX_SETTLEMENT_META_BYTES: u32 = 16 << 20;
+
+/// Format-7 Living Settlements state snapshot (deterministic continuation + migration target).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SettlementSaveMeta {
+    pub tick: u64,
+    pub revision: u64,
+    pub state_hash: u64,
+    pub payload: Vec<u8>,
+}
 
 /// One world persisted inside a multi-world save (focused or background tier).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -42,11 +53,14 @@ pub(super) struct SessionBlocks<'a> {
     pub colony: Option<&'a [u8]>,
     pub events: Option<&'a [u8]>,
     pub worlds: Option<&'a [u8]>,
+    pub settlement: Option<&'a [u8]>,
 }
 
 impl SessionBlocks<'_> {
     pub(super) fn format_version(&self) -> u32 {
-        if self.worlds.is_some() {
+        if self.settlement.is_some() {
+            7
+        } else if self.worlds.is_some() {
             6
         } else if self.events.is_some() {
             5
@@ -60,9 +74,15 @@ impl SessionBlocks<'_> {
     }
 
     pub(super) fn write_all(&self, out: &mut Vec<u8>) -> Result<(), SaveError> {
-        for block in [self.mods, self.colony, self.events, self.worlds]
-            .into_iter()
-            .flatten()
+        for block in [
+            self.mods,
+            self.colony,
+            self.events,
+            self.worlds,
+            self.settlement,
+        ]
+        .into_iter()
+        .flatten()
         {
             write_block(out, block)?;
         }
@@ -75,6 +95,7 @@ pub(super) struct DecodedSession {
     pub colony: Option<ColonySaveMeta>,
     pub events: Option<EventSaveMeta>,
     pub worlds: Option<MultiWorldSaveMeta>,
+    pub settlement: Option<SettlementSaveMeta>,
 }
 
 pub(super) fn read_v3_plus<R: Read + Seek>(
@@ -109,11 +130,23 @@ pub(super) fn read_v3_plus<R: Read + Seek>(
     } else {
         None
     };
+    let settlement = if version >= 7 {
+        let b = read_bounded_block(
+            file,
+            file_len,
+            "settlement metadata",
+            MAX_SETTLEMENT_META_BYTES,
+        )?;
+        Some(decode_block(&b, "settlement metadata")?)
+    } else {
+        None
+    };
     Ok(DecodedSession {
         session,
         colony,
         events,
         worlds,
+        settlement,
     })
 }
 
@@ -121,6 +154,7 @@ pub(super) struct SessionMeta<'a> {
     pub colony: &'a ColonySaveMeta,
     pub events: Option<&'a EventSaveMeta>,
     pub worlds: Option<&'a MultiWorldSaveMeta>,
+    pub settlement: Option<&'a SettlementSaveMeta>,
 }
 
 pub(super) struct EncodedMeta {
@@ -128,6 +162,7 @@ pub(super) struct EncodedMeta {
     pub colony: Vec<u8>,
     pub events: Option<Vec<u8>>,
     pub worlds: Option<Vec<u8>>,
+    pub settlement: Option<Vec<u8>>,
 }
 
 impl EncodedMeta {
@@ -137,6 +172,7 @@ impl EncodedMeta {
             colony: Some(&self.colony),
             events: self.events.as_deref(),
             worlds: self.worlds.as_deref(),
+            settlement: self.settlement.as_deref(),
         }
     }
 }
@@ -155,6 +191,10 @@ pub(super) fn encode_optional_meta(
         worlds: meta
             .worlds
             .map(|wr| encode_bounded(wr, MAX_WORLD_META_BYTES, "multi-world metadata"))
+            .transpose()?,
+        settlement: meta
+            .settlement
+            .map(|st| encode_bounded(st, MAX_SETTLEMENT_META_BYTES, "settlement metadata"))
             .transpose()?,
     })
 }

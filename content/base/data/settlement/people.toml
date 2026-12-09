@@ -1,0 +1,21 @@
+# Base game v0.5 Living Settlements — People, Beliefs, Institutions & Research definitions.
+
+[[definitions]]
+id = "noumena.base:settlement_people"
+kind = "component"
+schema = { kind = "opaque", version = 1, max_bytes = 65536 }
+
+[[definitions]]
+id = "noumena.base:settlement_command"
+kind = "event"
+
+[[definitions]]
+id = "noumena.base:settlement_people_panel"
+kind = "ui-extension"
+[definitions.extension]
+surface = "panel"
+title = "People & Community"
+[[definitions.extension.controls]]
+id = "inspect_people"
+label = "People Ledger"
+action_code = 20

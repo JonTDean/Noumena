@@ -16,6 +16,7 @@ fn base_package_preserves_v02_materials_and_ecology_defaults() {
         ("noumena.base:animals", Phase::Animals),
         ("noumena.base:pawns", Phase::Pawns),
         ("noumena.base:jobs", Phase::Pawns),
+        ("noumena.base:settlement", Phase::Settlement),
         ("noumena.base:events", Phase::Events),
         ("noumena.base:worlds", Phase::Worlds),
     ];
