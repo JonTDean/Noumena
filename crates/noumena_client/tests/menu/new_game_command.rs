@@ -179,14 +179,16 @@ fn new_game_wizard_embark_and_dual_mode_hud_switching() {
         Some(0)
     );
 
-    // Toggle seamlessly into Avatar Mode (Factorio Toolbelt).
+    // Toggle seamlessly into Avatar Mode (Factorio Toolbelt with Track/Wall/Bench picture buttons).
     click_btn(&mut app, "Switch Mode (Tab)");
     app.update();
     assert_eq!(
         app.world().resource::<SessionCharter>().control_mode,
         ControlMode::Avatar
     );
-    click_btn(&mut app, "4 Hearth");
+    click_btn(&mut app, "5 Track");
+    click_btn(&mut app, "Craft [E]");
+    click_btn(&mut app, "Cut Stone (2 St)");
     app.update();
-    assert_eq!(app.world().resource::<CommandHudState>().active_tool, 3);
+    assert_eq!(app.world().resource::<CommandHudState>().active_tool, 4);
 }

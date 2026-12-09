@@ -38,15 +38,10 @@ pub fn run_jobs(
 
     // Staggered round-robin idle-pawn planning keeps per-tick assignment O(batch) at 1,000 pawns.
     let n = pawns.len();
-    if n > 0 {
-        let start = (tick as usize * PLAN_BATCH_LIMIT) % n;
-        let check_count = n.min(PLAN_BATCH_LIMIT);
-        for offset in 0..check_count {
-            let idx = (start + offset) % n;
-            let (eid, pawn) = &mut pawns[idx];
-            if pawn.job.is_some() || (meta.avatar_mode && eid.get() == meta.avatar_entity) {
-                continue;
-            }
+    for offset in 0..n.min(PLAN_BATCH_LIMIT) {
+        let idx = (tick as usize * PLAN_BATCH_LIMIT + offset) % n;
+        let (eid, pawn) = &mut pawns[idx];
+        if pawn.job.is_none() && !(meta.avatar_mode && eid.get() == meta.avatar_entity) {
             assign_best_job(tick, *eid, pawn, meta, blueprints, items, zones);
         }
     }
@@ -72,9 +67,7 @@ pub fn run_jobs(
         let coords: Vec<Coord> = query_set.into_iter().collect();
         for chunk in coords.chunks(MAX_RECORDS) {
             if let Ok(vals) = host.terrain(chunk) {
-                for (&c, &v) in chunk.iter().zip(vals.iter()) {
-                    tiles.insert(c, v);
-                }
+                tiles.extend(chunk.iter().copied().zip(vals));
             }
         }
     }
@@ -96,36 +89,54 @@ pub fn run_jobs(
     }
 
     if !batch.terrain.is_empty() || !batch.despawns.is_empty() {
-        let mut cmds: Vec<Command<'_>> =
-            Vec::with_capacity(batch.terrain.len() + batch.despawns.len());
-        for &(position, tile) in &batch.terrain {
-            cmds.push(Command::Terrain { position, tile });
-        }
-        for &entity in &batch.despawns {
-            cmds.push(Command::Despawn { entity });
-        }
+        let mut cmds: Vec<Command<'_>> = batch
+            .terrain
+            .iter()
+            .map(|&(position, tile)| Command::Terrain { position, tile })
+            .collect();
+        cmds.extend(
+            batch
+                .despawns
+                .iter()
+                .map(|&entity| Command::Despawn { entity }),
+        );
         let _ = host.submit(&cmds);
     }
-    if !batch.spawn_items.is_empty() {
-        let encoded: Vec<Vec<u8>> = batch
-            .spawn_items
-            .iter()
-            .map(ItemStackRecord::encode)
-            .collect();
-        let cmds: Vec<Command<'_>> = encoded
-            .iter()
-            .map(|payload| Command::Spawn {
-                component: cat.item_stack,
-                payload,
-            })
-            .collect();
-        if let Ok(r) = host.submit(&cmds) {
-            for (&id, stack) in r.spawned.iter().zip(batch.spawn_items) {
-                items.push((id, stack));
-            }
-        }
-    }
+    spawn_batch(
+        host,
+        cat.item_stack,
+        batch.spawn_items,
+        ItemStackRecord::encode,
+        items,
+    );
+    spawn_batch(
+        host,
+        cat.blueprint,
+        batch.spawn_fixtures,
+        BlueprintRecord::encode,
+        blueprints,
+    );
     Ok(())
+}
+
+fn spawn_batch<T>(
+    host: &mut dyn Host,
+    component: noumena_mod_sdk::ComponentId,
+    records: Vec<T>,
+    encode: fn(&T) -> Vec<u8>,
+    dest: &mut Vec<(EntityId, T)>,
+) {
+    if records.is_empty() {
+        return;
+    }
+    let encoded: Vec<Vec<u8>> = records.iter().map(encode).collect();
+    let cmds: Vec<Command<'_>> = encoded
+        .iter()
+        .map(|payload| Command::Spawn { component, payload })
+        .collect();
+    if let Ok(r) = host.submit(&cmds) {
+        dest.extend(r.spawned.into_iter().zip(records));
+    }
 }
 
 fn assign_best_job(
@@ -158,7 +169,10 @@ fn assign_best_job(
                 }
             }
             WorkKind::Build => {
-                if let Some((bid, bp)) = blueprints.iter_mut().find(|(_, b)| b.reserved_by == 0) {
+                if let Some((bid, bp)) = blueprints
+                    .iter_mut()
+                    .find(|(_, b)| b.reserved_by == 0 && b.work_done < b.work_total)
+                {
                     bp.reserved_by = eid.get();
                     bp.lease_until = tick + LEASE_DURATION;
                     pawn.job = Some(ActiveJob::BuildBlueprint(bid.get(), bp.pos));

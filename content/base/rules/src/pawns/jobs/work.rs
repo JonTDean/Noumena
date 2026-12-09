@@ -100,10 +100,8 @@ pub fn step_pawn_job(
             pawn.action = PawnAction::Farm;
             pawn.job_progress = pawn.job_progress.saturating_add(2);
             if pawn.job_progress >= 4 {
-                pawn.inventory[ItemKind::Rations as usize] =
-                    pawn.inventory[ItemKind::Rations as usize].saturating_add(2);
-                pawn.inventory[ItemKind::Timber as usize] =
-                    pawn.inventory[ItemKind::Timber as usize].saturating_add(2);
+                pawn.inventory[ItemKind::Rations as usize] += 2;
+                pawn.inventory[ItemKind::Timber as usize] += 2;
                 meta.designations.retain(|d| d.pos != target);
                 finish_job(pawn, WorkKind::Forage, 20);
             }
@@ -136,8 +134,12 @@ pub fn step_pawn_job(
                 if extent.contains(target) {
                     batch.terrain.push((target, structure_tile(cat, structure)));
                 }
-                batch.despawns.push(bp_eid);
-                blueprints.remove(bi);
+                if structure.keeps_fixture() {
+                    blueprints[bi].1 = BlueprintRecord::completed(target, structure);
+                } else {
+                    batch.despawns.push(bp_eid);
+                    blueprints.remove(bi);
+                }
                 finish_job(pawn, WorkKind::Build, 30);
             }
         }
@@ -148,6 +150,11 @@ pub fn step_pawn_job(
             }
             if extent.contains(target) {
                 batch.terrain.push((target, structure_tile(cat, structure)));
+            }
+            if structure.keeps_fixture() && !blueprints.iter().any(|(_, b)| b.pos == target) {
+                batch
+                    .spawn_fixtures
+                    .push(BlueprintRecord::completed(target, structure));
             }
             finish_job(pawn, WorkKind::Build, 25);
         }

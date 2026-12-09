@@ -19,6 +19,18 @@ pub(super) fn decode_coord_tag(b: &[u8], magic: &[u8; 4]) -> Option<(IVec3, u8)>
     ))
 }
 
+pub(super) fn decode_blueprint(b: &[u8]) -> Option<(IVec3, u8, bool)> {
+    let (p, t) = decode_coord_tag(b, b"BP01")?;
+    let built = if b.len() >= 25 {
+        let done = u16::from_le_bytes(b.get(21..23)?.try_into().ok()?);
+        let total = u16::from_le_bytes(b.get(23..25)?.try_into().ok()?);
+        total > 0 && done >= total
+    } else {
+        false
+    };
+    Some((p, t, built))
+}
+
 pub(super) fn decode_item(b: &[u8]) -> Option<(IVec3, u8, u16)> {
     let (p, k) = decode_coord_tag(b, b"IS01")?;
     let n = u16::from_le_bytes(b.get(17..19)?.try_into().ok()?);

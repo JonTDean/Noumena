@@ -139,6 +139,37 @@ fn hash_pair(a: u64, b: u64) -> u64 {
     xxh3_64(&buf)
 }
 
+pub(crate) fn prepare_diorama_embark(
+    title: &mut TitleState,
+    charter: &mut super::charter::SessionCharter,
+    accepted: Option<&AcceptedWorld>,
+) -> (u64, noumena_server::ClientMessage) {
+    let (seed, config) = accepted.and_then(|a| a.0.as_ref()).map_or_else(
+        || {
+            (
+                crate::menu::actions::seed_from_text(&title.draft.word),
+                title.draft.world_config(),
+            )
+        },
+        |w| (w.seed, w.config.clone()),
+    );
+    let vista = title.active_vista;
+    let vista_pos = vista.map_or_else(|| default_view_anchor(&config), |v| v.pos);
+    charter.origin = super::charter::PlayOrigin::ColonyCharter;
+    charter.focus = super::charter::CharterFocus::SettlersVanguard;
+    charter.control_mode = super::charter::ControlMode::Avatar;
+    charter.rebuild_roster(&title.draft.word);
+    let mut site = super::charter::site::pick_embark_site(seed, &config, 0);
+    site.pos = vista_pos;
+    if let Some(v) = vista {
+        site.kind = v.kind;
+    }
+    charter.embark_site = Some(site);
+    charter.pending_embark = Some(vista_pos);
+    let msg = super::charter::roster::build_embark_message(charter, seed, config);
+    (seed, msg)
+}
+
 pub(crate) fn drive_diorama_camera(
     time: Res<Time>,
     accepted: Res<AcceptedWorld>,

@@ -51,6 +51,7 @@ pub(crate) fn activate_title(
     mut title: ResMut<TitleState>,
     mut charter: ResMut<charter::SessionCharter>,
     mut menu: ResMut<MenuState>,
+    accepted: Option<Res<crate::render::AcceptedWorld>>,
     server: Res<LocalServerHandle>,
 ) {
     let Ok(&action) = actions.get(event.entity) else {
@@ -151,10 +152,14 @@ pub(crate) fn activate_title(
             }
         }
         TitleAction::PlayDiorama => {
+            let (_seed, msg) =
+                diorama::prepare_diorama_embark(&mut title, &mut charter, accepted.as_deref());
+            let _ = server.send(msg);
+            let _ = server.send(ClientMessage::SetSpeed(SimSpeed::X1));
             title.phase = AppPhase::InGame;
             title.view = TitleView::Home;
             menu.page = Page::Closed;
-            menu.notice.clear();
+            menu.notice = "Avatar Mode active — click map to move & act.".into();
         }
         TitleAction::NewVista => {
             title.vista_nonce = title.vista_nonce.wrapping_add(1);

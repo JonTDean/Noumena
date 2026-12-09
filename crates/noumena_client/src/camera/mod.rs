@@ -56,6 +56,11 @@ impl CameraState {
         self.zoom = zoom;
     }
 
+    pub(crate) fn focus_tile(&mut self, pos: IVec3) {
+        self.center = self.clamp_center(pos.xy().as_vec2());
+        self.level = clamp_level(pos.z, self.config.levels);
+    }
+
     pub(crate) fn drift_diorama(&mut self, delta: Vec2) {
         let next = self.center + delta;
         self.center = self.clamp_center(next);

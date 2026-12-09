@@ -8,7 +8,6 @@ use super::ui::{TitleElement, TitleReadout};
 use super::{AppPhase, TitleState, TitleView};
 use crate::LocalServerHandle;
 use crate::menu::actions::seed_from_text;
-use crate::menu::debug::DebugState;
 use crate::menu::pages::world::format_save_entry;
 use crate::menu::{MenuState, Page};
 
@@ -19,6 +18,7 @@ pub(crate) fn install_title_systems(app: &mut App) {
         .init_resource::<super::command::CommandHudState>()
         .init_resource::<super::command::extensions::EventsView>()
         .init_resource::<super::command::extensions::realm::gate::WorldsView>()
+        .init_resource::<super::command::extensions::settlement::SettlementView>()
         .init_resource::<super::command::net::RemoteSession>()
         .add_systems(
             Update,
@@ -31,11 +31,14 @@ pub(crate) fn install_title_systems(app: &mut App) {
                 super::charter::preview::sync_character_preview,
                 super::command::sync::command_hotkeys,
                 super::command::world_input::drive_dual_mode_world,
+                super::command::world_input::handle_world_clicks,
                 super::command::sync::sync_command_huds,
                 super::command::extensions::receive_events_snapshot,
                 super::command::extensions::panel::sync_extension_panel,
                 super::command::extensions::realm::gate::receive_worlds_snapshot,
                 super::command::extensions::realm::gate::sync_gate_panel,
+                super::command::extensions::settlement::receive_settlement_snapshot,
+                super::command::extensions::settlement::sync_settlement_panel,
                 super::diorama::drive_diorama_camera,
             )
                 .chain()
@@ -58,7 +61,6 @@ pub(crate) fn install_title_systems(app: &mut App) {
 pub(crate) fn sync_title_screen(
     mut title: ResMut<TitleState>,
     mut charter: ResMut<SessionCharter>,
-    mut debug: ResMut<DebugState>,
     mut menu: ResMut<MenuState>,
     server: Res<LocalServerHandle>,
     mut elements: Query<(&TitleElement, &mut Node)>,
@@ -77,9 +79,7 @@ pub(crate) fn sync_title_screen(
         if menu.page == Page::Closed {
             title.phase = AppPhase::InGame;
             title.view = TitleView::Home;
-            if let Some(pos) = charter.pending_embark.take() {
-                debug.pending_jump = Some(pos);
-            }
+            let _ = charter.pending_embark.take();
             if let Some(speed) = title.pending_speed.take() {
                 let _ = server.send(ClientMessage::SetSpeed(speed));
             }

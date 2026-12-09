@@ -4,7 +4,7 @@ use crate::pawns::{
     PawnsCatalog,
     state::{
         ActiveJob, PawnRecord,
-        world_objects::{ItemStackRecord, ZoneRecord},
+        world_objects::{BlueprintRecord, ItemStackRecord, ZoneRecord},
     },
 };
 use noumena_mod_sdk::{
@@ -48,7 +48,11 @@ pub const fn structure_tile(cat: &PawnsCatalog, structure: StructureKind) -> u32
         StructureKind::Floor
         | StructureKind::Cot
         | StructureKind::Workbench
-        | StructureKind::Lantern => pack_tile(cat.floor_mat, SHAPE_FLOOR),
+        | StructureKind::Lantern
+        | StructureKind::Track
+        | StructureKind::Chest
+        | StructureKind::Hearth
+        | StructureKind::Door => pack_tile(cat.floor_mat, SHAPE_FLOOR),
         StructureKind::StairUp => pack_tile(cat.wall_mat, SHAPE_STAIRS_UP),
         StructureKind::StairDown => pack_tile(cat.wall_mat, SHAPE_STAIRS_DOWN),
     }
@@ -58,6 +62,7 @@ pub const fn structure_tile(cat: &PawnsCatalog, structure: StructureKind) -> u32
 pub struct JobBatch {
     pub terrain: Vec<(Coord, u32)>,
     pub spawn_items: Vec<ItemStackRecord>,
+    pub spawn_fixtures: Vec<BlueprintRecord>,
     pub despawns: Vec<EntityId>,
 }
 
@@ -79,7 +84,7 @@ pub fn job_goal(pawn: &PawnRecord) -> Option<Coord> {
 }
 
 #[must_use]
-pub fn step_candidates(pos: Coord, goal: Coord) -> [Coord; 4] {
+pub fn step_candidates(pos: Coord, goal: Coord) -> [Coord; 6] {
     let (dx, dy, dz) = (
         (goal.x - pos.x).signum(),
         (goal.y - pos.y).signum(),
@@ -90,6 +95,16 @@ pub fn step_candidates(pos: Coord, goal: Coord) -> [Coord; 4] {
             x: pos.x + dx,
             y: pos.y + dy,
             z: pos.z + dz,
+        },
+        Coord {
+            x: pos.x + dx,
+            y: pos.y + dy,
+            z: pos.z + 1,
+        },
+        Coord {
+            x: pos.x + dx,
+            y: pos.y + dy,
+            z: pos.z - 1,
         },
         Coord {
             x: pos.x + dx,

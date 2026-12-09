@@ -66,9 +66,10 @@ impl BlueprintRecord {
     pub fn new(pos: Coord, structure: StructureKind) -> Self {
         let (needed, work_total) = match structure {
             StructureKind::Wall => (2, 8),
-            StructureKind::Floor => (1, 4),
+            StructureKind::Floor | StructureKind::Track => (1, 4),
             StructureKind::StairUp | StructureKind::StairDown => (2, 6),
-            StructureKind::Cot | StructureKind::Workbench => (3, 10),
+            StructureKind::Cot | StructureKind::Workbench | StructureKind::Hearth => (3, 10),
+            StructureKind::Chest | StructureKind::Door => (2, 6),
             StructureKind::Lantern => (1, 4),
         };
         Self {
@@ -81,6 +82,16 @@ impl BlueprintRecord {
             reserved_by: 0,
             lease_until: 0,
         }
+    }
+
+    #[must_use]
+    pub fn completed(pos: Coord, structure: StructureKind) -> Self {
+        let mut bp = Self::new(pos, structure);
+        bp.delivered = bp.needed;
+        bp.work_done = bp.work_total;
+        bp.reserved_by = u64::MAX;
+        bp.lease_until = u64::MAX;
+        bp
     }
 
     pub fn encode(&self) -> Vec<u8> {

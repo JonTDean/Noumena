@@ -2,6 +2,7 @@
 
 use crate::pawns::{
     PawnsCatalog,
+    jobs::work::structure_tile,
     state::{
         PawnRecord,
         world_objects::{BlueprintRecord, ColonyMetaRecord, DesignationEntry, ZoneRecord},
@@ -10,8 +11,63 @@ use crate::pawns::{
 use noumena_mod_sdk::{
     Coord, EntityId, Host, HostResult,
     abi::Command,
-    schema::{DesignationKind, ItemKind, PawnAction, WorkKind},
+    schema::{DesignationKind, ItemKind, PawnAction, StructureKind, WorkKind},
 };
+
+pub(super) fn place_adjacent(
+    host: &mut dyn Host,
+    cat: &PawnsCatalog,
+    pawn: &mut PawnRecord,
+    structure: StructureKind,
+    target: Coord,
+    blueprints: &mut Vec<(EntityId, BlueprintRecord)>,
+) {
+    let cost = if matches!(structure, StructureKind::Floor | StructureKind::Track) {
+        1
+    } else {
+        2
+    };
+    if pawn.inventory[ItemKind::Stone as usize] >= cost {
+        pawn.inventory[ItemKind::Stone as usize] -= cost;
+        let _ = host.submit(&[Command::Terrain {
+            position: target,
+            tile: structure_tile(cat, structure),
+        }]);
+        if structure.keeps_fixture() && !blueprints.iter().any(|(_, b)| b.pos == target) {
+            spawn_bp(
+                host,
+                cat,
+                BlueprintRecord::completed(target, structure),
+                blueprints,
+            );
+        }
+        pawn.action = PawnAction::Build;
+        pawn.add_xp(WorkKind::Build, 25);
+    } else {
+        spawn_bp(
+            host,
+            cat,
+            BlueprintRecord::new(target, structure),
+            blueprints,
+        );
+    }
+}
+
+fn spawn_bp(
+    host: &mut dyn Host,
+    cat: &PawnsCatalog,
+    bp: BlueprintRecord,
+    blueprints: &mut Vec<(EntityId, BlueprintRecord)>,
+) {
+    let payload = bp.encode();
+    if let Ok(r) = host.submit(&[Command::Spawn {
+        component: cat.blueprint,
+        payload: &payload,
+    }]) && let Some(&id) = r.spawned.first()
+    {
+        blueprints.push((id, bp));
+    }
+}
 
 pub fn apply_hand_craft(pawn: &mut PawnRecord, item: ItemKind) {
     let inv = &mut pawn.inventory;

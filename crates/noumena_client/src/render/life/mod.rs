@@ -1,5 +1,6 @@
 //! Completed snapshots own the visible IDs. Pages remain private until the final one arrives.
 mod draw;
+pub mod icons;
 pub mod pawns;
 pub(crate) mod presentation;
 use super::RenderView;

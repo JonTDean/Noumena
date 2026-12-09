@@ -47,25 +47,33 @@ pub(super) fn apply_fade(
         if transform.translation.z != z {
             transform.translation.z = z;
         }
-        let visible = debug.as_ref().is_none_or(|d| {
-            if slice.offset < 0.5 {
-                d.show_terrain
-            } else if slice.offset < 1.25 {
-                d.show_water
-            } else {
-                d.show_plants || d.show_animals
-            }
-        });
+        let visible = if slice.offset >= 1.65 {
+            true
+        } else {
+            debug.as_ref().is_none_or(|d| {
+                if slice.offset < 0.5 {
+                    d.show_terrain
+                } else if slice.offset < 1.25 {
+                    d.show_water
+                } else {
+                    d.show_plants || d.show_animals
+                }
+            })
+        };
         let alpha = if visible {
             fade_factor_with_limit(depth, limit)
         } else {
             0.0
         };
-        let tint = Color::WHITE.with_alpha(alpha);
+        let base = if (1.65..1.67).contains(&slice.offset) {
+            Color::srgba(0.65, 0.90, 1.0, alpha * 0.72)
+        } else {
+            Color::WHITE.with_alpha(alpha)
+        };
         if let Some(mut material) = materials.get_mut(&handle.0)
-            && material.color != tint
+            && material.color != base
         {
-            material.color = tint;
+            material.color = base;
         }
     }
 }

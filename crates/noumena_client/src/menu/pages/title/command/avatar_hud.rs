@@ -1,10 +1,14 @@
-//! Factorio-style Avatar Mode HUD (10-slot Toolbelt, Craft/Bag drawers, and Avatar Dossier).
+//! Factorio-style Avatar Mode HUD (10-slot picture Toolbelt, Craft/Pack button drawers, Dossier).
 
+use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
+use bevy::ui_widgets::Button;
 
-use super::{AvatarDrawer, CommandAction, TOOLBELT_LABELS, spawn_cmd_btn};
+use super::world_input::drawers::{spawn_avatar_drawers, spawn_avatar_toolbelt, spawn_icon_btn};
+use super::{AvatarDrawer, CommandAction, spawn_cmd_btn};
 use crate::menu::settings::{FontRole, PaletteRgba, ThemeBg, ThemeBorder, ThemeText};
 use crate::menu::widgets::{ButtonVisual, column, row, text_bundle};
+use crate::render::life::icons::IconId;
 
 pub(crate) use super::colony_hud::{
     CommandReadout, DossierPortraitImage, HudPart, RosterChipNode, ToolSlotNode,
@@ -15,10 +19,11 @@ pub(crate) fn spawn_avatar_and_dossier(commands: &mut Commands, p: PaletteRgba) 
     let field_bg = BackgroundColor(PaletteRgba::color(p.surface_field));
     let strong_bd = BorderColor::all(PaletteRgba::color(p.border_strong));
     let subtle_bd = BorderColor::all(PaletteRgba::color(p.border));
-    let accent_btn = ButtonVisual {
+    let accent = ButtonVisual {
         accent: true,
         ..default()
     };
+
     commands
         .spawn((
             Node {
@@ -35,6 +40,7 @@ pub(crate) fn spawn_avatar_and_dossier(commands: &mut Commands, p: PaletteRgba) 
             strong_bd,
             ThemeBg::Hud,
             ThemeBorder::Strong,
+            Hovered::default(),
             GlobalZIndex(3),
             HudPart::Dossier,
         ))
@@ -51,11 +57,15 @@ pub(crate) fn spawn_avatar_and_dossier(commands: &mut Commands, p: PaletteRgba) 
                         border: px(1).all(),
                         ..default()
                     },
+                    Button,
+                    Hovered::default(),
+                    CommandAction::FocusSelected,
                     field_bg,
                     subtle_bd,
                     ThemeBg::Field,
                     ThemeBorder::Subtle,
                 ))
+                .observe(super::activate_command)
                 .with_children(|frame| {
                     frame.spawn((
                         Node {
@@ -65,6 +75,7 @@ pub(crate) fn spawn_avatar_and_dossier(commands: &mut Commands, p: PaletteRgba) 
                         },
                         ImageNode::default(),
                         DossierPortraitImage,
+                        Pickable::IGNORE,
                     ));
                 });
                 top.spawn(column(2)).with_children(|meta| {
@@ -86,14 +97,25 @@ pub(crate) fn spawn_avatar_and_dossier(commands: &mut Commands, p: PaletteRgba) 
                 text_bundle("", 11.0, ThemeText::Muted, FontRole::Mono, p),
                 CommandReadout::DossierSkills,
             ));
-            spawn_cmd_btn(
-                d,
-                "Switch Mode (Tab)",
-                CommandAction::ToggleControlMode,
-                CommandReadout::ModeToggleLabel,
-                accent_btn,
-                p,
-            );
+            d.spawn(row(6)).with_children(|b| {
+                spawn_cmd_btn(
+                    b,
+                    "Switch Mode (Tab)",
+                    CommandAction::ToggleControlMode,
+                    CommandReadout::ModeToggleLabel,
+                    accent,
+                    p,
+                );
+                spawn_icon_btn(
+                    b,
+                    IconId::FocusColony,
+                    "Find",
+                    CommandAction::FocusSelected,
+                    (),
+                    (),
+                    p,
+                );
+            });
         });
 
     commands
@@ -102,8 +124,8 @@ pub(crate) fn spawn_avatar_and_dossier(commands: &mut Commands, p: PaletteRgba) 
                 position_type: PositionType::Absolute,
                 bottom: px(16),
                 left: percent(50),
-                margin: UiRect::left(px(-320)),
-                width: px(640),
+                margin: UiRect::left(px(-370)),
+                width: px(740),
                 padding: px(8).all(),
                 border: px(1).all(),
                 display: Display::None,
@@ -113,6 +135,7 @@ pub(crate) fn spawn_avatar_and_dossier(commands: &mut Commands, p: PaletteRgba) 
             strong_bd,
             ThemeBg::Hud,
             ThemeBorder::Strong,
+            Hovered::default(),
             GlobalZIndex(3),
             HudPart::AvatarBar,
         ))
@@ -123,7 +146,7 @@ pub(crate) fn spawn_avatar_and_dossier(commands: &mut Commands, p: PaletteRgba) 
                     padding: px(8).all(),
                     border: px(1).all(),
                     display: Display::None,
-                    ..default()
+                    ..column(6)
                 },
                 field_bg,
                 subtle_bd,
@@ -131,13 +154,7 @@ pub(crate) fn spawn_avatar_and_dossier(commands: &mut Commands, p: PaletteRgba) 
                 ThemeBorder::Subtle,
                 HudPart::AvatarDrawerBox,
             ))
-            .with_children(|box_el| {
-                box_el.spawn((
-                    text_bundle("", 11.5, ThemeText::Primary, FontRole::Mono, p),
-                    CommandReadout::AvatarDrawerText,
-                ));
-            });
-
+            .with_children(|box_el| spawn_avatar_drawers(box_el, p));
             bar.spawn(Node {
                 width: percent(100),
                 justify_content: JustifyContent::SpaceBetween,
@@ -146,46 +163,33 @@ pub(crate) fn spawn_avatar_and_dossier(commands: &mut Commands, p: PaletteRgba) 
             })
             .with_children(|hdr| {
                 hdr.spawn(text_bundle(
-                    "AVATAR TOOLBELT // KEYS 1-0",
+                    "AVATAR ACTIONS // L-CLICK MOVE+ACT · R-CLICK MOVE",
                     10.5,
                     ThemeText::Accent,
                     FontRole::Mono,
                     p,
                 ));
-                hdr.spawn(row(8)).with_children(|r| {
-                    spawn_cmd_btn(
+                hdr.spawn(row(6)).with_children(|r| {
+                    spawn_icon_btn(
                         r,
+                        IconId::Craft,
                         "Craft [E]",
                         CommandAction::ToggleAvatarDrawer(AvatarDrawer::Craft),
                         (),
-                        default(),
+                        (),
                         p,
                     );
-                    spawn_cmd_btn(
+                    spawn_icon_btn(
                         r,
+                        IconId::Pack,
                         "Pack [I]",
                         CommandAction::ToggleAvatarDrawer(AvatarDrawer::Inventory),
                         (),
-                        default(),
+                        (),
                         p,
                     );
                 });
             });
-
-            bar.spawn(row(4)).with_children(|slots| {
-                for (i, (key, lbl)) in TOOLBELT_LABELS.into_iter().enumerate() {
-                    let caption: &'static str = Box::leak(format!("{key} {lbl}").into_boxed_str());
-                    let (shell, role) = crate::menu::widgets::btn_shell(caption, default(), p);
-                    slots
-                        .spawn((shell, CommandAction::SelectTool(i), ToolSlotNode(i)))
-                        .observe(super::activate_command)
-                        .with_children(|b| {
-                            b.spawn((
-                                text_bundle(caption, 11.5, role, FontRole::Mono, p),
-                                Pickable::IGNORE,
-                            ));
-                        });
-                }
-            });
+            spawn_avatar_toolbelt(bar, p);
         });
 }

@@ -12,7 +12,7 @@ use crate::render::{
 use bevy::asset::RenderAssetUsages;
 use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
-use decode::{decode_coord_tag, decode_item, decode_meta, decode_pawn, decode_zone};
+use decode::{decode_blueprint, decode_item, decode_meta, decode_pawn, decode_zone};
 use noumena_mod_sdk::schema::{Facing, PawnAction};
 use noumena_server::ServerMessage;
 use std::collections::HashMap;
@@ -40,7 +40,7 @@ pub struct PawnView {
 pub struct ColonyView {
     pub tick: u64,
     pub pawns: Vec<PawnView>,
-    pub blueprints: Vec<(u64, IVec3, u8)>,
+    pub blueprints: Vec<(u64, IVec3, u8, bool)>,
     pub items: Vec<(u64, IVec3, u8, u16)>,
     pub zones: Vec<(IVec3, IVec3, u8)>,
     pub avatar_mode: bool,
@@ -49,7 +49,7 @@ pub struct ColonyView {
 }
 
 #[derive(Resource, Default)]
-pub(crate) struct DrawnPawns(HashMap<i32, (Entity, Handle<Mesh>)>);
+pub(crate) struct DrawnPawns(HashMap<i32, (Entity, Handle<Mesh>, Handle<ColorMaterial>)>);
 
 pub(crate) fn receive_colony_snapshot(
     messages: Res<ServerMessages>,
@@ -80,7 +80,9 @@ pub(crate) fn receive_colony_snapshot(
                 colony.blueprints = snap
                     .blueprints
                     .iter()
-                    .filter_map(|(id, b)| decode_coord_tag(b, b"BP01").map(|(p, t)| (*id, p, t)))
+                    .filter_map(|(id, b)| {
+                        decode_blueprint(b).map(|(p, t, built)| (*id, p, t, built))
+                    })
                     .collect();
                 colony.items = snap
                     .items
@@ -118,6 +120,7 @@ pub(crate) fn draw_pawns(
     mut atlas: Option<ResMut<CharacterAtlasCache>>,
     mut images: Option<ResMut<Assets<Image>>>,
     mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<ColorMaterial>>,
     mut drawn: ResMut<DrawnPawns>,
 ) {
     let (Some(atlas), Some(images)) = (atlas.as_deref_mut(), images.as_deref_mut()) else {
@@ -143,9 +146,10 @@ pub(crate) fn draw_pawns(
         .filter(|lvl| !by_level.contains_key(lvl))
         .collect();
     for lvl in stale {
-        if let Some((ent, mesh)) = drawn.0.remove(&lvl) {
+        if let Some((ent, mesh, mat)) = drawn.0.remove(&lvl) {
             commands.entity(ent).despawn();
             meshes.remove(mesh.id());
+            materials.remove(mat.id());
         }
     }
     for (level, list) in by_level {
@@ -175,21 +179,25 @@ pub(crate) fn draw_pawns(
         mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, uvs);
         mesh.insert_indices(Indices::U32(idx));
         let handle = meshes.add(mesh);
-        if let Some((ent, old)) = drawn.0.get_mut(&level) {
+        if let Some((ent, old, _)) = drawn.0.get_mut(&level) {
             meshes.remove(old.id());
             *old = handle.clone();
             commands.entity(*ent).insert(Mesh2d(handle));
         } else {
-            let offset = 1.7;
+            let offset = 1.8;
+            let mat = materials.add(ColorMaterial {
+                texture: Some(atlas.atlas.clone()),
+                ..default()
+            });
             let ent = commands
                 .spawn((
                     SliceLayer { level, offset },
                     Transform::from_xyz(0.0, 0.0, offset),
                     Mesh2d(handle.clone()),
-                    MeshMaterial2d(atlas.material.clone()),
+                    MeshMaterial2d(mat.clone()),
                 ))
                 .id();
-            drawn.0.insert(level, (ent, handle));
+            drawn.0.insert(level, (ent, handle, mat));
         }
     }
 }
