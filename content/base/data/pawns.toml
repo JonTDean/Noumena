@@ -1,0 +1,51 @@
+[[definitions]]
+id = "noumena.base:pawn"
+kind = "component"
+schema = { kind = "opaque", version = 1, max_bytes = 2048 }
+
+[[definitions]]
+id = "noumena.base:pawn_appearance"
+kind = "component"
+schema = { kind = "opaque", version = 1, max_bytes = 4096 }
+
+[[definitions]]
+id = "noumena.base:item_stack"
+kind = "component"
+schema = { kind = "opaque", version = 1, max_bytes = 256 }
+
+[[definitions]]
+id = "noumena.base:blueprint"
+kind = "component"
+schema = { kind = "opaque", version = 1, max_bytes = 256 }
+
+[[definitions]]
+id = "noumena.base:zone"
+kind = "component"
+schema = { kind = "opaque", version = 1, max_bytes = 256 }
+
+[[definitions]]
+id = "noumena.base:job_board"
+kind = "component"
+schema = { kind = "opaque", version = 1, max_bytes = 65536 }
+
+[[definitions]]
+id = "noumena.base:colony_meta"
+kind = "component"
+schema = { kind = "opaque", version = 1, max_bytes = 4096 }
+
+[[definitions]]
+id = "noumena.base:player_command"
+kind = "event"
+
+[[definitions]]
+id = "noumena.base:job_event"
+kind = "event"
+
+[[definitions]]
+id = "noumena.base:hero_ability"
+kind = "event"
+
+[[definitions]]
+id = "noumena.base:colonist_appearance"
+kind = "appearance"
+asset = "assets/colonist.toml"

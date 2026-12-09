@@ -11,17 +11,26 @@ fn base() -> PathBuf {
 fn base_package_preserves_v02_materials_and_ecology_defaults() {
     let set = PackageSet::load(&[base()]).unwrap();
     assert_eq!(set.package_order(), ["noumena.base"]);
-    assert_eq!(
-        set.systems(),
-        ["noumena.base:plants", "noumena.base:animals"]
-    );
-    assert_eq!(
-        set.system("noumena.base:plants").unwrap().phase,
-        Phase::Plants
-    );
-    assert_eq!(
-        set.system("noumena.base:animals").unwrap().phase,
-        Phase::Animals
+    let expected_sys = [
+        ("noumena.base:plants", Phase::Plants),
+        ("noumena.base:animals", Phase::Animals),
+        ("noumena.base:pawns", Phase::Pawns),
+        ("noumena.base:jobs", Phase::Pawns),
+        ("noumena.base:settlement", Phase::Settlement),
+        ("noumena.base:events", Phase::Events),
+        ("noumena.base:worlds", Phase::Worlds),
+        ("noumena.base:factions", Phase::Factions),
+    ];
+    assert_eq!(set.systems(), expected_sys.map(|(id, _)| id.to_owned()));
+    for (id, phase) in expected_sys {
+        assert_eq!(set.system(id).unwrap().phase, phase);
+    }
+    assert!(set.registry().ui_extensions().count() >= 2);
+    assert!(
+        set.appearance_catalog()
+            .unwrap()
+            .values()
+            .any(|a| a.character.is_some())
     );
     let registry = set.registry();
     let expected = [

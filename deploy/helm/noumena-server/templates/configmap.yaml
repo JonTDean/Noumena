@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "noumena-server.fullname" . }}-config
+data:
+  NOUMENA_SEED: {{ .Values.server.seed | quote }}
+  NOUMENA_TPS: {{ .Values.server.tps | quote }}
+  NOUMENA_MAX_PLAYERS: {{ .Values.server.maxPlayers | quote }}
+  NOUMENA_COOP: {{ .Values.server.coop | quote }}
+  NOUMENA_SOURCE_URL: {{ .Values.server.sourceUrl | quote }}
+  NOUMENA_LISTEN_ADDR: {{ printf "0.0.0.0:%v" .Values.server.listenPort | quote }}
+  NOUMENA_HEALTH_ADDR: {{ printf "0.0.0.0:%v" .Values.server.healthPort | quote }}

@@ -1,0 +1,12 @@
+[
+  {
+    "scenario": "pawns-1k",
+    "ticks": 512,
+    "elapsed_ms": 908.001269,
+    "ticks_per_second": 563.8758639223884,
+    "details": {
+      "final_tick": 545,
+      "pawns": 1000
+    }
+  }
+]

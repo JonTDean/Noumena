@@ -19,6 +19,13 @@ use noumena_client::render::RenderPlugin;
 use noumena_client::{ClientMode, ServerMessages, build_client_app};
 use noumena_server::{ServerConfig, ServerMessage};
 
+#[path = "menu/new_game_command.rs"]
+mod new_game_command;
+#[path = "menu/settings_debug.rs"]
+mod settings_debug;
+#[path = "menu/title_flows.rs"]
+mod title_flows;
+
 fn setup() -> App {
     let config = ServerConfig {
         world: noumena_world::WorldConfig {

@@ -1,0 +1,15 @@
+[
+  {
+    "scenario": "v1-minspec",
+    "ticks": 256,
+    "elapsed_ms": 223.32093,
+    "ticks_per_second": 1146.332320933824,
+    "details": {
+      "bg_worlds": 2,
+      "events": 50,
+      "pawns": 500,
+      "raiders": 40,
+      "warm_load_ms": 4
+    }
+  }
+]

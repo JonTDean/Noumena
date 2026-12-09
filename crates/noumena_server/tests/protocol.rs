@@ -189,6 +189,8 @@ fn viewing_a_neighbour_does_not_change_liquid_wakeup() {
     assert_eq!(awake(&unseen), awake(&viewed));
 }
 
+#[path = "scenarios/command/debug.rs"]
+mod debug;
 #[path = "scenarios/stream_budget.rs"]
 mod stream_budget;
 

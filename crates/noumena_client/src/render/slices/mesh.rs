@@ -59,6 +59,15 @@ impl TerrainHeights {
     }
 
     pub(super) fn mesh(&self, tiles: &[Tile], colors: &[[u8; 3]]) -> Option<Mesh> {
+        self.mesh_shaded(tiles, colors, true)
+    }
+
+    pub(super) fn mesh_shaded(
+        &self,
+        tiles: &[Tile],
+        colors: &[[u8; 3]],
+        hillshade_on: bool,
+    ) -> Option<Mesh> {
         let mut mesh = Geometry::default();
         for (index, tile) in tiles.iter().enumerate() {
             if tile.shape() == Shape::Open {
@@ -70,6 +79,7 @@ impl TerrainHeights {
                 (index / SIDE) as f32,
                 base,
                 self.neighbourhood(index),
+                hillshade_on,
             );
         }
         mesh.finish()
@@ -105,9 +115,24 @@ pub(in crate::render) struct Geometry {
 }
 
 impl Geometry {
-    fn terrain_tile(&mut self, x: f32, y: f32, base: [u8; 3], heights: [[Option<i32>; 3]; 3]) {
-        let shade = hillshade(heights);
-        let edges = drop_edges(heights);
+    fn terrain_tile(
+        &mut self,
+        x: f32,
+        y: f32,
+        base: [u8; 3],
+        heights: [[Option<i32>; 3]; 3],
+        hillshade_on: bool,
+    ) {
+        let shade = if hillshade_on {
+            hillshade(heights)
+        } else {
+            1.0
+        };
+        let edges = if hillshade_on {
+            drop_edges(heights)
+        } else {
+            [false; 4]
+        };
         let [north, east, south, west] = edges.map(|edge| f32::from(u8::from(edge)) * EDGE_WIDTH);
         let right = x + 1.0;
         let bottom = y + 1.0;

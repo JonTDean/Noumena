@@ -42,16 +42,17 @@ fn load_all(path: &Path) -> Result<(), SaveError> {
 fn newer_version_refused() {
     let dir = tempfile::tempdir().unwrap();
     let (path, mut bytes) = saved(dir.path());
-    bytes[8..12].copy_from_slice(&4u32.to_le_bytes());
+    let newer = SAVE_FORMAT_VERSION + 1;
+    bytes[8..12].copy_from_slice(&newer.to_le_bytes());
     fs::write(&path, &bytes).unwrap();
     let error = SaveReader::open(&path).expect_err("a newer save is refused");
     assert!(
         matches!(
             error,
             SaveError::UnsupportedVersion {
-                found: 4,
-                supported: 3
-            }
+                found,
+                supported: SAVE_FORMAT_VERSION
+            } if found == newer
         ),
         "{error:?}"
     );

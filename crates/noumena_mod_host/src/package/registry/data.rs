@@ -1,4 +1,6 @@
 pub(in crate::package) mod appearance;
+pub(in crate::package) mod character_schema;
+pub(in crate::package) mod ui_schema;
 use crate::package::{
     Package, PackageError,
     manifest::{identifier, stable_name},
@@ -7,6 +9,7 @@ use noumena_mod_sdk::abi::MAX_CALL_BYTES;
 use noumena_mod_sdk::schema::{Profile, Schema, SchemaKind};
 use serde::Deserialize;
 use std::collections::BTreeMap;
+use ui_schema::UiExtensionDef;
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -44,6 +47,9 @@ pub(super) enum DeclaredKind {
         profile: ProfileData,
     },
     Event,
+    UiExtension {
+        extension: UiExtensionDef,
+    },
 }
 
 /// A material's static properties. The world assigns its own packed terrain index.
@@ -160,6 +166,7 @@ fn validate(record: &Record, package: &Package) -> Result<(), PackageError> {
         {
             Some("invalid profile or parameter name")
         }
+        DeclaredKind::UiExtension { extension } => extension.validate(),
         _ => None,
     };
     problem.map_or(Ok(()), |reason| Err(invalid(&record.id, reason)))

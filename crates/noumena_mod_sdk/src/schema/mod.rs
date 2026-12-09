@@ -2,6 +2,13 @@ mod presentation;
 pub use presentation::*;
 mod ecology;
 pub use ecology::*;
+mod core;
+pub use core::events::*;
+pub use core::pawns::*;
+pub use core::{events, pawns};
+pub mod realm;
+pub use realm::{factions, worlds};
+pub mod settlement;
 
 use crate::{ComponentId, SpeciesId};
 

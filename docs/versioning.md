@@ -8,7 +8,7 @@ where it matters.
 | Game | SemVer (`0.1.3`) | `[workspace.package].version` in `Cargo.toml` | v0.0 | Tagging and releasing |
 | Mod API | SemVer, as a WIT package version (`noumena:api@0.1.0`) | the WIT package in `noumena_mod_sdk` | v0.3 | Loading a mod: its declared API range must include the game's |
 | Save format | Integer (`SAVE_FORMAT_VERSION`) | `noumena_save` | v0.1 | Loading a save: older versions migrate, newer ones are refused clearly |
-| Network protocol | Integer (`PROTOCOL_VERSION`) | `noumena_net` | v0.6 | Connecting: client and server must support each other's version |
+| Network protocol | Integer (`PROTOCOL_VERSION`) | `noumena_net` | v0.7 | Connecting: client and server must support each other's version |
 
 ## Game version
 

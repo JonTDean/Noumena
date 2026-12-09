@@ -1,5 +1,6 @@
 //! `noumena-client`: opens the game window and runs a local server in-process.
 
+use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -7,7 +8,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use clap::Parser;
 use noumena_client::camera::ViewBenchmark;
 use noumena_client::menu::actions::seed_from_text;
-use noumena_client::{WindowedOptions, build_windowed_app};
+use noumena_client::{RemoteSession, WindowedOptions, build_windowed_app};
 use noumena_server::ServerConfig;
 
 #[derive(Parser)]
@@ -31,6 +32,12 @@ struct Cli {
     /// Save a screenshot of the warmed benchmark view before measuring.
     #[arg(long, requires = "bench_view", value_name = "PNG")]
     bench_screenshot: Option<PathBuf>,
+    /// Connect to a remote v0.6 multiplayer server at host:port.
+    #[arg(long, value_name = "ADDR")]
+    connect: Option<SocketAddr>,
+    /// Player name advertised during multiplayer handshake.
+    #[arg(long, default_value = "Founder")]
+    player: String,
     /// Developer tool: open a 3 × 3 shaft at x,y,z and one level down.
     #[cfg(feature = "dev")]
     #[arg(long, value_parser = parse_breach, conflicts_with = "bench_view", value_name = "X,Y,Z")]
@@ -43,12 +50,20 @@ fn main() -> ExitCode {
         eprintln!("noumena-client: the benchmark result and screenshot need different paths.");
         return ExitCode::FAILURE;
     }
+    let smart_bypass = cli.load.is_some()
+        || cli.seed.is_some()
+        || cli.bench_view.is_some()
+        || cli.connect.is_some();
     let seed = match cli.seed {
         Some(seed) => seed_from_text(&seed),
         None if cli.bench_view.is_some() => seed_from_text("noumena"),
-        None => SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |d| d.as_secs()),
+        None => {
+            let now = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map_or(0, |d| d.as_nanos() as u64);
+            let entropy = format!("{now}:{}", std::process::id());
+            seed_from_text(&entropy)
+        }
     };
     let options = WindowedOptions {
         benchmark: cli.bench_view.map(|seconds| ViewBenchmark {
@@ -56,6 +71,7 @@ fn main() -> ExitCode {
             output: cli.bench_out,
             screenshot: cli.bench_screenshot,
         }),
+        start_on_title: !smart_bypass,
         #[cfg(feature = "dev")]
         breach: cli.breach,
     };
@@ -63,9 +79,19 @@ fn main() -> ExitCode {
         mod_paths: cli.mod_paths,
         startup_save: cli.load,
         seed,
+        allow_debug_commands: true,
         ..ServerConfig::default()
     };
-    let result = build_windowed_app(server, options).run();
+    let mut app = build_windowed_app(server, options);
+    if let Some(addr) = cli.connect {
+        let mut remote = RemoteSession::default();
+        if let Err(err) = remote.connect(addr, cli.player, None) {
+            eprintln!("noumena-client: {err}");
+            return ExitCode::FAILURE;
+        }
+        app.insert_resource(remote);
+    }
+    let result = app.run();
     match result {
         bevy::app::AppExit::Success => ExitCode::SUCCESS,
         bevy::app::AppExit::Error(code) => ExitCode::from(code.get()),

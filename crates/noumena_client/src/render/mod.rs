@@ -1,10 +1,12 @@
 //! View-scoped terrain and liquid rendering.
 
+pub mod character;
 pub mod fade;
 pub(crate) mod life;
 pub use life::LifeBatch;
 pub mod shade;
 pub mod slices;
+pub use life::icons::{IconCatalog, IconCategory, IconId, IconMeta, IconSlot};
 
 use bevy::prelude::*;
 use noumena_world::{CHUNK_SIZE_XY, CHUNK_SIZE_Z, ChunkCoord, WorldConfig};
@@ -60,9 +62,11 @@ impl Plugin for ReceiptPlugin {
         app.init_resource::<ServerMessages>()
             .init_resource::<crate::ClientModStatus>()
             .init_resource::<life::presentation::ClientMods>()
+            .init_resource::<life::pawns::ColonyView>()
             .add_systems(
                 Update,
-                receive_slices
+                (receive_slices, life::pawns::receive_colony_snapshot)
+                    .chain()
                     .after(LocalServerDrain)
                     .in_set(LocalServerPoll)
                     .in_set(RenderReceipt),
@@ -86,13 +90,25 @@ impl Plugin for RenderPlugin {
             .init_resource::<AcceptedWorld>()
             .init_resource::<life::LifeStore>()
             .init_resource::<life::DrawnLife>()
+            .init_resource::<life::pawns::DrawnPawns>()
+            .init_resource::<life::icons::world::DrawnWorldObjects>()
             .init_resource::<SliceStore>()
             .init_resource::<RenderedSlices>()
             .init_resource::<Assets<Mesh>>()
             .init_resource::<Assets<ColorMaterial>>()
+            .add_plugins(character::CharacterRigPlugin)
+            .add_systems(Startup, life::icons::init_icon_catalog)
             .add_systems(
                 Update,
-                (evict_slices, spawn_or_update, life::draw, apply_fade)
+                (
+                    evict_slices,
+                    spawn_or_update,
+                    life::draw,
+                    life::icons::sync_icon_slots,
+                    life::icons::world::draw_world_objects,
+                    life::pawns::draw_pawns,
+                    apply_fade,
+                )
                     .chain()
                     .after(RenderReceipt)
                     .in_set(RenderUpdate),

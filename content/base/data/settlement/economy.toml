@@ -1,0 +1,17 @@
+# Base game v0.5 Living Settlements — Goods, Recipes, Power, Factories & Transit definitions.
+
+[[definitions]]
+id = "noumena.base:settlement_economy"
+kind = "component"
+schema = { kind = "opaque", version = 1, max_bytes = 65536 }
+
+[[definitions]]
+id = "noumena.base:settlement_economy_panel"
+kind = "ui-extension"
+[definitions.extension]
+surface = "panel"
+title = "Industry & Transit"
+[[definitions.extension.controls]]
+id = "inspect_economy"
+label = "Economy Ledger"
+action_code = 22

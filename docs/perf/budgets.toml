@@ -74,3 +74,45 @@ min_ticks = 100000
 
 # v0.3 mod acceptance compares paired colonies and actual guest transfers.
 # tools/perf/scripts/mod_budget.py checks the raw evidence and the 20% / 50 µs limits.
+
+# v0.4 pawns and work gate: 1,000 working pawns alongside v0.2 ecology at 3x speed (180 TPS).
+[[budget]]
+version = "0.4"
+scenario = "pawns-1k"
+min_ticks_per_second = 180.0
+
+# v0.5 living-settlements gate: 1,000 pawns, 250 households, 500 rooms, 100 workshops, 50 machines, 30 vehicles/trains, 10k lots, 20k edges (>= 180 TPS median).
+[[budget]]
+version = "0.5"
+scenario = "living-settlement-1k"
+min_ticks_per_second = 180.0
+
+# v0.6 events and emergence gate (shifted from legacy v0.5): 200 concurrent events on a v0.4 colony (>= 180 TPS).
+[[budget]]
+version = "0.6"
+scenario = "events-200"
+min_ticks_per_second = 180.0
+
+# v0.7 multiplayer gate (shifted from legacy v0.6): 8 clients + colony/events (>= 120 TPS, <= 256 kbit/s/client).
+[[budget]]
+version = "0.7"
+scenario = "multiplayer-8"
+min_ticks_per_second = 120.0
+
+# v0.8 many-worlds gate (shifted from legacy v0.7): focused world + 4 active background worlds (>= 180 TPS, bg <= 25%, warm load <= 5 s).
+[[budget]]
+version = "0.8"
+scenario = "worlds-background"
+min_ticks_per_second = 180.0
+
+# v0.9 factions & conflict gate: 100 active raiders engaging a 1,000-pawn colony (>= 60 TPS = 1x game speed).
+[[budget]]
+version = "0.9"
+scenario = "raid-100"
+min_ticks_per_second = 60.0
+
+# v0.10 stabilisation gate: combined v1.0 workload (pawns + events + background worlds + raid + Save v8) >= 60 TPS.
+[[budget]]
+version = "0.10"
+scenario = "v1-minspec"
+min_ticks_per_second = 60.0

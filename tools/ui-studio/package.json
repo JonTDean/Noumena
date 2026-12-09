@@ -1,0 +1,17 @@
+{
+  "name": "noumena-ui-studio",
+  "version": "0.3.0",
+  "private": true,
+  "type": "module",
+  "description": "HTML/TypeScript/CSS design studio and token exporter for Noumena's native Bevy UI",
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc --noEmit",
+    "export-tokens": "node scripts/export-tokens.mjs",
+    "build": "tsc --noEmit && vite build"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.3",
+    "vite": "^6.2.0"
+  }
+}

@@ -1,0 +1,6 @@
+apiVersion: v2
+name: noumena-server
+description: Self-hosted Noumena multiplayer dedicated server (v0.6+)
+type: application
+version: 0.6.0
+appVersion: "0.6.0"

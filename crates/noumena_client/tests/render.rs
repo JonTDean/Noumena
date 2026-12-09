@@ -105,3 +105,10 @@ mod life;
 mod creature;
 #[path = "render/draw/returning.rs"]
 mod returning;
+
+pub(crate) fn meadow_grass_ids() -> (u32, u32) {
+    let base = noumena_sim::base_packages(&[]).unwrap();
+    let reg = base.registry();
+    let sid = noumena_mod_sdk::SpeciesId(reg.id("noumena.base:meadow_grass").unwrap());
+    reg.presentation_ids(sid).unwrap()
+}

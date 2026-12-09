@@ -25,6 +25,7 @@ pub(in crate::render) struct PresentationInput<'w> {
     status: ResMut<'w, ClientModStatus>,
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(in crate::render) fn draw(
     mut commands: Commands,
     view: Res<RenderView>,
@@ -33,9 +34,20 @@ pub(in crate::render) fn draw(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<ColorMaterial>>,
     mut presentation: PresentationInput,
+    debug: Option<Res<crate::menu::debug::DebugState>>,
+    mut last_filter: Local<(bool, bool, bool)>,
 ) {
     if view.is_changed() {
         store.evict(*view);
+    }
+    let filter = debug.as_ref().map_or((true, true, true), |d| {
+        (d.show_plants, d.show_animals, d.show_mod_draws)
+    });
+    if *last_filter != filter {
+        if *last_filter != (false, false, false) {
+            store.redraw();
+        }
+        *last_filter = filter;
     }
     let input = pointer_input(presentation.buttons.as_deref());
     if !input.is_empty()
@@ -59,12 +71,26 @@ pub(in crate::render) fn draw(
             continue;
         };
         let mut notice = String::new();
-        let (geometry, batch) =
-            catalog.geometry(key, store.ticks[&key], population, &input, &mut notice);
+        let (geometry, batch) = catalog.geometry_filtered(
+            key,
+            store.ticks[&key],
+            population,
+            &input,
+            filter,
+            &mut notice,
+        );
         if !notice.is_empty() {
             presentation.status.0 = notice;
         }
-        let mesh = meshes.add(geometry.finish().expect("occupied level has geometry"));
+        let Some(built) = geometry.finish() else {
+            if let Some((entity, mesh, material)) = layer {
+                commands.entity(entity).despawn();
+                meshes.remove(mesh.id());
+                materials.remove(material.id());
+            }
+            continue;
+        };
+        let mesh = meshes.add(built);
         let (entity, material) = if let Some((entity, old, material)) = layer {
             meshes.remove(old.id());
             (entity, material)

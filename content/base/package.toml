@@ -1,10 +1,20 @@
 id = "noumena.base"
 name = "Noumena base game"
 license = "CC-BY-SA-4.0"
-version = "0.3.0"
-api = { major = 0, minor = 1 }
-data = ["data/materials.toml", "data/ecology.toml"]
-assets = ["assets/meadow_grass.toml", "assets/meadow_grazer.toml"]
+version = "0.10.0"
+api = { major = 1, minor = 0 }
+data = [
+  "data/materials.toml",
+  "data/ecology.toml",
+  "data/pawns.toml",
+  "data/events.toml",
+  "data/worlds.toml",
+  "data/factions.toml",
+  "data/settlement/people.toml",
+  "data/settlement/places.toml",
+  "data/settlement/economy.toml",
+]
+assets = ["assets/meadow_grass.toml", "assets/meadow_grazer.toml", "assets/colonist.toml"]
 
 [[systems]]
 id = "noumena.base:plants"
@@ -13,3 +23,28 @@ phase = "plants"
 [[systems]]
 id = "noumena.base:animals"
 phase = "animals"
+
+[[systems]]
+id = "noumena.base:pawns"
+phase = "pawns"
+
+[[systems]]
+id = "noumena.base:jobs"
+phase = "pawns"
+after = ["noumena.base:pawns"]
+
+[[systems]]
+id = "noumena.base:settlement"
+phase = "settlement"
+
+[[systems]]
+id = "noumena.base:events"
+phase = "events"
+
+[[systems]]
+id = "noumena.base:worlds"
+phase = "worlds"
+
+[[systems]]
+id = "noumena.base:factions"
+phase = "factions"

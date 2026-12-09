@@ -1,16 +1,28 @@
-//! Seed parsing and save locations shared by the menu and CLI.
+//! Seed parsing, save locations, and core navigation/world button handlers.
 
+use std::fs;
 use std::path::PathBuf;
 
+use bevy::prelude::*;
+use bevy::text::EditableText;
+use bevy::ui_widgets::Activate;
 use directories::ProjectDirs;
+use noumena_server::ClientMessage;
+use noumena_sim::SimSpeed;
+use noumena_world::WorldConfig;
 use xxhash_rust::xxh3::xxh3_64;
+
+use super::debug::DebugState;
+use super::{MenuState, Page, Pending, SettingsTab};
+use crate::LocalServerHandle;
+use crate::render::AcceptedWorld;
 
 pub fn seed_from_text(text: &str) -> u64 {
     let text = text.trim();
     text.parse().unwrap_or_else(|_| xxh3_64(text.as_bytes()))
 }
 
-pub(super) fn saves_dir() -> Result<PathBuf, String> {
+pub(crate) fn saves_dir() -> Result<PathBuf, String> {
     ProjectDirs::from("org", "Noumena", "noumena")
         .map(|dirs| dirs.data_dir().join("saves"))
         .ok_or_else(|| "The operating system did not provide a user data directory.".into())
@@ -33,21 +45,14 @@ pub fn save_path(name: &str) -> Result<PathBuf, String> {
     Ok(saves_dir()?.join(format!("{stem}.nsave")))
 }
 
-use std::fs;
-
-use bevy::prelude::*;
-use bevy::text::EditableText;
-use bevy::ui_widgets::Activate;
-use noumena_server::ClientMessage;
-use noumena_world::WorldConfig;
-
-use super::{MenuState, Page, Pending};
-use crate::LocalServerHandle;
-use crate::render::AcceptedWorld;
-
 #[derive(Component, Clone, Copy)]
-pub(super) enum Action {
+pub(crate) enum Action {
     Toggle,
+    OpenWorld,
+    OpenMods,
+    OpenSettings,
+    SetSpeed(SimSpeed),
+    LevelDelta(i32),
     New,
     Save,
     Browse,
@@ -59,26 +64,50 @@ pub(super) enum Action {
 }
 
 #[derive(Component, PartialEq, Eq)]
-pub(super) enum Field {
+pub(crate) enum Field {
     Seed,
     Filename,
+    TitleSeed,
 }
 
-pub(super) fn activate(
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn activate(
     event: On<Activate>,
     actions: Query<&Action>,
     fields: Query<(&Field, &EditableText)>,
     accepted: Res<AcceptedWorld>,
     server: Res<LocalServerHandle>,
     mut menu: ResMut<MenuState>,
+    mut debug: ResMut<DebugState>,
     mut exit: MessageWriter<AppExit>,
 ) {
-    let Ok(action) = actions.get(event.entity) else {
+    let Ok(&action) = actions.get(event.entity) else {
         return;
     };
     let operation = match action {
         Action::Toggle => {
             menu.toggle();
+            return;
+        }
+        Action::OpenWorld => {
+            menu.page = Page::Main;
+            return;
+        }
+        Action::OpenMods => {
+            menu.page = Page::Mods;
+            return;
+        }
+        Action::OpenSettings => {
+            menu.page = Page::Settings;
+            menu.settings_tab = SettingsTab::Display;
+            return;
+        }
+        Action::SetSpeed(speed) => {
+            let _ = server.send(ClientMessage::SetSpeed(speed));
+            return;
+        }
+        Action::LevelDelta(delta) => {
+            debug.pending_level_delta = debug.pending_level_delta.saturating_add(delta);
             return;
         }
         Action::Quit => {
@@ -91,7 +120,7 @@ pub(super) fn activate(
         }
         _ if menu.pending.is_some() => return,
         Action::Browse => {
-            match list_saves() {
+            match saves_dir().and_then(|dir| super::pages::world::list_saves(&dir)) {
                 Ok(files) => {
                     menu.page = Page::Load;
                     menu.selected = 0;
@@ -133,7 +162,7 @@ pub(super) fn activate(
             save_path(&name).and_then(|path| {
                 if let Some(dir) = path.parent() {
                     fs::create_dir_all(dir)
-                        .map_err(|error| format!("Could not create the save directory. {error}"))?;
+                        .map_err(|e| format!("Could not create the save directory. {e}"))?;
                 }
                 Ok((Pending::Save, ClientMessage::Save(path), "Saving world..."))
             })
@@ -143,7 +172,7 @@ pub(super) fn activate(
                 menu.notice = "No saves found. Save a world first.".into();
                 return;
             };
-            if !fs::symlink_metadata(&path).is_ok_and(|metadata| metadata.is_file()) {
+            if !fs::symlink_metadata(&path).is_ok_and(|meta| meta.is_file()) {
                 menu.notice = "That save is unavailable. Reopen Load to refresh the list.".into();
                 return;
             }
@@ -178,31 +207,4 @@ fn field_value(fields: &Query<(&Field, &EditableText)>, kind: Field) -> String {
         .iter()
         .find_map(|(field, text)| (*field == kind).then(|| text.value().to_string()))
         .unwrap_or_default()
-}
-
-fn list_saves() -> Result<Vec<PathBuf>, String> {
-    let directory = saves_dir()?;
-    let entries = match fs::read_dir(&directory) {
-        Ok(entries) => entries,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(error) => {
-            return Err(format!(
-                "Could not list saves in {}. {error}",
-                directory.display()
-            ));
-        }
-    };
-    let mut saves = Vec::new();
-    for entry in entries {
-        let entry = entry.map_err(|error| format!("Could not read a save entry. {error}"))?;
-        let kind = entry
-            .file_type()
-            .map_err(|error| format!("Could not inspect a save entry. {error}"))?;
-        let path = entry.path();
-        if kind.is_file() && path.extension().is_some_and(|ext| ext == "nsave") {
-            saves.push(path);
-        }
-    }
-    saves.sort();
-    Ok(saves)
 }

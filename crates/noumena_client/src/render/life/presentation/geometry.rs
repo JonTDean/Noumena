@@ -9,6 +9,7 @@ use noumena_world::CHUNK_SIZE_XY;
 use std::collections::BTreeMap;
 
 impl Presentation {
+    #[cfg(test)]
     pub(in crate::render::life) fn geometry(
         &self,
         key: Key,
@@ -17,8 +18,21 @@ impl Presentation {
         input: &[InputEvent],
         notice: &mut String,
     ) -> (Geometry, LifeBatch) {
+        self.geometry_filtered(key, tick, population, input, (true, true, true), notice)
+    }
+
+    pub(in crate::render::life) fn geometry_filtered(
+        &self,
+        key: Key,
+        tick: u64,
+        population: &Population,
+        input: &[InputEvent],
+        filter: (bool, bool, bool),
+        notice: &mut String,
+    ) -> (Geometry, LifeBatch) {
+        let (show_plants, show_animals, show_mod_draws) = filter;
         let mut overrides = BTreeMap::new();
-        if !self.rules.is_empty() {
+        if show_mod_draws && !self.rules.is_empty() {
             let mut pages: BTreeMap<u32, Vec<&Inhabitant>> = BTreeMap::new();
             for occupant in population.values() {
                 pages
@@ -37,6 +51,9 @@ impl Presentation {
         };
         let origin = key.0.origin();
         for animals in [false, true] {
+            if (!animals && !show_plants) || (animals && !show_animals) {
+                continue;
+            }
             for record in population
                 .values()
                 .map(|o| &o.record)

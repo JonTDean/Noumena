@@ -1,5 +1,13 @@
 //! Messages shared by the embedded server and its client.
 
+pub mod colony;
+pub use colony::{
+    ColonySnapshot, EventsSnapshot, FactionsSnapshot, MultiClientHub, SettlementSnapshot,
+    UiExtensionDescriptor, WorldsSnapshot, add_multiplayer, attach_cli_multiplayer, embark_world,
+    inject_event_command, inject_faction_command, inject_player_command, inject_settlement_command,
+    inject_world_command, project_colony, project_events, project_factions, project_settlement,
+    project_worlds,
+};
 mod handler;
 mod life;
 pub use life::{
@@ -51,7 +59,27 @@ pub enum ClientMessage {
         seed: u64,
         config: WorldConfig,
     },
+    /// Creates a new world at `site` and queues encoded [`noumena_mod_sdk::schema::PawnCommand`] founders.
+    Embark {
+        seed: u64,
+        config: WorldConfig,
+        site: IVec3,
+        avatar_mode: bool,
+        founders: Vec<Vec<u8>>,
+    },
+    /// Encoded [`noumena_mod_sdk::schema::PawnCommand`] injected into the next simulation tick.
+    PlayerCommand(Vec<u8>),
+    /// Encoded [`noumena_mod_sdk::schema::EventCommand`] (trigger, cancel, or mod UI action).
+    EventCommand(Vec<u8>),
+    /// Encoded [`noumena_mod_sdk::schema::worlds::WorldCommand`] (gate, words, travel, focus).
+    WorldCommand(Vec<u8>),
+    /// Encoded v0.5 Living Settlements command envelope payload (`<= 16 KiB`).
+    SettlementCommand(Vec<u8>),
+    /// Encoded v0.9 Factions & Conflict command (`NF01`).
+    FactionCommand(Vec<u8>),
     DebugBreach(IVec3),
+    /// Advance the simulation by `1..=100` ticks while paused (requires local/dev debug access).
+    StepTicks(u64),
     ReloadMods {
         request: ReloadRequestId,
         expected_content: u128,
@@ -95,6 +123,15 @@ pub enum ServerMessage {
     },
     CommandRejected(String),
     EcologyPage(EcologyPage),
+    ColonySnapshot(ColonySnapshot),
+    EventsSnapshot(EventsSnapshot),
+    WorldsSnapshot(WorldsSnapshot),
+    SettlementSnapshot(SettlementSnapshot),
+    FactionsSnapshot(FactionsSnapshot),
+    VisibleHash {
+        tick: u64,
+        hash: u64,
+    },
     ReloadResult {
         request: ReloadRequestId,
         result: Result<crate::Reloaded, String>,
@@ -157,6 +194,21 @@ pub fn add_protocol(app: &mut App, rx: Receiver<ClientMessage>, tx: Sender<Serve
                 Err(_) => world.resource_scope(|world, mut stream: Mut<Stream>| {
                     stream.report_error(world, &tx);
                 }),
+            }
+            if let Some(s) = colony::project_colony(world) {
+                let _ = tx.send(ServerMessage::ColonySnapshot(s));
+            }
+            if let Some(s) = colony::project_events(world) {
+                let _ = tx.send(ServerMessage::EventsSnapshot(s));
+            }
+            if let Some(s) = colony::project_worlds(world) {
+                let _ = tx.send(ServerMessage::WorldsSnapshot(s));
+            }
+            if let Some(s) = colony::project_settlement(world) {
+                let _ = tx.send(ServerMessage::SettlementSnapshot(s));
+            }
+            if let Some(s) = colony::project_factions(world) {
+                let _ = tx.send(ServerMessage::FactionsSnapshot(s));
             }
         }
     });

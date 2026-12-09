@@ -59,7 +59,7 @@ impl Entry {
             Value::Material(_) => DefinitionKind::Material {
                 packed_index: packed_index(&self.name).filter(|&i| i < 4096)?,
             },
-            Value::Ecology(_) => return None,
+            Value::Ecology(_) | Value::UiExtension(_) => return None,
         };
         Some(Definition {
             id,
@@ -83,7 +83,7 @@ impl Entry {
                         .sum::<usize>()
             }
             Value::Appearance(path) => fixed + self.provider.len() + 1 + path.len(),
-            Value::Ecology(_) => 1,
+            Value::Ecology(_) | Value::UiExtension(_) => 1,
             _ => fixed,
         }
     }

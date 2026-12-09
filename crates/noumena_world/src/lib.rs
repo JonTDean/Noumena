@@ -25,6 +25,7 @@ pub use tile::{
     Tile, TileError, base_materials,
 };
 pub use worldgen::{
-    BORDER_CELLS, Biome, CELL_TILES, CellSample, ContinentMap, GenError, WorldGen, generate_chunk,
-    noise,
+    BORDER_CELLS, Biome, CELL_TILES, CellSample, ContinentMap, GenError, LEXICON, MAX_WORLD_WORDS,
+    MIN_WORLD_WORDS, WordCategory, WordEntry, WordError, WordWorldSpec, WorldGen, WorldTraits,
+    generate_chunk, lookup_word, noise, world_from_words,
 };

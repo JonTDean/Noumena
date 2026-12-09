@@ -62,9 +62,11 @@ fn aquifer(world_gen: &WorldGen, x: i32, y: i32) -> i32 {
 
 fn rock(world_gen: &WorldGen, pos: IVec3) -> MaterialIndex {
     let (m, seeds, p) = (&world_gen.mats, &world_gen.seeds, pos.as_dvec3());
+    let ore_threshold =
+        (ORE_THRESHOLD - (world_gen.traits.ore_abundance - 1.0) * 0.14).clamp(0.55, 0.92);
     for ((material, low, high), seed) in m.ores.iter().zip(seeds.ores) {
         if (*low..=*high).contains(&pos.z)
-            && value3(seed, p.x / 5.0, p.y / 5.0, p.z / 3.0) > ORE_THRESHOLD
+            && value3(seed, p.x / 5.0, p.y / 5.0, p.z / 3.0) > ore_threshold
         {
             return *material;
         }

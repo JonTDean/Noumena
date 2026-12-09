@@ -1,20 +1,50 @@
+use super::character_schema::{ProceduralAppearance, SpriteAnimation, SpriteLayer};
 use crate::package::PackageSet;
 use serde::Deserialize;
 use std::collections::BTreeMap;
 
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Appearance {
+    #[serde(default)]
     pub quad: Vec<Quad>,
+    pub character: Option<ProceduralAppearance>,
+    #[serde(default)]
+    pub layer: Vec<SpriteLayer>,
+    #[serde(default)]
+    pub animations: BTreeMap<String, SpriteAnimation>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Quad {
     pub bounds: [f32; 4],
     pub rgba: [u8; 4],
     pub depleted_top: Option<f32>,
     pub resting_bottom: Option<f32>,
+}
+
+impl Appearance {
+    fn valid(&self) -> bool {
+        let modes = usize::from(!self.quad.is_empty())
+            + usize::from(self.character.is_some())
+            + usize::from(!self.layer.is_empty());
+        if modes != 1 {
+            return false;
+        }
+        if !self.quad.is_empty() {
+            return (1..=16).contains(&self.quad.len())
+                && self.quad.iter().all(Quad::valid)
+                && self.animations.is_empty();
+        }
+        if let Some(character) = &self.character {
+            return character.valid() && self.animations.is_empty();
+        }
+        (1..=8).contains(&self.layer.len())
+            && self.layer.iter().all(SpriteLayer::valid)
+            && !self.animations.is_empty()
+            && self.animations.values().all(SpriteAnimation::valid)
+    }
 }
 
 impl PackageSet {
@@ -26,13 +56,26 @@ impl PackageSet {
             let Some(bytes) = self.appearance_asset(id) else {
                 continue;
             };
-            if catalog.len() >= 4096 || bytes.len() > 16 << 10 {
+            if catalog.len() >= 4096 || bytes.len() > 32 << 10 {
                 return Err(format!("appearance catalog or asset exceeds limit: {name}"));
             }
             let geometry: Appearance =
                 toml::from_slice(bytes).map_err(|e| format!("appearance {name}: {e}"))?;
-            if !(1..=16).contains(&geometry.quad.len()) || !geometry.quad.iter().all(Quad::valid) {
+            if !geometry.valid() {
                 return Err(format!("invalid appearance geometry: {name}"));
+            }
+            if !geometry.layer.is_empty()
+                && let Some((provider, _)) = self.registry().appearance(id)
+                && let Some(pkg) = self.package(provider)
+            {
+                for layer in &geometry.layer {
+                    if pkg.file(&layer.texture).is_none() {
+                        return Err(format!(
+                            "appearance {name}: undeclared texture asset {}",
+                            layer.texture
+                        ));
+                    }
+                }
             }
             catalog.insert(self.registry().public_ids[index], geometry);
         }

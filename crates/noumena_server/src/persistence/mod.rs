@@ -1,6 +1,5 @@
 //! Save and replace a complete server world at a tick boundary.
 
-#[cfg(feature = "dev")]
 mod breach;
 mod camera;
 pub(crate) use camera::CameraAnchor;
@@ -22,22 +21,27 @@ use bevy_ecs::prelude::*;
 use bevy_math::IVec3;
 use noumena_core::SimTick;
 use noumena_liquid::{LiquidState, SETTLE_AFTER};
-use noumena_save::write_session;
+use noumena_save::{
+    ColonySaveMeta, EventSaveMeta, SettlementSaveMeta, write_session_with_factions,
+};
 use noumena_sim::{SimSpeed, ecology::persistence::snapshot_session, world::modding::session};
 use noumena_world::{ChunkCoord, ChunkStore, MaterialRegistry, WorldGen, to_save};
 
 #[cfg(feature = "dev")]
 pub use breach::debug_breach;
 
+pub(crate) fn debug_commands_allowed(world: &World) -> bool {
+    cfg!(feature = "dev")
+        || world
+            .get_resource::<crate::DebugCommandsAllowed>()
+            .is_some_and(|allowed| allowed.0)
+}
+
 pub(crate) fn breach(world: &mut World, pos: IVec3) -> Result<(), String> {
-    #[cfg(feature = "dev")]
-    {
-        debug_breach(world, pos)
-    }
-    #[cfg(not(feature = "dev"))]
-    {
-        let _ = (world, pos);
-        Err("debug breach requires the dev feature".into())
+    if debug_commands_allowed(world) {
+        breach::debug_breach(world, pos)
+    } else {
+        Err("debug breach requires local debug access or the dev feature".into())
     }
 }
 
@@ -76,13 +80,20 @@ pub fn save_world(world: &mut World, path: &Path, view: IVec3) -> Result<(), Str
         .map(|(coord, &count)| (coord.0.to_array(), count))
         .collect();
     let ecology = snapshot_session(world.resource(), world.resource(), *world.resource());
-    write_session(
+    let worlds = crate::protocol::colony::snapshot_multi_world_meta(world);
+    let factions = crate::protocol::colony::snapshot_faction_meta(world);
+    write_session_with_factions(
         path,
         &data,
         &sleep,
         Some(&store.chunk_hashes()),
         &ecology,
         &mods,
+        &ColonySaveMeta::default(),
+        &EventSaveMeta::default(),
+        &worlds,
+        &SettlementSaveMeta::default(),
+        &factions,
     )
     .map_err(|e| e.to_string())
 }

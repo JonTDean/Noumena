@@ -4,10 +4,12 @@
 mod grass;
 mod grazer;
 mod location;
+pub mod pawns;
 pub mod profile;
 pub use location::{chunk, wander};
 mod rules;
 pub use rules::BaseRules;
+pub use rules::settlement;
 
 #[cfg(target_arch = "wasm32")]
 noumena_mod_sdk::export_rule!(BaseRules);

@@ -35,6 +35,11 @@ use std::sync::Arc;
 pub enum ModSet {
     Plants,
     Animals,
+    Pawns,
+    Settlement,
+    Events,
+    Worlds,
+    Factions,
     Liquids,
     Lifecycle,
 }
@@ -81,6 +86,11 @@ impl Plugin for ModPlugin {
             WorldSet::Plants,
             ModSet::Animals,
             WorldSet::Animals,
+            ModSet::Pawns,
+            ModSet::Settlement,
+            ModSet::Events,
+            ModSet::Worlds,
+            ModSet::Factions,
             ModSet::Liquids,
             WorldSet::Liquids,
             ModSet::Lifecycle,
@@ -95,10 +105,15 @@ impl Plugin for ModPlugin {
             .add_systems(
                 SimTickSchedule,
                 (
-                    plants.in_set(ModSet::Plants),
-                    animals.in_set(ModSet::Animals),
-                    liquids.in_set(ModSet::Liquids),
-                    lifecycle.in_set(ModSet::Lifecycle),
+                    (|w: &mut World| run_phase(w, Phase::Plants)).in_set(ModSet::Plants),
+                    (|w: &mut World| run_phase(w, Phase::Animals)).in_set(ModSet::Animals),
+                    (|w: &mut World| run_phase(w, Phase::Pawns)).in_set(ModSet::Pawns),
+                    (|w: &mut World| run_phase(w, Phase::Settlement)).in_set(ModSet::Settlement),
+                    (|w: &mut World| run_phase(w, Phase::Events)).in_set(ModSet::Events),
+                    (|w: &mut World| run_phase(w, Phase::Worlds)).in_set(ModSet::Worlds),
+                    (|w: &mut World| run_phase(w, Phase::Factions)).in_set(ModSet::Factions),
+                    (|w: &mut World| run_phase(w, Phase::Liquids)).in_set(ModSet::Liquids),
+                    (|w: &mut World| run_phase(w, Phase::Lifecycle)).in_set(ModSet::Lifecycle),
                 ),
             )
             .add_state_hash_contributor("mods", session::hash_mods);
@@ -205,20 +220,4 @@ fn run_phase(world: &mut World, phase: Phase) {
 /// tick as a host panic does, and nothing of it is recorded.
 fn engine_failure(doing: &str, tick: u64, error: &HostError) -> ! {
     panic!("engine error {doing} mods for tick {tick}: {error}")
-}
-
-fn plants(world: &mut World) {
-    run_phase(world, Phase::Plants);
-}
-
-fn animals(world: &mut World) {
-    run_phase(world, Phase::Animals);
-}
-
-fn liquids(world: &mut World) {
-    run_phase(world, Phase::Liquids);
-}
-
-fn lifecycle(world: &mut World) {
-    run_phase(world, Phase::Lifecycle);
 }

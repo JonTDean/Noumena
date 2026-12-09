@@ -7,7 +7,7 @@ use noumena_sim::SimSpeed;
 use noumena_world::{MaterialRegistry, WorldGen};
 
 use super::{ClientMessage, ServerMessage, Stream};
-use crate::persistence::{breach, load, new_world, save_world};
+use crate::persistence::{breach, debug_commands_allowed, load, new_world, save_world};
 
 pub(super) fn handle(world: &mut World, tx: &Sender<ServerMessage>, message: ClientMessage) {
     match message {
@@ -42,6 +42,60 @@ pub(super) fn handle(world: &mut World, tx: &Sender<ServerMessage>, message: Cli
                 let _ = tx.send(ServerMessage::CommandRejected(error));
             }
         },
+        ClientMessage::Embark {
+            seed,
+            config,
+            site,
+            avatar_mode,
+            founders,
+        } => match super::colony::embark_world(world, seed, config, site, avatar_mode, founders) {
+            Ok(()) => {
+                let _ = noumena_sim::run_tick(world);
+                announce_world(world, tx);
+                if let Some(snap) = super::colony::project_colony(world) {
+                    let _ = tx.send(ServerMessage::ColonySnapshot(snap));
+                }
+                world.resource_mut::<Stream>().reset_status = true;
+            }
+            Err(error) => {
+                let _ = tx.send(ServerMessage::CommandRejected(error));
+            }
+        },
+        ClientMessage::PlayerCommand(payload) => {
+            if let Err(error) = super::colony::inject_player_command(world, payload) {
+                let _ = tx.send(ServerMessage::CommandRejected(error));
+            } else {
+                world.resource_mut::<Stream>().reset_status = true;
+            }
+        }
+        ClientMessage::EventCommand(payload) => {
+            if let Err(error) = super::colony::inject_event_command(world, payload) {
+                let _ = tx.send(ServerMessage::CommandRejected(error));
+            } else {
+                world.resource_mut::<Stream>().reset_status = true;
+            }
+        }
+        ClientMessage::WorldCommand(payload) => {
+            if let Err(error) = super::colony::inject_world_command(world, payload) {
+                let _ = tx.send(ServerMessage::CommandRejected(error));
+            } else {
+                world.resource_mut::<Stream>().reset_status = true;
+            }
+        }
+        ClientMessage::SettlementCommand(payload) => {
+            if let Err(error) = super::colony::inject_settlement_command(world, payload) {
+                let _ = tx.send(ServerMessage::CommandRejected(error));
+            } else {
+                world.resource_mut::<Stream>().reset_status = true;
+            }
+        }
+        ClientMessage::FactionCommand(payload) => {
+            if let Err(error) = super::colony::inject_faction_command(world, payload) {
+                let _ = tx.send(ServerMessage::CommandRejected(error));
+            } else {
+                world.resource_mut::<Stream>().reset_status = true;
+            }
+        }
         ClientMessage::ReloadMods {
             request,
             expected_content,
@@ -69,7 +123,34 @@ pub(super) fn handle(world: &mut World, tx: &Sender<ServerMessage>, message: Cli
             }
             Err(_) => {}
         },
+        ClientMessage::StepTicks(count) => match step_ticks(world, count) {
+            Ok(()) => world.resource_mut::<Stream>().reset_status = true,
+            Err(error) => {
+                let _ = tx.send(ServerMessage::CommandRejected(error));
+            }
+        },
     }
+}
+
+fn step_ticks(world: &mut World, count: u64) -> Result<(), String> {
+    if !debug_commands_allowed(world) {
+        return Err("debug stepping requires local debug access or the dev feature".into());
+    }
+    if !(1..=100).contains(&count) {
+        return Err("step count must be in 1..=100".into());
+    }
+    if *world.resource::<SimSpeed>() != SimSpeed::Paused {
+        return Err("pause the simulation before stepping ticks".into());
+    }
+    if noumena_sim::simulation_error(world).is_some() {
+        return Err("cannot step ticks while simulation is halted".into());
+    }
+    for _ in 0..count {
+        if !noumena_sim::run_tick(world) {
+            break;
+        }
+    }
+    Ok(())
 }
 
 fn refresh_view_baseline(world: &mut World, tx: &Sender<ServerMessage>) {

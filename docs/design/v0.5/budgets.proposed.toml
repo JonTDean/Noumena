@@ -1,0 +1,6 @@
+# Proposed Living Settlements gate; intentionally NOT merged into the active agent's budgets.toml.
+# Existing benchmark version keys remain historical until code/CLI/fixtures are reconciled together.
+[[budget]]
+version = "0.5"
+scenario = "living-settlement-1k"
+min_ticks_per_second = 180.0

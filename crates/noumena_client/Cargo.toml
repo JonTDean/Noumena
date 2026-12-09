@@ -19,6 +19,7 @@ dev = ["bevy/dynamic_linking", "noumena_server/dev"]
 [dependencies]
 noumena_mod_host = { path = "../noumena_mod_host" }
 noumena_mod_sdk = { path = "../noumena_mod_sdk" }
+noumena_net = { path = "../noumena_net" }
 noumena_core = { path = "../noumena_core" }
 noumena_server = { path = "../noumena_server" }
 noumena_sim = { path = "../noumena_sim" }
@@ -26,6 +27,8 @@ noumena_world = { path = "../noumena_world" }
 bevy.workspace = true
 clap.workspace = true
 directories = "4.0.1"
+postcard.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 xxhash-rust.workspace = true
 

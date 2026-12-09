@@ -5,6 +5,7 @@ mod column;
 mod continent;
 pub mod noise;
 mod strata;
+pub mod words;
 
 use std::fmt;
 
@@ -14,6 +15,10 @@ use xxhash_rust::xxh3::xxh3_64_with_seed;
 
 pub use continent::{BORDER_CELLS, Biome, CELL_TILES, CellSample, ContinentMap};
 pub use strata::generate_chunk;
+pub use words::{
+    LEXICON, MAX_WORLD_WORDS, MIN_WORLD_WORDS, WordCategory, WordEntry, WordError, WordWorldSpec,
+    WorldTraits, lookup_word, world_from_words,
+};
 
 use crate::config::{ConfigError, WorldConfig};
 use crate::tile::{
@@ -119,6 +124,7 @@ pub struct WorldGen {
     pub seed: u64,
     pub config: WorldConfig,
     pub continent: ContinentMap,
+    pub traits: WorldTraits,
     mats: BaseMats,
     seeds: Seeds,
 }
@@ -130,12 +136,24 @@ impl WorldGen {
         config: WorldConfig,
         registry: &mut MaterialRegistry,
     ) -> Result<WorldGen, GenError> {
+        Self::new_with_traits(seed, config, WorldTraits::default(), registry)
+    }
+
+    /// Creates a new world's generator shaped by word-derived [`WorldTraits`].
+    pub fn new_with_traits(
+        seed: u64,
+        config: WorldConfig,
+        traits: WorldTraits,
+        registry: &mut MaterialRegistry,
+    ) -> Result<WorldGen, GenError> {
         config.validate().map_err(GenError::Config)?;
         for def in base_materials() {
             registry.register(def).map_err(GenError::Registry)?;
         }
-        let continent = ContinentMap::generate(seed, &config);
-        WorldGen::from_parts(seed, config, continent, registry)
+        let continent = ContinentMap::generate_with_traits(seed, &config, traits);
+        let mut world_gen = WorldGen::from_parts(seed, config, continent, registry)?;
+        world_gen.traits = traits;
+        Ok(world_gen)
     }
 
     /// Rebuilds a saved world's generator from its parts.
@@ -158,6 +176,7 @@ impl WorldGen {
             seed,
             config,
             continent,
+            traits: WorldTraits::default(),
             mats,
             seeds: Seeds::new(seed),
         })

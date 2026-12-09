@@ -17,6 +17,8 @@ dev = []
 
 [dependencies]
 noumena_mod_host = { path = "../noumena_mod_host" }
+noumena_mod_sdk = { path = "../noumena_mod_sdk" }
+noumena_net = { path = "../noumena_net" }
 noumena_core = { path = "../noumena_core" }
 noumena_liquid = { path = "../noumena_liquid" }
 noumena_save = { path = "../noumena_save" }
@@ -28,9 +30,11 @@ bevy_math = { workspace = true, features = ["serialize"] }
 bevy_time.workspace = true
 clap.workspace = true
 ctrlc.workspace = true
+postcard.workspace = true
 serde.workspace = true
 
 [dev-dependencies]
+noumena_base_rules = { path = "../../content/base/rules" }
 wat.workspace = true
 wit-component.workspace = true
 wit-parser.workspace = true

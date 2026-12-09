@@ -4,6 +4,8 @@ mod idle;
 mod life;
 mod liquid;
 mod load;
+mod multiplayer;
+mod pawns;
 mod world;
 
 use std::collections::BTreeMap;
@@ -22,6 +24,34 @@ pub struct Scenario {
 
 /// Every scenario the harness runs. Each version adds the scale scenarios its budgets name.
 pub const SCENARIOS: &[Scenario] = &[
+    Scenario {
+        name: "v1-minspec",
+        ticks: 256,
+    },
+    Scenario {
+        name: "raid-100",
+        ticks: 256,
+    },
+    Scenario {
+        name: "living-settlement-1k",
+        ticks: 1024,
+    },
+    Scenario {
+        name: "worlds-background",
+        ticks: 512,
+    },
+    Scenario {
+        name: "multiplayer-8",
+        ticks: 256,
+    },
+    Scenario {
+        name: "events-200",
+        ticks: 512,
+    },
+    Scenario {
+        name: "pawns-1k",
+        ticks: 512,
+    },
     Scenario {
         name: "ecology-soak",
         ticks: 100_000,
@@ -107,6 +137,13 @@ impl PerfResult {
 /// Runs the named scenario. Startup is included only in first-view/load measurements.
 pub fn run(scenario: &Scenario, seed: u64) -> Result<PerfResult, ScenarioError> {
     match scenario.name {
+        "v1-minspec" => multiplayer::minspec::run(scenario, seed),
+        "raid-100" => multiplayer::factions::run(scenario, seed),
+        "living-settlement-1k" => multiplayer::settlement::run(scenario, seed),
+        "worlds-background" => multiplayer::worlds::run(scenario, seed),
+        "multiplayer-8" => multiplayer::run(scenario, seed),
+        "events-200" => pawns::events::run(scenario, seed),
+        "pawns-1k" => pawns::run(scenario, seed),
         "path-cross-level" => life::routes(seed),
         "ecology-soak" | "animals-10k" | "plants-50k" | "ecology-combined" | "ecology-limits" => {
             life::run(scenario, seed)

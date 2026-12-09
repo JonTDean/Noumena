@@ -1,0 +1,18 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "noumena-server.fullname" . }}
+spec:
+  type: {{ .Values.service.type }}
+  selector:
+    app.kubernetes.io/name: {{ include "noumena-server.name" . }}
+    app.kubernetes.io/instance: {{ .Release.Name }}
+  ports:
+    - name: game
+      port: {{ .Values.server.listenPort }}
+      targetPort: game
+      protocol: TCP
+    - name: health
+      port: {{ .Values.server.healthPort }}
+      targetPort: health
+      protocol: TCP
