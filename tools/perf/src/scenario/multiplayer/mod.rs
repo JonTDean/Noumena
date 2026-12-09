@@ -1,5 +1,6 @@
 //! `multiplayer-8` v0.6 scale & bandwidth benchmark: 8 TCP clients + v0.5 events.
 
+pub(super) mod factions;
 pub(super) mod settlement;
 pub(super) mod worlds;
 

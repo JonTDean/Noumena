@@ -1,0 +1,13 @@
+[
+  {
+    "scenario": "raid-100",
+    "ticks": 256,
+    "elapsed_ms": 449.19604699999996,
+    "ticks_per_second": 569.9070633183911,
+    "details": {
+      "colony_pawns": 1000,
+      "factions_active": 1,
+      "raid_attackers": 100
+    }
+  }
+]
