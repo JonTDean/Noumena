@@ -89,6 +89,13 @@ pub(super) fn handle(world: &mut World, tx: &Sender<ServerMessage>, message: Cli
                 world.resource_mut::<Stream>().reset_status = true;
             }
         }
+        ClientMessage::FactionCommand(payload) => {
+            if let Err(error) = super::colony::inject_faction_command(world, payload) {
+                let _ = tx.send(ServerMessage::CommandRejected(error));
+            } else {
+                world.resource_mut::<Stream>().reset_status = true;
+            }
+        }
         ClientMessage::ReloadMods {
             request,
             expected_content,

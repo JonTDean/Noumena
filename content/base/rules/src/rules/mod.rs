@@ -32,6 +32,7 @@ impl Rule for BaseRules {
             "noumena.base:settlement" => settlement::plan_settlement(host),
             "noumena.base:events" => core::events::plan_events(host),
             "noumena.base:worlds" => realm::worlds::plan_worlds(host),
+            "noumena.base:factions" => realm::factions::plan_factions(host),
             _ => Err(HostError::new(FaultCode::InvalidId, system)),
         }
     }
@@ -45,6 +46,7 @@ impl Rule for BaseRules {
             "noumena.base:settlement" => settlement::run_settlement(host)?,
             "noumena.base:events" => core::events::run_events(host)?,
             "noumena.base:worlds" => realm::worlds::run_worlds(host)?,
+            "noumena.base:factions" => realm::factions::run_factions(host)?,
             _ => return Err(HostError::new(FaultCode::InvalidId, system)),
         }
         Ok(state.to_vec())

@@ -24,12 +24,12 @@ pub use persistence::{
     package_materials, reload_packages, save_world,
 };
 pub use protocol::{
-    ClientMessage, ColonySnapshot, EcologyPage, EventsSnapshot, Inhabitant, LIFE_PAGE_SIZE,
-    LifeState, MAX_LIFE_PAGE_BYTES, MAX_SLICE_LIFE, MultiClientHub, ReloadRequestId, ServerMessage,
-    SettlementSnapshot, UiExtensionDescriptor, WorldsSnapshot, add_multiplayer, add_protocol,
-    attach_cli_multiplayer, embark_world, inject_event_command, inject_player_command,
-    inject_settlement_command, inject_world_command, project_colony, project_events,
-    project_settlement, project_worlds,
+    ClientMessage, ColonySnapshot, EcologyPage, EventsSnapshot, FactionsSnapshot, Inhabitant,
+    LIFE_PAGE_SIZE, LifeState, MAX_LIFE_PAGE_BYTES, MAX_SLICE_LIFE, MultiClientHub,
+    ReloadRequestId, ServerMessage, SettlementSnapshot, UiExtensionDescriptor, WorldsSnapshot,
+    add_multiplayer, add_protocol, attach_cli_multiplayer, embark_world, inject_event_command,
+    inject_faction_command, inject_player_command, inject_settlement_command, inject_world_command,
+    project_colony, project_events, project_factions, project_settlement, project_worlds,
 };
 pub use status::{ServerStatus, add_status_sender, add_tick_mirror, status};
 

@@ -8,7 +8,10 @@ pub mod settlement;
 pub use events::{EventsSnapshot, UiExtensionDescriptor, inject_event_command, project_events};
 pub use filter::attach_cli_multiplayer;
 pub use net::{MultiClientHub, add_multiplayer};
-pub use realm::{WorldsSnapshot, inject_world_command, project_worlds, snapshot_multi_world_meta};
+pub use realm::{
+    FactionsSnapshot, WorldsSnapshot, inject_faction_command, inject_world_command,
+    project_factions, project_worlds, snapshot_faction_meta, snapshot_multi_world_meta,
+};
 pub use settlement::{SettlementSnapshot, inject_settlement_command, project_settlement};
 
 use bevy_ecs::prelude::*;

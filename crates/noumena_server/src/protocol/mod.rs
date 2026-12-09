@@ -2,10 +2,11 @@
 
 pub mod colony;
 pub use colony::{
-    ColonySnapshot, EventsSnapshot, MultiClientHub, SettlementSnapshot, UiExtensionDescriptor,
-    WorldsSnapshot, add_multiplayer, attach_cli_multiplayer, embark_world, inject_event_command,
-    inject_player_command, inject_settlement_command, inject_world_command, project_colony,
-    project_events, project_settlement, project_worlds,
+    ColonySnapshot, EventsSnapshot, FactionsSnapshot, MultiClientHub, SettlementSnapshot,
+    UiExtensionDescriptor, WorldsSnapshot, add_multiplayer, attach_cli_multiplayer, embark_world,
+    inject_event_command, inject_faction_command, inject_player_command, inject_settlement_command,
+    inject_world_command, project_colony, project_events, project_factions, project_settlement,
+    project_worlds,
 };
 mod handler;
 mod life;
@@ -74,6 +75,8 @@ pub enum ClientMessage {
     WorldCommand(Vec<u8>),
     /// Encoded v0.5 Living Settlements command envelope payload (`<= 16 KiB`).
     SettlementCommand(Vec<u8>),
+    /// Encoded v0.9 Factions & Conflict command (`NF01`).
+    FactionCommand(Vec<u8>),
     DebugBreach(IVec3),
     /// Advance the simulation by `1..=100` ticks while paused (requires local/dev debug access).
     StepTicks(u64),
@@ -124,6 +127,7 @@ pub enum ServerMessage {
     EventsSnapshot(EventsSnapshot),
     WorldsSnapshot(WorldsSnapshot),
     SettlementSnapshot(SettlementSnapshot),
+    FactionsSnapshot(FactionsSnapshot),
     VisibleHash {
         tick: u64,
         hash: u64,
@@ -191,17 +195,20 @@ pub fn add_protocol(app: &mut App, rx: Receiver<ClientMessage>, tx: Sender<Serve
                     stream.report_error(world, &tx);
                 }),
             }
-            if let Some(snapshot) = colony::project_colony(world) {
-                let _ = tx.send(ServerMessage::ColonySnapshot(snapshot));
+            if let Some(s) = colony::project_colony(world) {
+                let _ = tx.send(ServerMessage::ColonySnapshot(s));
             }
-            if let Some(events) = colony::project_events(world) {
-                let _ = tx.send(ServerMessage::EventsSnapshot(events));
+            if let Some(s) = colony::project_events(world) {
+                let _ = tx.send(ServerMessage::EventsSnapshot(s));
             }
-            if let Some(worlds) = colony::project_worlds(world) {
-                let _ = tx.send(ServerMessage::WorldsSnapshot(worlds));
+            if let Some(s) = colony::project_worlds(world) {
+                let _ = tx.send(ServerMessage::WorldsSnapshot(s));
             }
-            if let Some(settlement) = colony::project_settlement(world) {
-                let _ = tx.send(ServerMessage::SettlementSnapshot(settlement));
+            if let Some(s) = colony::project_settlement(world) {
+                let _ = tx.send(ServerMessage::SettlementSnapshot(s));
+            }
+            if let Some(s) = colony::project_factions(world) {
+                let _ = tx.send(ServerMessage::FactionsSnapshot(s));
             }
         }
     });

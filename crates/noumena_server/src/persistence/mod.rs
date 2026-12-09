@@ -21,7 +21,9 @@ use bevy_ecs::prelude::*;
 use bevy_math::IVec3;
 use noumena_core::SimTick;
 use noumena_liquid::{LiquidState, SETTLE_AFTER};
-use noumena_save::{ColonySaveMeta, EventSaveMeta, write_session_with_worlds};
+use noumena_save::{
+    ColonySaveMeta, EventSaveMeta, SettlementSaveMeta, write_session_with_factions,
+};
 use noumena_sim::{SimSpeed, ecology::persistence::snapshot_session, world::modding::session};
 use noumena_world::{ChunkCoord, ChunkStore, MaterialRegistry, WorldGen, to_save};
 
@@ -79,7 +81,8 @@ pub fn save_world(world: &mut World, path: &Path, view: IVec3) -> Result<(), Str
         .collect();
     let ecology = snapshot_session(world.resource(), world.resource(), *world.resource());
     let worlds = crate::protocol::colony::snapshot_multi_world_meta(world);
-    write_session_with_worlds(
+    let factions = crate::protocol::colony::snapshot_faction_meta(world);
+    write_session_with_factions(
         path,
         &data,
         &sleep,
@@ -89,6 +92,8 @@ pub fn save_world(world: &mut World, path: &Path, view: IVec3) -> Result<(), Str
         &ColonySaveMeta::default(),
         &EventSaveMeta::default(),
         &worlds,
+        &SettlementSaveMeta::default(),
+        &factions,
     )
     .map_err(|e| e.to_string())
 }

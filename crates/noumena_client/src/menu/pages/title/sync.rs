@@ -18,6 +18,7 @@ pub(crate) fn install_title_systems(app: &mut App) {
         .init_resource::<super::command::CommandHudState>()
         .init_resource::<super::command::extensions::EventsView>()
         .init_resource::<super::command::extensions::realm::gate::WorldsView>()
+        .init_resource::<super::command::extensions::realm::diplomacy::FactionsView>()
         .init_resource::<super::command::extensions::settlement::SettlementView>()
         .init_resource::<super::command::net::RemoteSession>()
         .add_systems(
@@ -37,6 +38,8 @@ pub(crate) fn install_title_systems(app: &mut App) {
                 super::command::extensions::panel::sync_extension_panel,
                 super::command::extensions::realm::gate::receive_worlds_snapshot,
                 super::command::extensions::realm::gate::sync_gate_panel,
+                super::command::extensions::realm::diplomacy::receive_factions_snapshot,
+                super::command::extensions::realm::diplomacy::sync_diplomacy_panel,
                 super::command::extensions::settlement::receive_settlement_snapshot,
                 super::command::extensions::settlement::sync_settlement_panel,
                 super::diorama::drive_diorama_camera,

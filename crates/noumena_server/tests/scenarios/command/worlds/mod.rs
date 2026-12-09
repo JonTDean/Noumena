@@ -1,5 +1,7 @@
-//! v0.7 Many-worlds acceptance tests: word-to-world determinism & traits, Gate progression,
-//! inter-world travel, background-tier simulation, full-detail resume, and Save Format v6 round-trip.
+//! v0.8 Many-worlds & v0.9 Factions acceptance tests.
+
+mod factions;
+mod save_factions;
 
 use super::pawns_cfg;
 use noumena_mod_sdk::schema::worlds::{

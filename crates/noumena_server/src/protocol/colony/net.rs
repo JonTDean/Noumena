@@ -53,11 +53,9 @@ impl MultiClientHub {
     }
 
     fn flush_slot(net: &mut NetServer, pid: PlayerId, slot: &mut ClientSlot) {
-        if let Ok(rx) = slot.rx.get_mut() {
-            while let Ok(msg) = rx.try_recv() {
-                if let Ok(bytes) = postcard::to_stdvec(&msg) {
-                    let _ = net.send_to(pid, bytes);
-                }
+        for msg in slot.rx.get_mut().into_iter().flat_map(|rx| rx.try_iter()) {
+            if let Ok(bytes) = postcard::to_stdvec(&msg) {
+                let _ = net.send_to(pid, bytes);
             }
         }
     }
@@ -142,6 +140,13 @@ fn handle_client_msg(
         }
         ClientMessage::EventCommand(raw) => {
             if let Err(err) = super::inject_event_command(world, raw) {
+                send_reject(hub, player, err);
+            }
+        }
+        ClientMessage::FactionCommand(raw) => {
+            if let Err(err) =
+                super::realm::factions::inject_authorized_faction_command(world, faction.0, raw)
+            {
                 send_reject(hub, player, err);
             }
         }
