@@ -143,8 +143,10 @@ fn mismatched_protocol_server_refused_with_clear_message() {
         .join()
         .unwrap()
         .expect_err("must refuse incompatible server");
+    let server_tag = format!("v{}", PROTOCOL_VERSION + 9);
+    let client_tag = format!("v{PROTOCOL_VERSION}");
     assert!(
-        err.contains("v10") && err.contains("v1"),
+        err.contains(&server_tag) && err.contains(&client_tag),
         "expected clear protocol mismatch message, got: {err}"
     );
 }

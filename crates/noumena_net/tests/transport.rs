@@ -35,8 +35,10 @@ fn protocol_version_mismatch_refused_with_clear_message() {
         }
     }
     let err = handle.join().unwrap().expect_err("must reject mismatch");
+    let server_tag = format!("v{}", PROTOCOL_VERSION + 1);
+    let client_tag = format!("v{PROTOCOL_VERSION}");
     assert!(
-        err.contains("v2") && err.contains("v1"),
+        err.contains(&server_tag) && err.contains(&client_tag),
         "clear version error required, got: {err}"
     );
 }
