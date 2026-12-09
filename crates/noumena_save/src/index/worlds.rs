@@ -1,8 +1,8 @@
 //! Format-6 multi-world metadata and versioned session block decoding/writing helpers.
 
 use super::metadata::{
-    ColonySaveMeta, EventSaveMeta, MAX_COLONY_META_BYTES, MAX_EVENT_META_BYTES, decode_block,
-    encode_bounded,
+    ColonySaveMeta, EventSaveMeta, FactionSaveMeta, MAX_COLONY_META_BYTES, MAX_EVENT_META_BYTES,
+    MAX_FACTION_META_BYTES, decode_block, encode_bounded,
 };
 use crate::SaveError;
 use crate::header::{read_bounded_block, write_block};
@@ -54,11 +54,14 @@ pub(super) struct SessionBlocks<'a> {
     pub events: Option<&'a [u8]>,
     pub worlds: Option<&'a [u8]>,
     pub settlement: Option<&'a [u8]>,
+    pub factions: Option<&'a [u8]>,
 }
 
 impl SessionBlocks<'_> {
     pub(super) fn format_version(&self) -> u32 {
-        if self.settlement.is_some() {
+        if self.factions.is_some() {
+            8
+        } else if self.settlement.is_some() {
             7
         } else if self.worlds.is_some() {
             6
@@ -80,6 +83,7 @@ impl SessionBlocks<'_> {
             self.events,
             self.worlds,
             self.settlement,
+            self.factions,
         ]
         .into_iter()
         .flatten()
@@ -96,6 +100,7 @@ pub(super) struct DecodedSession {
     pub events: Option<EventSaveMeta>,
     pub worlds: Option<MultiWorldSaveMeta>,
     pub settlement: Option<SettlementSaveMeta>,
+    pub factions: Option<FactionSaveMeta>,
 }
 
 pub(super) fn read_v3_plus<R: Read + Seek>(
@@ -141,12 +146,19 @@ pub(super) fn read_v3_plus<R: Read + Seek>(
     } else {
         None
     };
+    let factions = if version >= 8 {
+        let b = read_bounded_block(file, file_len, "faction metadata", MAX_FACTION_META_BYTES)?;
+        Some(decode_block(&b, "faction metadata")?)
+    } else {
+        None
+    };
     Ok(DecodedSession {
         session,
         colony,
         events,
         worlds,
         settlement,
+        factions,
     })
 }
 
@@ -155,6 +167,7 @@ pub(super) struct SessionMeta<'a> {
     pub events: Option<&'a EventSaveMeta>,
     pub worlds: Option<&'a MultiWorldSaveMeta>,
     pub settlement: Option<&'a SettlementSaveMeta>,
+    pub factions: Option<&'a FactionSaveMeta>,
 }
 
 pub(super) struct EncodedMeta {
@@ -163,6 +176,7 @@ pub(super) struct EncodedMeta {
     pub events: Option<Vec<u8>>,
     pub worlds: Option<Vec<u8>>,
     pub settlement: Option<Vec<u8>>,
+    pub factions: Option<Vec<u8>>,
 }
 
 impl EncodedMeta {
@@ -173,6 +187,7 @@ impl EncodedMeta {
             events: self.events.as_deref(),
             worlds: self.worlds.as_deref(),
             settlement: self.settlement.as_deref(),
+            factions: self.factions.as_deref(),
         }
     }
 }
@@ -186,15 +201,19 @@ pub(super) fn encode_optional_meta(
         colony: encode_bounded(meta.colony, MAX_COLONY_META_BYTES, "colony metadata")?,
         events: meta
             .events
-            .map(|ev| encode_bounded(ev, MAX_EVENT_META_BYTES, "event metadata"))
+            .map(|v| encode_bounded(v, MAX_EVENT_META_BYTES, "event metadata"))
             .transpose()?,
         worlds: meta
             .worlds
-            .map(|wr| encode_bounded(wr, MAX_WORLD_META_BYTES, "multi-world metadata"))
+            .map(|v| encode_bounded(v, MAX_WORLD_META_BYTES, "multi-world metadata"))
             .transpose()?,
         settlement: meta
             .settlement
-            .map(|st| encode_bounded(st, MAX_SETTLEMENT_META_BYTES, "settlement metadata"))
+            .map(|v| encode_bounded(v, MAX_SETTLEMENT_META_BYTES, "settlement metadata"))
+            .transpose()?,
+        factions: meta
+            .factions
+            .map(|v| encode_bounded(v, MAX_FACTION_META_BYTES, "faction metadata"))
             .transpose()?,
     })
 }

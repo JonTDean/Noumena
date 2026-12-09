@@ -19,6 +19,7 @@ fn base_package_preserves_v02_materials_and_ecology_defaults() {
         ("noumena.base:settlement", Phase::Settlement),
         ("noumena.base:events", Phase::Events),
         ("noumena.base:worlds", Phase::Worlds),
+        ("noumena.base:factions", Phase::Factions),
     ];
     assert_eq!(set.systems(), expected_sys.map(|(id, _)| id.to_owned()));
     for (id, phase) in expected_sys {

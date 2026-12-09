@@ -1,14 +1,15 @@
 id = "noumena.base"
 name = "Noumena base game"
 license = "CC-BY-SA-4.0"
-version = "0.7.0"
-api = { major = 0, minor = 6 }
+version = "0.9.0"
+api = { major = 0, minor = 7 }
 data = [
   "data/materials.toml",
   "data/ecology.toml",
   "data/pawns.toml",
   "data/events.toml",
   "data/worlds.toml",
+  "data/factions.toml",
   "data/settlement/people.toml",
   "data/settlement/places.toml",
   "data/settlement/economy.toml",
@@ -43,3 +44,7 @@ phase = "events"
 [[systems]]
 id = "noumena.base:worlds"
 phase = "worlds"
+
+[[systems]]
+id = "noumena.base:factions"
+phase = "factions"

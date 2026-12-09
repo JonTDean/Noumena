@@ -16,12 +16,12 @@ mod encode;
 mod metadata;
 mod worlds;
 mod write;
-pub use metadata::{ColonySaveMeta, EventSaveMeta};
+pub use metadata::{ColonySaveMeta, EventSaveMeta, FactionSaveMeta};
 pub use worlds::{MultiWorldSaveMeta, SavedWorldRecord, SettlementSaveMeta};
 pub use write::{
     write_save, write_save_ecology, write_save_indexed, write_save_with_sleep, write_session,
-    write_session_with_colony, write_session_with_events, write_session_with_settlement,
-    write_session_with_worlds,
+    write_session_with_colony, write_session_with_events, write_session_with_factions,
+    write_session_with_settlement, write_session_with_worlds,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -45,6 +45,7 @@ pub struct SaveReader {
     events: Option<EventSaveMeta>,
     worlds: Option<MultiWorldSaveMeta>,
     settlement: Option<SettlementSaveMeta>,
+    factions: Option<FactionSaveMeta>,
     order: Vec<[i32; 3]>,
     index: BTreeMap<[i32; 3], IndexEntry>,
     chunks_start: u64,
@@ -72,7 +73,7 @@ impl SaveReader {
         // Dispatch before decoding: v1 has the frozen terrain header/index and no ecology block.
         let has_ecology = match version {
             1 => false,
-            2..=7 => true,
+            2..=8 => true,
             0 => return Err(SaveError::Corrupt("format zero never existed".into())),
             found => {
                 return Err(SaveError::UnsupportedVersion {
@@ -89,8 +90,8 @@ impl SaveReader {
         }
         let header = migrate::upgrade(header)?;
         let (entries, hashes) = metadata::decode(&read_block(&mut file, file_len, "index")?)?;
-        let (mut session, mut colony, mut events, mut worlds, mut settlement) =
-            (None, None, None, None, None);
+        let (mut session, mut colony, mut events, mut worlds, mut settlement, mut factions) =
+            (None, None, None, None, None, None);
         let ecology = if version >= 3 {
             let dec = worlds::read_v3_plus(&mut file, file_len, version)?;
             session = Some(dec.session);
@@ -98,6 +99,7 @@ impl SaveReader {
             events = dec.events;
             worlds = dec.worlds;
             settlement = dec.settlement;
+            factions = dec.factions;
             None
         } else if has_ecology {
             let bytes = read_block(&mut file, file_len, "ecology")?;
@@ -133,6 +135,7 @@ impl SaveReader {
             events,
             worlds,
             settlement,
+            factions,
             order,
             index,
             chunks_start,
@@ -176,6 +179,11 @@ impl SaveReader {
     /// Take the format-7 Living Settlements block (absent when migrating v1-v6 saves).
     pub fn take_settlement_meta(&mut self) -> Option<SettlementSaveMeta> {
         self.settlement.take()
+    }
+
+    /// Take the format-8 Factions & Conflict block (absent when migrating v1-v7 saves).
+    pub fn take_faction_meta(&mut self) -> Option<FactionSaveMeta> {
+        self.factions.take()
     }
 
     /// The optional liquid quiet counters stored by the server.

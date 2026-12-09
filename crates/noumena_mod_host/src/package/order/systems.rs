@@ -15,19 +15,21 @@ pub enum Phase {
     Settlement,
     Events,
     Worlds,
+    Factions,
     Liquids,
     Lifecycle,
 }
 
 impl Phase {
     /// Every phase, in tick order.
-    pub const ALL: [Phase; 8] = [
+    pub const ALL: [Phase; 9] = [
         Phase::Plants,
         Phase::Animals,
         Phase::Pawns,
         Phase::Settlement,
         Phase::Events,
         Phase::Worlds,
+        Phase::Factions,
         Phase::Liquids,
         Phase::Lifecycle,
     ];
@@ -177,11 +179,12 @@ mod tests {
             Phase::Settlement => 3,
             Phase::Events => 4,
             Phase::Worlds => 5,
-            Phase::Liquids => 6,
-            Phase::Lifecycle => 7,
+            Phase::Factions => 6,
+            Phase::Liquids => 7,
+            Phase::Lifecycle => 8,
         };
         let places: Vec<usize> = Phase::ALL.into_iter().map(place).collect();
-        assert_eq!(places, [0, 1, 2, 3, 4, 5, 6, 7]);
+        assert_eq!(places, [0, 1, 2, 3, 4, 5, 6, 7, 8]);
         assert!(Phase::ALL.is_sorted(), "`Ord` follows the tick");
     }
 }

@@ -21,8 +21,18 @@ pub struct EventSaveMeta {
     pub pinned_extensions: Vec<String>,
 }
 
+/// Format-8 faction, diplomacy, trade, and conflict metadata block.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FactionSaveMeta {
+    pub faction_count: u32,
+    pub active_raids: u32,
+    pub state_hash: u64,
+    pub payload: Vec<u8>,
+}
+
 pub const MAX_COLONY_META_BYTES: u32 = 64 << 10;
 pub const MAX_EVENT_META_BYTES: u32 = 64 << 10;
+pub const MAX_FACTION_META_BYTES: u32 = 16 << 20;
 
 const TAG: &[u8; 4] = b"HSH1";
 pub type ChunkHashes = Vec<([i32; 3], u64)>;

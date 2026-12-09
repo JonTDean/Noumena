@@ -26,6 +26,7 @@ pub fn base_packages(addons: &[PathBuf]) -> Result<PackageSet, PackageError> {
             file!("data/pawns.toml"),
             file!("data/events.toml"),
             file!("data/worlds.toml"),
+            file!("data/factions.toml"),
             file!("data/settlement/people.toml"),
             file!("data/settlement/places.toml"),
             file!("data/settlement/economy.toml"),

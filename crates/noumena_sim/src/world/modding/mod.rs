@@ -39,6 +39,7 @@ pub enum ModSet {
     Settlement,
     Events,
     Worlds,
+    Factions,
     Liquids,
     Lifecycle,
 }
@@ -89,6 +90,7 @@ impl Plugin for ModPlugin {
             ModSet::Settlement,
             ModSet::Events,
             ModSet::Worlds,
+            ModSet::Factions,
             ModSet::Liquids,
             WorldSet::Liquids,
             ModSet::Lifecycle,
@@ -109,6 +111,7 @@ impl Plugin for ModPlugin {
                     (|w: &mut World| run_phase(w, Phase::Settlement)).in_set(ModSet::Settlement),
                     (|w: &mut World| run_phase(w, Phase::Events)).in_set(ModSet::Events),
                     (|w: &mut World| run_phase(w, Phase::Worlds)).in_set(ModSet::Worlds),
+                    (|w: &mut World| run_phase(w, Phase::Factions)).in_set(ModSet::Factions),
                     (|w: &mut World| run_phase(w, Phase::Liquids)).in_set(ModSet::Liquids),
                     (|w: &mut World| run_phase(w, Phase::Lifecycle)).in_set(ModSet::Lifecycle),
                 ),

@@ -96,6 +96,7 @@ pub fn write_session_with_colony(
         events: None,
         worlds: None,
         settlement: None,
+        factions: None,
     };
     write_session_inner(path, data, sleep, hashes, ecology, mods, &meta)
 }
@@ -117,6 +118,7 @@ pub fn write_session_with_events(
         events: Some(events),
         worlds: None,
         settlement: None,
+        factions: None,
     };
     write_session_inner(path, data, sleep, hashes, ecology, mods, &meta)
 }
@@ -139,6 +141,7 @@ pub fn write_session_with_worlds(
         events: Some(events),
         worlds: Some(worlds),
         settlement: None,
+        factions: None,
     };
     write_session_inner(path, data, sleep, hashes, ecology, mods, &meta)
 }
@@ -162,6 +165,32 @@ pub fn write_session_with_settlement(
         events: Some(events),
         worlds: Some(worlds),
         settlement: Some(settlement),
+        factions: None,
+    };
+    write_session_inner(path, data, sleep, hashes, ecology, mods, &meta)
+}
+
+/// Write a complete format-8 Factions & Conflict session as one atomic replacement.
+#[allow(clippy::too_many_arguments)]
+pub fn write_session_with_factions(
+    path: &Path,
+    data: &SaveData,
+    sleep: &[([i32; 3], u16)],
+    hashes: Option<&[([i32; 3], u64)]>,
+    ecology: &crate::ecology::v3::EcologyData,
+    mods: &crate::mods::Envelope,
+    colony: &super::ColonySaveMeta,
+    events: &super::EventSaveMeta,
+    worlds: &super::MultiWorldSaveMeta,
+    settlement: &super::SettlementSaveMeta,
+    factions: &super::FactionSaveMeta,
+) -> Result<(), SaveError> {
+    let meta = SessionMeta {
+        colony,
+        events: Some(events),
+        worlds: Some(worlds),
+        settlement: Some(settlement),
+        factions: Some(factions),
     };
     write_session_inner(path, data, sleep, hashes, ecology, mods, &meta)
 }

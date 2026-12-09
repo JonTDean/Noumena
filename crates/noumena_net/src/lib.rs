@@ -15,8 +15,8 @@ pub use session::{
 pub use transport::{ClientEvent, NetClient, NetServer, ServerEvent, SessionInfo, pack_mod_dir};
 pub use wire::{BandwidthStats, MAX_FRAME_BYTES, NetFrame};
 
-/// Network wire protocol version (v0.7 = 2). Clients refuse servers with a different version.
-pub const PROTOCOL_VERSION: u32 = 2;
+/// Network wire protocol version (v0.9 = 3). Clients refuse servers with a different version.
+pub const PROTOCOL_VERSION: u32 = 3;
 
 /// Default AGPL §13 source-code URL advertised by unmodified servers during handshake.
 pub const DEFAULT_SOURCE_URL: &str = "https://git.obaven.org/jdean/Noumena";
