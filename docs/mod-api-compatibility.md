@@ -27,3 +27,17 @@ Starting with **v0.10 — Stabilisation**, Noumena freezes the public Mod API at
 
 - No public symbol or WIT function is removed within major version `1`.
 - Any superseded interface is marked deprecated in release notes for at least two minor releases and retained until `2.0`.
+
+
+## Expansion planning addendum — 2026-12-09
+
+The owner has inserted planned gameplay milestones v0.11–v0.15 before v1.0. The
+[shared compatibility contract](design/expansion/contracts.md) requires preservation of existing
+API 1.0 reads **and writes**, with additive capabilities and transactional adapters where canonical
+state changes. This documentation does not change admitted package ranges or runtime versions.
+
+The historical freeze above describes the v0.10 baseline. Future component layouts must carry schema
+migrations even when stored inside the same Save v8 container. Any necessary container or protocol
+change requires explicit compatibility evidence and its own version change; game numbering does not
+choose those numbers. Migration preserves semantic state; hash identity across changed rule versions
+must not be claimed in place of deterministic continuation within the same qualified version.

@@ -32,10 +32,16 @@ Every version advances at least one of the reasons Noumena exists:
 | [v0.8](versions/v0.8.md) | Many worlds: the gate, word-generated worlds, background simulation | 4, 1 | released 2026-12-08 (`worlds-background`: 560.52 TPS, 0.93% bg share) |
 | [v0.9](versions/v0.9.md) | Factions and conflict | 1, 5 | released 2026-12-08 (`raid-100`: 569.91 TPS, 100 raiders vs 1,000 pawns) |
 | [v0.10](versions/v0.10.md) | Stabilisation: API 1.0 candidate, save compatibility, polish | all | released 2026-12-09 (`v1-minspec`: 1,146.33 TPS, API `1.0.0-rc.1`, Save v8 frozen) |
+| [v0.11](versions/v0.11.md) | Connected Simulation | all | planned; documentation only |
+| [v0.12](versions/v0.12.md) | Settlement & Survival | all | planned; documentation only |
+| [v0.13](versions/v0.13.md) | People & Society | all | planned; documentation only |
+| [v0.14](versions/v0.14.md) | Industry & World Networks | all | planned; documentation only |
+| [v0.15](versions/v0.15.md) | A Complete Campaign | all | planned; documentation only |
 | [v1.0](versions/v1.0.md) | Release | all | planned |
 
-Deferred, milestone unassigned: [connected-body water levelling](adr/0010-water-levelling.md),
-including flat-ground staircases and symmetric small-puddle stalling.
+[Connected-body water levelling](adr/0010-water-levelling.md) is assigned to v0.12, including
+flat-ground staircases and small-puddle convergence; boats and canal services follow in v0.14.
+Space and orbital gameplay are deferred beyond v0.15.
 
 After 1.0: large many-player servers, scripting-language mods running on WASM, and more.
 
@@ -86,3 +92,11 @@ Preserve the agent's ongoing Many Worlds/Factions/Stabilisation work. Integrate 
 with existing Events/Multiplayer rather than removing or reimplementing those systems. The transition
 note defines the baseline, save/API and benchmark reconciliation gates. Infrastructure task labels
 Ver. 0.9–0.15 are unrelated and retain their names. Historical design/ADR numbering is also retained.
+
+## Expanded pre-release roadmap — 2026-12-09
+
+The owner requested five substantial milestones **v0.11–v0.15 before v1.0**.
+Read the [documentation library](design/expansion/README.md), [source audit](design/expansion/baseline.md)
+and [shared contracts](design/expansion/contracts.md). All five are planned; this is a documentation-only
+change. Historical status labels above are retained as historical reports, not requalification of
+integrated gameplay. Runtime/API/save/protocol versions are unchanged by this packet.
