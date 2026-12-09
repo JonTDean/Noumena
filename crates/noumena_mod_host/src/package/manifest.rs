@@ -15,15 +15,17 @@ pub struct ApiVersion {
 }
 
 impl ApiVersion {
-    /// Major and minor from the public `noumena:api@0.7.0` WIT package.
-    pub const SUPPORTED: Self = Self { major: 0, minor: 7 };
+    /// Frozen release-candidate label for the v0.10 Mod API.
+    pub const RC_LABEL: &'static str = "1.0.0-rc.1";
 
-    /// Accepts minor versions `1..=SUPPORTED.minor` on the same major API.
+    /// Major and minor from the public `noumena:api@1.0.0-rc.1` WIT package.
+    pub const SUPPORTED: Self = Self { major: 1, minor: 0 };
+
+    /// Accepts `1.0` (frozen `1.0.0-rc.1` target) and `0.1..=0.7` transition packages.
     #[must_use]
     pub const fn is_supported(self) -> bool {
-        self.major == Self::SUPPORTED.major
-            && self.minor >= 1
-            && self.minor <= Self::SUPPORTED.minor
+        (self.major == 1 && self.minor == 0)
+            || (self.major == 0 && self.minor >= 1 && self.minor <= 7)
     }
 }
 
