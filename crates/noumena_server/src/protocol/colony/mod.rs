@@ -4,17 +4,19 @@ pub mod events;
 pub mod filter;
 pub mod net;
 pub mod realm;
+pub mod settlement;
 pub use events::{EventsSnapshot, UiExtensionDescriptor, inject_event_command, project_events};
 pub use filter::attach_cli_multiplayer;
 pub use net::{MultiClientHub, add_multiplayer};
 pub use realm::{WorldsSnapshot, inject_world_command, project_worlds, snapshot_multi_world_meta};
+pub use settlement::{SettlementSnapshot, inject_settlement_command, project_settlement};
 
 use bevy_ecs::prelude::*;
 use bevy_math::IVec3;
 use noumena_core::SimTick;
 use noumena_mod_sdk::{ComponentId, schema::PawnCommand};
 use noumena_sim::{ModRuntime, ModStorage};
-use noumena_world::WorldConfig;
+use noumena_world::{WorldConfig, WorldGen};
 use serde::{Deserialize, Serialize};
 
 /// Authoritative v0.4 colony records projected from public mod storage for client rendering & HUD.
@@ -59,8 +61,47 @@ pub fn embark_world(
     founders: Vec<Vec<u8>>,
 ) -> Result<(), String> {
     crate::persistence::new_world(world, seed, config)?;
-    world.insert_resource(crate::persistence::CameraAnchor(Some(site)));
-    for blob in founders {
+    let (snapped_site, snapped_founders) = {
+        let world_gen = world.resource::<WorldGen>();
+        let clamp_xy = |x: i32, y: i32| {
+            let max_x = (world_gen.config.width as i32 - 2).max(1);
+            let max_y = (world_gen.config.depth as i32 - 2).max(1);
+            (x.clamp(1, max_x), y.clamp(1, max_y))
+        };
+        let (sx, sy) = clamp_xy(site.x, site.y);
+        let snapped_site = IVec3::new(sx, sy, world_gen.surface_level(sx, sy));
+        let snapped_founders: Vec<Vec<u8>> = founders
+            .into_iter()
+            .map(|blob| match PawnCommand::decode(&blob) {
+                Ok(PawnCommand::EmbarkFounder {
+                    mut pos,
+                    calling,
+                    is_hero,
+                    skills,
+                    name,
+                    appearance_blob,
+                }) => {
+                    let (fx, fy) = clamp_xy(pos.x, pos.y);
+                    pos.x = fx;
+                    pos.y = fy;
+                    pos.z = world_gen.surface_level(fx, fy);
+                    PawnCommand::EmbarkFounder {
+                        pos,
+                        calling,
+                        is_hero,
+                        skills,
+                        name,
+                        appearance_blob,
+                    }
+                    .encode()
+                }
+                _ => blob,
+            })
+            .collect();
+        (snapped_site, snapped_founders)
+    };
+    world.insert_resource(crate::persistence::CameraAnchor(Some(snapped_site)));
+    for blob in snapped_founders {
         inject_player_command(world, blob)?;
     }
     let mode_cmd = PawnCommand::SetControlMode {

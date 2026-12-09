@@ -50,7 +50,11 @@ pub(super) fn handle(world: &mut World, tx: &Sender<ServerMessage>, message: Cli
             founders,
         } => match super::colony::embark_world(world, seed, config, site, avatar_mode, founders) {
             Ok(()) => {
+                let _ = noumena_sim::run_tick(world);
                 announce_world(world, tx);
+                if let Some(snap) = super::colony::project_colony(world) {
+                    let _ = tx.send(ServerMessage::ColonySnapshot(snap));
+                }
                 world.resource_mut::<Stream>().reset_status = true;
             }
             Err(error) => {
@@ -73,6 +77,13 @@ pub(super) fn handle(world: &mut World, tx: &Sender<ServerMessage>, message: Cli
         }
         ClientMessage::WorldCommand(payload) => {
             if let Err(error) = super::colony::inject_world_command(world, payload) {
+                let _ = tx.send(ServerMessage::CommandRejected(error));
+            } else {
+                world.resource_mut::<Stream>().reset_status = true;
+            }
+        }
+        ClientMessage::SettlementCommand(payload) => {
+            if let Err(error) = super::colony::inject_settlement_command(world, payload) {
                 let _ = tx.send(ServerMessage::CommandRejected(error));
             } else {
                 world.resource_mut::<Stream>().reset_status = true;

@@ -7,6 +7,7 @@ mod multiplayer;
 mod pawns;
 #[path = "../life/pawns_soak.rs"]
 mod pawns_soak;
+mod settlement;
 mod worlds;
 
 pub(crate) fn pawns_cfg(seed: u64) -> noumena_server::ServerConfig {

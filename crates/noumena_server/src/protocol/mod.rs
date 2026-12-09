@@ -2,9 +2,10 @@
 
 pub mod colony;
 pub use colony::{
-    ColonySnapshot, EventsSnapshot, MultiClientHub, UiExtensionDescriptor, WorldsSnapshot,
-    add_multiplayer, attach_cli_multiplayer, embark_world, inject_event_command,
-    inject_player_command, inject_world_command, project_colony, project_events, project_worlds,
+    ColonySnapshot, EventsSnapshot, MultiClientHub, SettlementSnapshot, UiExtensionDescriptor,
+    WorldsSnapshot, add_multiplayer, attach_cli_multiplayer, embark_world, inject_event_command,
+    inject_player_command, inject_settlement_command, inject_world_command, project_colony,
+    project_events, project_settlement, project_worlds,
 };
 mod handler;
 mod life;
@@ -71,6 +72,8 @@ pub enum ClientMessage {
     EventCommand(Vec<u8>),
     /// Encoded [`noumena_mod_sdk::schema::worlds::WorldCommand`] (gate, words, travel, focus).
     WorldCommand(Vec<u8>),
+    /// Encoded v0.5 Living Settlements command envelope payload (`<= 16 KiB`).
+    SettlementCommand(Vec<u8>),
     DebugBreach(IVec3),
     /// Advance the simulation by `1..=100` ticks while paused (requires local/dev debug access).
     StepTicks(u64),
@@ -120,6 +123,7 @@ pub enum ServerMessage {
     ColonySnapshot(ColonySnapshot),
     EventsSnapshot(EventsSnapshot),
     WorldsSnapshot(WorldsSnapshot),
+    SettlementSnapshot(SettlementSnapshot),
     VisibleHash {
         tick: u64,
         hash: u64,
@@ -195,6 +199,9 @@ pub fn add_protocol(app: &mut App, rx: Receiver<ClientMessage>, tx: Sender<Serve
             }
             if let Some(worlds) = colony::project_worlds(world) {
                 let _ = tx.send(ServerMessage::WorldsSnapshot(worlds));
+            }
+            if let Some(settlement) = colony::project_settlement(world) {
+                let _ = tx.send(ServerMessage::SettlementSnapshot(settlement));
             }
         }
     });

@@ -34,6 +34,7 @@ postcard.workspace = true
 serde.workspace = true
 
 [dev-dependencies]
+noumena_base_rules = { path = "../../content/base/rules" }
 wat.workspace = true
 wit-component.workspace = true
 wit-parser.workspace = true
