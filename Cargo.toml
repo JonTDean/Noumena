@@ -15,7 +15,7 @@ publish = false
 # Component ABI toolchain verified together. Runtime features are selected by the host.
 wasmtime = { version = "=51.0.1", default-features = false }
 # Pinned with Wasmtime 51, which uses this release; move both together.
-wasmparser = { version = "=0.263.0", default-features = false }
+wasmparser = { version = "=0.264.0", default-features = false }
 wit-parser = "=0.263.0"
 wit-component = "=0.263.0"
 wat = "=1.263.0"
