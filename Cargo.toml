@@ -18,7 +18,7 @@ wasmtime = { version = "=51.0.1", default-features = false }
 wasmparser = { version = "=0.263.0", default-features = false }
 wit-parser = "=0.263.0"
 wit-component = "=0.263.0"
-wat = "=1.263.0"
+wat = "=1.264.0"
 wit-bindgen = { version = "=0.63.0", default-features = false, features = ["macros", "realloc", "std", "bitflags", "macro-string"] }
 # Bevy: pinned; upgraded deliberately once per Bevy release.
 bevy = "0.20.1"
